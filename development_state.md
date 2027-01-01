@@ -1,15 +1,23 @@
 # Development State
-- Milestone: Step 0 / Batch 2 (implemented, in review). Batch 1 is merged (PR 1).
+- Milestone: Step 0 / Batch 3, delivered in PR 3. Batch 1 (PR 1) and Batch 2 (PR 2) are merged.
 - Verified commands (Node 22.24, after `npm ci`): `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run sim:check`; `npm run verify` runs all five.
+- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, and plays the built page through a pause with waiting orders. It needs `npx playwright install chromium` once. Only Chromium is covered; Firefox and Safari have not been checked.
 - Headless tools:
   - `npm run sim:headless -- --seed 1 --ticks 10000` prints the final state hash.
   - `npm run sim:check -- --seeds 5 --ticks 10000 --population 5` checks the state rules after every tick, then replay and save/reload hashes. It exits with 1 if anything fails. The rules are listed in `schema_contract_snapshot.md`.
-- Saves: `simulation.exportSave()` returns the text and `new Simulation({ save, content })` loads it. `BackupRotation` keeps the newest 5 through a `SaveStorage` that the host implements; no host implementation exists yet.
+- Saves: `simulation.exportSave()` returns the text and `new Simulation({ save, content })` loads it. `BackupRotation` keeps the newest 5 through a `SaveStorage` that the host implements; no host implementation exists yet, so every page load starts a new world with a random seed (shown in the top bar).
 - Money and stock are placeholders: nothing earns, spends, makes or uses them yet, and `item.grain` is the only item.
+- App: `npm run dev` starts the page. `packages/app/src/worker` runs the simulation in a Web Worker; `packages/app/src/ui` is the Alpha Desk. They share only `packages/app/src/protocol.ts`, and lint keeps the page from running sim code. Plain TypeScript and DOM, no UI framework.
+- Placeholders on the desk: 10 people, shown as "Person 1" and so on because people have no names yet.
+- Minimized or background tab: the game keeps running. The worker wakes about every 50 ms and passes in the real elapsed time; one wake-up runs at most 1 second of game time (`MAX_TICKS_PER_ADVANCE`).
+  - Woken once per second, as browsers may do to background workers: full speed, or slightly slower if wake-ups come late.
+  - Woken less often, frozen, or computer asleep: the time beyond 1 second per wake-up is dropped, never caught up.
+  - Closed: nothing runs.
+  - These cases are unit tests with a fake clock (`packages/app/test/sim-host.test.ts`). To check a real browser: note the game clock and a real clock, minimize the window for a minute, and compare.
 - Version pin: TypeScript stays at 6.0.x until typescript-eslint supports 7.x.
 - Open design decisions:
   - Starting scenario (village size, starter cast, initial roles).
   - Boss respawn rules (cooldowns, escalation/mutation caps, fame decay).
   - V1 trade scope (local village market & guild bounties only vs. player-run shops/caravans).
   - Sub-appointee authority (quiet replacement inside loose budget vs. notify/ask Lord first).
-- Known risks: background-tab throttling, save migration drift, scope creep before 10-person fun test.
+- Known risks: background-tab throttling (see above; not yet measured in a really minimized browser), save migration drift, scope creep before 10-person fun test.

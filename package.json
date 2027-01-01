@@ -12,12 +12,13 @@
     "node": "^22.18.0 || ^24.0.0 || >=26.0.0"
   },
   "scripts": {
-    "typecheck": "tsc -p packages/content && tsc -p packages/sim && tsc -p packages/app && tsc -p packages/tools && tsc -p tsconfig.tests.json",
+    "typecheck": "tsc -p packages/content && tsc -p packages/sim && tsc -p packages/app && tsc -p packages/app/tsconfig.worker.json && tsc -p packages/tools && tsc -p tsconfig.tests.json",
     "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "validate:content": "node packages/tools/src/validate-content.ts",
     "sim:headless": "node packages/tools/src/run-headless.ts",
     "sim:check": "node packages/tools/src/run-check.ts",
+    "check:browser": "npm run build && node packages/tools/src/check-browser.ts",
     "dev": "npm run dev --workspace @exiled-baron/app",
     "build": "npm run validate:content && npm run build --workspace @exiled-baron/app",
     "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run sim:check"
@@ -25,6 +26,7 @@
   "devDependencies": {
     "@types/node": "22.20.8",
     "eslint": "10.17.0",
+    "playwright": "1.63.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.79.0",
     "vite": "8.4.6",

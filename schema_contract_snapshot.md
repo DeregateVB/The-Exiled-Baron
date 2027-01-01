@@ -20,12 +20,21 @@ High-level data contracts and invariants. Keep updated whenever a PR changes sav
 - Removing content IDs must never break an old save. On load, a person whose activity is gone picks a new one on the next tick, and stock of a removed item is dropped. `simulation.repairs` lists both.
 - Backups are numbered by a counter, not a clock. A new one is written before the oldest is removed, and reading falls back to the newest loadable one and reports those it skipped.
 
+## Worker Protocol
+Defined in `packages/app/src/protocol.ts`. Not saved and not versioned, because page and worker always ship together.
+- Page to worker: `start`, `pause`, `play`, `command`, `requestWorldHash`.
+- Worker to page: `snapshot`, `event` (`ready`, `commandApplied`, `commandRejected`, `activityChanged`), `worldHash`.
+- The page changes the world only through `command`. Commands given while paused wait, and the first tick after Play applies them in order.
+- Snapshots are copies holding only what the desk shows: `tick`, `paused`, `workPriority`, `pendingCommandCount` and each person's `id` and `activityId`.
+- `ready`, the `commandApplied` events and a tick are enough to replay a session headlessly to the same world hash.
+- An error in the worker stops it for good; the page says so and never continues a half-finished tick.
+
 ## State Invariants
 Checked after every tick by `npm run sim:check` (`packages/tools/src/invariants.ts`):
 - No negative or fractional stock or treasury.
 - No orphaned IDs: activities and items exist in content; person IDs are unique and ascending.
 - No money from nowhere: all coins held equal `moneyIssued`. Code that creates or destroys coins must change `moneyIssued` by the same amount, and every new holder of coins must join the sum in the check.
-- The same seed and commands give the same hash, both replayed from the start and continued from a save.
+- The same seed and commands give the same hash, both replayed from the start and continued from a save, in Node and in Chromium (`npm run check:browser`).
 
 ## Entity & ID Rules
 - Permanent string IDs for content entries (`item`, `skill`, `trait`, `job`, `building`, `zone`, `activity`).
