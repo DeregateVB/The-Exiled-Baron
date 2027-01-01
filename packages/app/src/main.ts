@@ -1,7 +1,16 @@
 import { content } from '@exiled-baron/content';
-import type { Response } from './protocol.ts';
+import { requestPersistentStorage } from './platform/persistent-storage.ts';
+import type { BlockedReason, Response } from './protocol.ts';
 import { Desk } from './ui/desk.ts';
-import { createFormatter, type Formatter } from './ui/format.ts';
+import { downloadText } from './ui/download.ts';
+import {
+  blocked,
+  createFormatter,
+  type Formatter,
+  importRejected,
+  persistence,
+  worldStarted,
+} from './ui/format.ts';
 import { SimClient } from './ui/sim-client.ts';
 import './ui/desk.css';
 
@@ -9,6 +18,8 @@ import './ui/desk.css';
 const POPULATION = 10;
 
 let format: Formatter | null = null;
+let worldSeed = 0;
+let canSave = true;
 
 const client = new SimClient({
   onResponse: show,
@@ -26,16 +37,64 @@ const desk = new Desk({
   command: (command) => {
     client.send({ type: 'command', command });
   },
+  exportSave: () => {
+    client.send({ type: 'exportSave' });
+  },
+  importSave: (file) => {
+    void importFile(file);
+  },
 });
 
-// Nothing is saved in the browser yet, so every visit starts a new world.
+// Used only if the browser holds no backup to continue from.
 const [seed = 0] = crypto.getRandomValues(new Uint32Array(1));
 client.send({ type: 'start', seed, population: POPULATION });
 
+// Saves when the player switches away. A tab that closes or reloads while visible usually ends
+// before its worker has saved, so that falls back to the last regular backup.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') {
+    client.send({ type: 'pageHidden' });
+  }
+});
+
+// On the first click rather than on load, because some browsers ask the player.
+document.addEventListener(
+  'click',
+  () => {
+    void requestPersistentStorage().then((result) => {
+      if (canSave) {
+        desk.showPersistence(persistence(result));
+      }
+    });
+  },
+  { once: true },
+);
+
+async function importFile(file: File): Promise<void> {
+  let save: string;
+  try {
+    save = await file.text();
+  } catch {
+    desk.showNotice('The file could not be read.');
+    return;
+  }
+  client.send({ type: 'importSave', save });
+}
+
 function show(response: Response): void {
   if (response.type === 'event' && response.event.type === 'ready') {
-    format = createFormatter(content, response.event.ticksPerSecond);
-    desk.showWorld(response.event.seed);
+    const { ticksPerSecond, origin, skipped } = response.event;
+    format = createFormatter(content, ticksPerSecond);
+    worldSeed = response.event.seed;
+    desk.showWorld(worldSeed, worldStarted(origin, skipped));
+    return;
+  }
+  if (response.type === 'blocked') {
+    showBlocked(response.reason);
+    return;
+  }
+  if (response.type === 'importRejected') {
+    desk.showNotice(importRejected(response.reason));
     return;
   }
   if (!format) {
@@ -43,7 +102,20 @@ function show(response: Response): void {
   }
   if (response.type === 'snapshot') {
     desk.showSnapshot(response.snapshot, format);
+  } else if (response.type === 'saving') {
+    canSave = response.status.state !== 'unavailable';
+    desk.showSaving(format.saving(response.status));
+  } else if (response.type === 'saveExported') {
+    downloadText(`exiled-baron-${worldSeed}-${response.tick}.json`, response.save);
   } else if (response.type === 'event' && response.event.type !== 'ready') {
     desk.addToTicker(format.event(response.event));
   }
+}
+
+function showBlocked(reason: BlockedReason): void {
+  const { text, action } = blocked(reason);
+  const openElsewhere = reason.type === 'openElsewhere';
+  desk.showBlocked(text, action, !openElsewhere, () => {
+    client.send({ type: openElsewhere ? 'takeOver' : 'startNewWorld' });
+  });
 }

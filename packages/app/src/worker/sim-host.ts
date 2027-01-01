@@ -1,40 +1,59 @@
-import type { ActivityId, ContentPack } from '@exiled-baron/content';
-import { type Command, Simulation, TICKS_PER_SECOND } from '@exiled-baron/sim';
-import type { Request, Response, SimEvent, Snapshot } from '../protocol.ts';
+import type { ActivityId } from '@exiled-baron/content';
+import {
+  type Command,
+  type Simulation,
+  type SkippedBackup,
+  TICKS_PER_SECOND,
+} from '@exiled-baron/sim';
+import type { Request, Response, SimEvent, Snapshot, WorldOrigin } from '../protocol.ts';
+
+/** What the running world itself answers. */
+export type WorldRequest = Extract<
+  Request,
+  { type: 'pause' | 'play' | 'command' | 'requestWorldHash' | 'exportSave' }
+>;
 
 export interface SimHostOptions {
-  readonly content: ContentPack;
   /** Milliseconds from a clock that never runs backwards, such as performance.now(). */
   readonly now: () => number;
   readonly send: (response: Response) => void;
 }
 
 /**
- * Owns the simulation inside the worker. It turns clock readings into elapsed
+ * Runs one world at a time inside the worker. It turns clock readings into elapsed
  * time and answers requests; `wake()` only has to be called often enough.
  */
 export class SimHost {
-  readonly #content: ContentPack;
   readonly #now: () => number;
   readonly #send: (response: Response) => void;
   #simulation: Simulation | null = null;
   #lastMs = 0;
   #announcedCommands = 0;
 
-  constructor({ content, now, send }: SimHostOptions) {
-    this.#content = content;
+  constructor({ now, send }: SimHostOptions) {
     this.#now = now;
     this.#send = send;
   }
 
-  receive(request: Request): void {
-    if (request.type === 'start') {
-      this.#start(request.seed, request.population);
-      return;
-    }
+  /** Starts running a world, in place of the current one if there is one. */
+  run(simulation: Simulation, origin: WorldOrigin, skipped: readonly SkippedBackup[] = []): void {
+    this.#simulation = simulation;
+    this.#lastMs = Math.floor(this.#now());
+    this.#announcedCommands = 0;
+    const { seed } = simulation.world;
+    this.#sendEvent({ type: 'ready', seed, ticksPerSecond: TICKS_PER_SECOND, origin, skipped });
+    this.#sendSnapshot(simulation);
+  }
+
+  /** Runs nothing until the next `run()`. */
+  stop(): void {
+    this.#simulation = null;
+  }
+
+  receive(request: WorldRequest): void {
     const simulation = this.#simulation;
     if (!simulation) {
-      throw new Error(`The simulation has not started, so it cannot take "${request.type}"`);
+      throw new Error(`No world is running, so it cannot take "${request.type}"`);
     }
     switch (request.type) {
       case 'pause':
@@ -54,6 +73,13 @@ export class SimHost {
         break;
       case 'requestWorldHash':
         this.#send({ type: 'worldHash', tick: simulation.world.tick, hash: simulation.hash() });
+        break;
+      case 'exportSave':
+        this.#send({
+          type: 'saveExported',
+          tick: simulation.world.tick,
+          save: simulation.exportSave(),
+        });
         break;
     }
   }
@@ -75,17 +101,6 @@ export class SimHost {
     }
     this.#announceCommands(simulation);
     this.#announceActivities(simulation, before);
-    this.#sendSnapshot(simulation);
-  }
-
-  #start(seed: number, population: number): void {
-    if (this.#simulation) {
-      throw new Error('The simulation has already started');
-    }
-    const simulation = new Simulation({ seed, population, content: this.#content });
-    this.#simulation = simulation;
-    this.#lastMs = Math.floor(this.#now());
-    this.#sendEvent({ type: 'ready', seed, ticksPerSecond: TICKS_PER_SECOND });
     this.#sendSnapshot(simulation);
   }
 

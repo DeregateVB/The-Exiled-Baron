@@ -14,6 +14,7 @@ const SIM = 'packages/sim/src/example.ts';
 const CONTENT = 'packages/content/src/example.ts';
 const PAGE = 'packages/app/src/ui/example.ts';
 const WORKER = 'packages/app/src/worker/example.ts';
+const PLATFORM = 'packages/app/src/platform/example.ts';
 
 describe('package boundaries', () => {
   it.each([
@@ -38,6 +39,9 @@ describe('package boundaries', () => {
     [PAGE, "await import('@exiled-baron/sim');", 'no-restricted-syntax'],
     ['packages/app/src/main.ts', "import './worker/sim-host.ts';", IMPORTS],
     [WORKER, "import '../ui/desk.ts';", IMPORTS],
+    [PLATFORM, "import { BackupRotation } from '@exiled-baron/sim';\nexport const x = BackupRotation;", IMPORTS],
+    [PLATFORM, "import '../worker/sim-host.ts';", IMPORTS],
+    [PLATFORM, "import '../ui/desk.ts';", IMPORTS],
   ])('%s rejects %s', async (filePath, code, rule) => {
     expect(await brokenRules(filePath, code)).toContain(rule);
   });
@@ -47,6 +51,8 @@ describe('package boundaries', () => {
     [SIM, "import './world.ts';"],
     [PAGE, "import type { Command } from '@exiled-baron/sim';\nexport type X = Command;"],
     [PAGE, "import '@exiled-baron/content';\nimport '../protocol.ts';"],
+    [PLATFORM, "import type { SaveStorage } from '@exiled-baron/sim';\nexport type X = SaveStorage;"],
+    [WORKER, "import '../platform/tab-lock.ts';"],
     [WORKER, "import '@exiled-baron/sim';\nimport '@exiled-baron/content';\nimport '../protocol.ts';"],
   ])('%s allows %s', async (filePath, code) => {
     expect(await brokenRules(filePath, code)).toEqual([]);

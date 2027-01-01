@@ -8,6 +8,8 @@ export interface DeskActions {
   pause(): void;
   play(): void;
   command(command: Command): void;
+  exportSave(): void;
+  importSave(file: File): void;
 }
 
 /** The Alpha Desk: draws snapshots and passes the player's actions on. Holds no game state. */
@@ -20,6 +22,11 @@ export class Desk {
   readonly #priorityInForce = find('#priority-in-force', HTMLElement);
   readonly #ticker = find('#ticker', HTMLElement);
   readonly #people = find('#people', HTMLElement);
+  readonly #blocked = find('#blocked', HTMLElement);
+  readonly #blockedAction = find('#blocked-action', HTMLButtonElement);
+  readonly #notice = find('#notice', HTMLElement);
+  readonly #export = find('#export', HTMLButtonElement);
+  readonly #import = find('#import', HTMLButtonElement);
   /** The activity cell of each person's row. */
   readonly #activityCells = new Map<number, HTMLElement>();
   #started = false;
@@ -39,10 +46,64 @@ export class Desk {
     this.#priority.addEventListener('change', () => {
       actions.command({ type: 'setWorkPriority', value: this.#priority.valueAsNumber });
     });
+    this.#export.addEventListener('click', () => {
+      actions.exportSave();
+    });
+    const importFile = find('#import-file', HTMLInputElement);
+    this.#import.addEventListener('click', () => {
+      importFile.click();
+    });
+    importFile.addEventListener('change', () => {
+      const [file] = importFile.files ?? [];
+      // Cleared, so choosing the same file again counts as a change.
+      importFile.value = '';
+      if (file) {
+        actions.importSave(file);
+      }
+    });
   }
 
-  showWorld(seed: number): void {
+  /** Clears the desk for a world that starts, possibly in place of another. */
+  showWorld(seed: number, notice: string | null): void {
     find('#seed', HTMLElement).textContent = `World seed ${seed}`;
+    this.#started = false;
+    this.#people.replaceChildren();
+    this.#activityCells.clear();
+    this.#ticker.replaceChildren();
+    this.#blocked.hidden = true;
+    this.#export.disabled = false;
+    this.#import.disabled = false;
+    this.showNotice(notice);
+  }
+
+  /** Shown instead of a running world until another one starts. */
+  showBlocked(text: string, action: string, canImport: boolean, onAction: () => void): void {
+    this.#disable();
+    this.#import.disabled = !canImport;
+    setText(this.#status, 'Not running here');
+    this.showNotice(null);
+    find('#blocked-text', HTMLElement).textContent = text;
+    this.#blockedAction.textContent = action;
+    this.#blockedAction.disabled = false;
+    this.#blockedAction.onclick = () => {
+      // Another tab may take a moment to hand over.
+      this.#blockedAction.disabled = true;
+      onAction();
+    };
+    this.#blocked.hidden = false;
+  }
+
+  showNotice(text: string | null): void {
+    this.#notice.hidden = text === null;
+    this.#notice.textContent = text;
+  }
+
+  showSaving(text: string): void {
+    setText(find('#saving', HTMLElement), text);
+  }
+
+  showPersistence(text: string): void {
+    setText(find('#persistence', HTMLElement), text);
   }
 
   showSnapshot(snapshot: Snapshot, format: Formatter): void {
@@ -72,9 +133,15 @@ export class Desk {
   }
 
   showFailure(message: string): void {
-    this.#toggle.disabled = true;
-    this.#priority.disabled = true;
-    this.#status.textContent = `The simulation stopped: ${message}. Reload the page to start a new world.`;
+    this.#disable();
+    this.#blocked.hidden = true;
+    this.#status.textContent = `The simulation stopped: ${message}. Reload the page to go on from the newest backup.`;
+  }
+
+  #disable(): void {
+    for (const control of [this.#toggle, this.#priority, this.#export, this.#import]) {
+      control.disabled = true;
+    }
   }
 
   #showPeople(people: readonly PersonSnapshot[], format: Formatter): void {

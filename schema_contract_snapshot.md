@@ -19,14 +19,17 @@ High-level data contracts and invariants. Keep updated whenever a PR changes sav
 - Migration rule: Every version bump ships a migration + test using an old save fixture.
 - Removing content IDs must never break an old save. On load, a person whose activity is gone picks a new one on the next tick, and stock of a removed item is dropped. `simulation.repairs` lists both.
 - Backups are numbered by a counter, not a clock. A new one is written before the oldest is removed, and reading falls back to the newest loadable one and reports those it skipped.
+- In the browser they live in the IndexedDB database `exiled-baron` (version 1): save text by key in `backups`, and in `meta` the tab that owns them. Every change checks the owner in the same transaction, so a tab that lost the game cannot write.
 
 ## Worker Protocol
 Defined in `packages/app/src/protocol.ts`. Not saved and not versioned, because page and worker always ship together.
-- Page to worker: `start`, `pause`, `play`, `command`, `requestWorldHash`.
-- Worker to page: `snapshot`, `event` (`ready`, `commandApplied`, `commandRejected`, `activityChanged`), `worldHash`.
+- Page to worker: `start`, `pause`, `play`, `command`, `requestWorldHash`, `pageHidden`, `exportSave`, `importSave`, `takeOver`, `startNewWorld`.
+- Worker to page: `snapshot`, `event` (`ready`, `commandApplied`, `commandRejected`, `activityChanged`), `worldHash`, `blocked`, `saving`, `saveExported`, `importRejected`.
+- `start` continues from the newest backup; its seed and population are only for a new world. `ready` says where the world came from (`new`, `backup`, `import`) and can come again, because an import or another tab can replace the world.
+- `blocked` means no world runs in this tab, because the game is open elsewhere or no backup loads.
 - The page changes the world only through `command`. Commands given while paused wait, and the first tick after Play applies them in order.
 - Snapshots are copies holding only what the desk shows: `tick`, `paused`, `workPriority`, `pendingCommandCount` and each person's `id` and `activityId`.
-- `ready`, the `commandApplied` events and a tick are enough to replay a session headlessly to the same world hash.
+- `ready`, the `commandApplied` events since then and a tick are enough to replay a new world headlessly to the same world hash. A world from a backup or import also needs that save.
 - An error in the worker stops it for good; the page says so and never continues a half-finished tick.
 
 ## State Invariants

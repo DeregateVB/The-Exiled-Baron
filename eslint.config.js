@@ -2,11 +2,14 @@ import tseslint from 'typescript-eslint';
 
 // Package boundaries: app -> sim, content. sim -> content (types only). content -> nothing.
 // Inside app, only the worker runs sim; the page talks to it through protocol.ts.
+// Both reach browser storage through platform.
 
 const SIM_BOUNDARY = 'sim may only import its own files and types from @exiled-baron/content.';
 const CONTENT_BOUNDARY = 'content may only import its own files.';
 const PAGE_BOUNDARY =
   'the page may only import types from sim. It reaches the simulation through the worker protocol.';
+const PLATFORM_BOUNDARY =
+  'platform wraps browser storage for page and worker. It may only import its own files and types from sim.';
 const WORKER_BOUNDARY = 'the worker must not depend on the page.';
 const NON_DETERMINISTIC = 'sim must stay deterministic and headless: time and randomness are passed in.';
 
@@ -63,6 +66,20 @@ export default tseslint.config(
         },
       ],
       'no-restricted-syntax': noDynamicImport(PAGE_BOUNDARY),
+    },
+  },
+  {
+    files: ['packages/app/src/platform/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            { regex: '^@exiled-baron/sim$', allowTypeImports: true, message: PLATFORM_BOUNDARY },
+            { regex: '^(?!\\./|@exiled-baron/sim$)', message: PLATFORM_BOUNDARY },
+          ],
+        },
+      ],
     },
   },
   {

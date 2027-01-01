@@ -1,0 +1,240 @@
+import { readFile } from 'node:fs/promises';
+import { content } from '@exiled-baron/content';
+import { replay, Simulation } from '@exiled-baron/sim';
+import type { Browser, BrowserContext, Page } from 'playwright';
+import type { Response } from '../../app/src/protocol.ts';
+import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
+
+type Report = (passed: boolean, text: string) => void;
+type Ready = Extract<Extract<Response, { type: 'event' }>['event'], { type: 'ready' }>;
+
+/** Counts the requests and answers them, because a headless browser always refuses. */
+const PERSIST_SPY = `
+  globalThis.persistCalls = 0;
+  // Missing on the blank page that every tab starts with.
+  if (globalThis.StorageManager) {
+    StorageManager.prototype.persisted = async () => false;
+    StorageManager.prototype.persist = async () => { globalThis.persistCalls += 1; return true; };
+  }
+`;
+
+/** Saves, restores and shares a game between tabs in the built page, with the browser's real storage and locks. */
+export async function checkSaves(browser: Browser, url: string, report: Report): Promise<void> {
+  const checks = [checkBackups, checkHandOver, checkCrashedTab, checkHungTab];
+  await Promise.all(
+    checks.map(async (check) => {
+      // A context has its own storage, like a separate browser.
+      const context = await browser.newContext();
+      context.setDefaultTimeout(15_000);
+      await context.addInitScript(SPY + PERSIST_SPY);
+      const errors: string[] = [];
+      context.on('weberror', (error) => errors.push(error.error().message));
+      await check(context, url, report);
+      report(
+        errors.length === 0,
+        `saves: no page errors in ${check.name}${errors.map((error) => `\n- ${error}`).join('')}`,
+      );
+      await context.close();
+    }),
+  );
+}
+
+async function checkBackups(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await openTab(context, url);
+  await waitForTick(page, 10);
+  const callsBeforeClick = await page.evaluate<number>('persistCalls');
+  await pause(page);
+  await page.locator('#persistence', { hasText: 'keeps your backups' }).waitFor();
+  const calls = await page.evaluate<number>('persistCalls');
+  report(
+    callsBeforeClick === 0 && calls === 1,
+    `saves: persistent storage requested on the first click (${callsBeforeClick}, then ${calls})`,
+  );
+
+  const exported = await worldHash(page);
+  const download = page.waitForEvent('download');
+  await page.locator('#export').click();
+  const save = await readFile(await (await download).path(), 'utf8');
+  report(
+    new Simulation({ save, content }).hash() === exported.hash,
+    `saves: the exported file loads in Node with the same hash (${exported.hash})`,
+  );
+
+  await importSave(page, save.replace(`"tick":${exported.tick}`, '"tick":1'));
+  await page.getByText('The file was not imported: it is damaged.').waitFor();
+  report((await readyEvents(page)).length === 1, 'saves: a damaged file is refused');
+
+  for (let count = 2; count <= 7; count++) {
+    await importSave(page, save);
+    await page.waitForFunction(`responses.filter((r) => r.event?.type === 'ready').length === ${count}`);
+    await page.waitForFunction(`responses.at(-1)?.type === 'saving'`);
+  }
+  const keys = await backupKeys(page);
+  report(keys.length === 5, `saves: 5 backups kept after 7 worlds (${keys.join(', ')})`);
+
+  const newest = keys.at(-1) ?? '';
+  await putBackup(page, newest, save.slice(0, 50));
+  await page.reload();
+  const [ready] = await waitForReady(page);
+  const restored = await worldHash(page);
+  report(
+    ready?.origin === 'backup' &&
+      ready.skipped.length === 1 &&
+      ready.skipped[0]?.key === newest &&
+      restored.hash === exported.hash &&
+      (await latestSnapshot(page)).paused,
+    `saves: after a reload the damaged ${newest} is skipped and tick ${restored.tick} restored, paused`,
+  );
+
+  await setPriority(page, 15);
+  await page.locator('#toggle').click();
+  await waitForTick(page, restored.tick + 30);
+  await pause(page);
+  const continued = await worldHash(page);
+  const log = (await responses(page)).flatMap((response) =>
+    response.type === 'event' && response.event.type === 'commandApplied'
+      ? [{ tick: response.event.tick, command: response.event.command }]
+      : [],
+  );
+  const inNode = replay({ save, content }, log, continued.tick).hash();
+  report(
+    log.length === 1 && inNode === continued.hash,
+    `saves: continued to tick ${continued.tick} node=${inNode} chromium=${continued.hash}`,
+  );
+
+  for (const key of await backupKeys(page)) {
+    await putBackup(page, key, 'damaged');
+  }
+  const damaged = await backupKeys(page);
+  await page.reload();
+  await page.getByText('None of your backups can be loaded').waitFor();
+  const untouched = await backupKeys(page);
+  await page.getByRole('button', { name: 'Start a new world' }).click();
+  const [fresh] = await waitForReady(page);
+  report(
+    untouched.join() === damaged.join() && fresh?.origin === 'new',
+    'saves: with only damaged backups, nothing is written until the player starts a new world',
+  );
+}
+
+async function checkHandOver(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const first = await openTab(context, url);
+  await waitForTick(first, 20);
+  const second = await openTab(context, url);
+  await second.getByText('The game is open in another tab').waitFor();
+  report((await readyEvents(second)).length === 0, 'tabs: a second tab runs no world');
+
+  await second.getByRole('button', { name: 'Play here instead' }).click();
+  const [ready] = await waitForReady(second);
+  await first.getByText('The game is open in another tab').waitFor();
+  const left = await latestSnapshot(first);
+  const taken = await latestSnapshot(second);
+  report(
+    ready?.origin === 'backup' && taken.tick === left.tick && left.tick >= 20,
+    `tabs: a working tab hands over without losing a tick (${left.tick}, ${taken.tick})`,
+  );
+
+  await second.close();
+  await waitForReady(first, 2);
+  report((await latestSnapshot(first)).tick === taken.tick, 'tabs: closing a tab frees the game');
+
+  await first.reload();
+  await waitForReady(first);
+  const blocked = (await responses(first)).some(({ type }) => type === 'blocked');
+  report(!blocked, 'tabs: a reload does not find itself in the way');
+}
+
+async function checkCrashedTab(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const first = await openTab(context, url);
+  await waitForTick(first, 10);
+  const second = await openTab(context, url);
+  await second.getByText('The game is open in another tab').waitFor();
+  const crashed = first.waitForEvent('crash');
+  void first.goto('chrome://crash').catch(() => undefined);
+  await crashed;
+  const [ready] = await waitForReady(second);
+  report(ready?.origin === 'backup', 'tabs: the waiting tab continues by itself after a crash');
+}
+
+async function checkHungTab(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const first = await openTab(context, url);
+  await waitForTick(first, 10);
+  const second = await openTab(context, url);
+  await second.getByText('The game is open in another tab').waitFor();
+
+  // Long enough that the game is taken, short enough to see what the tab does afterwards.
+  const hung = first
+    .workers()[0]
+    ?.evaluate('{ const end = Date.now() + 6000; while (Date.now() < end); }');
+  const startedAt = performance.now();
+  await second.getByRole('button', { name: 'Play here instead' }).click();
+  await waitForReady(second);
+  const seconds = (performance.now() - startedAt) / 1000;
+  await second.locator('#toggle').click();
+  const keys = await backupKeys(second);
+  await hung;
+  await first.getByText('The game is open in another tab').waitFor();
+  await waitForTick(second, (await latestSnapshot(second)).tick + 10);
+  report(
+    seconds > 1.9 && seconds < 5 && (await backupKeys(second)).join() === keys.join(),
+    `tabs: a hung tab loses the game after ${seconds.toFixed(1)} s and writes nothing when it wakes`,
+  );
+}
+
+async function openTab(context: BrowserContext, url: string): Promise<Page> {
+  const page = await context.newPage();
+  await page.goto(url);
+  return page;
+}
+
+async function pause(page: Page): Promise<void> {
+  await page.locator('#toggle', { hasText: 'Pause' }).click();
+  await page.getByText('Paused', { exact: true }).waitFor();
+}
+
+async function importSave(page: Page, save: string): Promise<void> {
+  await page.locator('#import-file').setInputFiles({
+    name: 'save.json',
+    mimeType: 'application/json',
+    buffer: Buffer.from(save),
+  });
+}
+
+async function readyEvents(page: Page): Promise<Ready[]> {
+  return (await responses(page)).flatMap((response) =>
+    response.type === 'event' && response.event.type === 'ready' ? [response.event] : [],
+  );
+}
+
+/** Waits until this many worlds have started here and the last one has sent a snapshot. */
+async function waitForReady(page: Page, count = 1): Promise<Ready[]> {
+  await page.waitForFunction(`
+    responses.filter((r) => r.event?.type === 'ready').length >= ${count} &&
+      responses.findLastIndex((r) => r.type === 'snapshot') >
+        responses.findLastIndex((r) => r.event?.type === 'ready')
+  `);
+  return readyEvents(page);
+}
+
+/** Runs one request on the game's backups, past the game itself. */
+function onBackups<T>(page: Page, request: string): Promise<T> {
+  return page.evaluate<T>(`new Promise((resolve, reject) => {
+    const open = indexedDB.open('exiled-baron');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const transaction = open.result.transaction('backups', 'readwrite');
+      const request = transaction.objectStore('backups').${request};
+      transaction.oncomplete = () => { open.result.close(); resolve(request.result); };
+      transaction.onabort = () => reject(transaction.error);
+    };
+  })`);
+}
+
+async function backupKeys(page: Page): Promise<string[]> {
+  const keys = await onBackups<string[]>(page, 'getAllKeys()');
+  const number = (key: string): number => Number(key.replace('backup-', ''));
+  return keys.sort((a, b) => number(a) - number(b));
+}
+
+const putBackup = (page: Page, key: string, text: string): Promise<unknown> =>
+  onBackups(page, `put(${JSON.stringify(text)}, ${JSON.stringify(key)})`);

@@ -1,8 +1,8 @@
 import { content } from '@exiled-baron/content';
 import { replay, Simulation } from '@exiled-baron/sim';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Request, Response, SimEvent, Snapshot } from '../src/protocol.ts';
-import { SimHost } from '../src/worker/sim-host.ts';
+import type { Response, SimEvent, Snapshot } from '../src/protocol.ts';
+import { SimHost, type WorldRequest } from '../src/worker/sim-host.ts';
 
 const SEED = 20270101;
 const POPULATION = 10;
@@ -15,11 +15,12 @@ beforeEach(() => {
   // Like performance.now(): starts anywhere and has fractions.
   clock = 1234.56;
   sent = [];
-  host = new SimHost({ content, now: () => clock, send: (response) => sent.push(response) });
+  host = new SimHost({ now: () => clock, send: (response) => sent.push(response) });
 });
 
-const start = (): void => host.receive({ type: 'start', seed: SEED, population: POPULATION });
-const priority = (value: number): Request => ({
+const newWorld = { seed: SEED, population: POPULATION, content };
+const start = (): void => host.run(new Simulation(newWorld), 'new');
+const priority = (value: number): WorldRequest => ({
   type: 'command',
   command: { type: 'setWorkPriority', value },
 });
@@ -63,7 +64,9 @@ function worldHash(): { tick: number; hash: string } {
 describe('starting', () => {
   it('announces the world and sends a first snapshot', () => {
     start();
-    expect(events('ready')).toEqual([{ type: 'ready', seed: SEED, ticksPerSecond: 10 }]);
+    expect(events('ready')).toEqual([
+      { type: 'ready', seed: SEED, ticksPerSecond: 10, origin: 'new', skipped: [] },
+    ]);
     expect(latest()).toMatchObject({ tick: 0, paused: false, workPriority: 50 });
     expect(latest().people.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
@@ -76,10 +79,31 @@ describe('starting', () => {
     expect(latest().tick).toBe(1);
   });
 
-  it('refuses other requests before the start, and a second start', () => {
-    expect(() => host.receive({ type: 'pause' })).toThrow('not started');
+  it('refuses requests while no world is running', () => {
+    expect(() => host.receive({ type: 'pause' })).toThrow('No world is running');
     start();
-    expect(start).toThrow('already started');
+    host.stop();
+    expect(() => host.receive({ type: 'pause' })).toThrow('No world is running');
+  });
+
+  it('replaces a running world, and announces only the orders of the new one', () => {
+    start();
+    host.receive(priority(70));
+    wakeAfter(100, 5);
+    host.receive({ type: 'exportSave' });
+    const exported = sent.at(-1);
+    if (exported?.type !== 'saveExported') {
+      throw new Error('No save was exported');
+    }
+    clock += 700;
+    sent.length = 0;
+    host.run(new Simulation({ save: exported.save, content }), 'import');
+    expect(latest()).toMatchObject({ tick: 5, paused: true, workPriority: 70 });
+    host.receive({ type: 'play' });
+    host.receive(priority(30));
+    wakeAfter(100);
+    expect(latest().tick).toBe(6);
+    expect(events('commandApplied')).toMatchObject([{ tick: 5, command: { value: 30 } }]);
   });
 });
 
@@ -229,8 +253,7 @@ describe('determinism', () => {
       command: event.command,
     }));
     expect(log).toHaveLength(2);
-    const options = { seed: SEED, population: POPULATION, content };
-    expect(replay(options, log, tick).hash()).toBe(hash);
-    expect(new Simulation(options).hash()).not.toBe(hash);
+    expect(replay(newWorld, log, tick).hash()).toBe(hash);
+    expect(new Simulation(newWorld).hash()).not.toBe(hash);
   });
 });
