@@ -1,0 +1,10 @@
+{
+  "name": "@exiled-baron/sim",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": "./src/index.ts",
+  "devDependencies": {
+    "@exiled-baron/content": "0.0.0"
+  }
+}
