@@ -14,7 +14,12 @@ export const REASON_CODES = [
   /** How much the person likes whoever they spend the time with. */
   'company',
   'duty',
+  /** Little loyalty speaks for skimming, much loyalty against it. */
+  'loyalty',
+  /** How much risk their mandate allows. */
+  'mandate',
   'need',
+  'recent_caught',
   'recent_quarrel',
   'recent_talk',
   'routine',
@@ -35,7 +40,22 @@ export interface Reason {
 }
 
 /** Permanent codes, under the same rules as REASON_CODES. */
-export const MEMORY_CODES = ['appointed', 'good_talk', 'quarrel'] as const;
+export const MEMORY_CODES = [
+  'appointed',
+  /** Their patron noticed them skimming. */
+  'caught_skimming',
+  /** Lost their own job, by order of `personId`. */
+  'dismissed',
+  'good_talk',
+  /** Their patron lost their job, so they now answer to the next one up. */
+  'patron_lost',
+  'quarrel',
+  /** Lost their own job because the game no longer has it. `personId` was their patron. */
+  'role_ended',
+  'skimmed',
+  /** Their patron could not pay their wage. */
+  'unpaid',
+] as const;
 export type MemoryCode = (typeof MEMORY_CODES)[number];
 
 export interface Memory {
@@ -71,6 +91,8 @@ export interface Person {
   readonly memories: Memory[];
   /** In ascending ID order. Only people they have dealt with. */
   readonly relationships: Relationship[];
+  /** Coins of their own, from wages and skimming. Nothing takes them yet. */
+  purse: number;
 }
 
 export function remember(person: Person, memory: Memory): void {

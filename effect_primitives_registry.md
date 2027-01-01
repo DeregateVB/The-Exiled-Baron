@@ -16,3 +16,8 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 | :--- | :--- | :--- | :--- |
 | `activity_scores` | Points for or against an activity when someone decides what to do. Used by traits, jobs and routine blocks as the field `activityScores` | points per `activityId` | Active (Batch 5) |
 | `relief` | Lowers a need in every tick of an activity. A field of activities | points per `needId` | Active (Batch 5) |
+| `mint_coins` | Creates coins in the treasury when an activity is finished, and raises `moneyIssued` by the same amount. The field `effect` of activities | `coins` | Active (Batch 6) |
+| `appoint_helper` | Finishing the activity gives its companion the job that the person's own job `appoints`. The field `effect` of activities that need company | none | Active (Batch 6) |
+| `skim_coins` | Finishing the activity moves coins from the treasury to the person's purse, within their budget, unless it is noticed. The field `effect` of activities | `coins` (at most) | Active (Batch 6) |
+
+Traits, jobs and mandates steer hiring and skimming through the points of `activity_scores`. `trait.greedy` is nothing but a score for `activity.skim`. The points for loyalty and risk tolerance are constants in `packages/sim/src/mind-system.ts`.

@@ -30,7 +30,18 @@ export interface ActivityDef {
   /** Can only be done with someone whose activity allows company. */
   readonly needsCompany: boolean;
   readonly allowsCompany: boolean;
+  /** What finishing it does, apart from relief and talks. */
+  readonly effect: ActivityEffect | null;
 }
+
+/** The IDs are effect primitives from `effect_primitives_registry.md`. */
+export type ActivityEffect =
+  /** New coins for the treasury. */
+  | { readonly id: 'mint_coins'; readonly coins: number }
+  /** The companion gets the job that the person's own job may give. Only offered to people who may appoint. */
+  | { readonly id: 'appoint_helper' }
+  /** Moves up to this many coins from the treasury to the person. Only offered within a mandate's budget. */
+  | { readonly id: 'skim_coins'; readonly coins: number };
 
 export interface ItemDef {
   readonly id: ItemId;
@@ -56,6 +67,10 @@ export interface JobDef {
   readonly id: JobId;
   readonly label: string;
   readonly activityScores: ActivityScores;
+  /** Coins per day, paid out of the budget of the patron who gave the job. */
+  readonly dailyWage: number;
+  /** The job its holder may give to others. Null if none. */
+  readonly appoints: JobId | null;
 }
 
 export interface RoutineDef {
@@ -70,9 +85,13 @@ export interface RoutineBlock {
   readonly activityScores: ActivityScores;
 }
 
-/** How far a role's authority reaches. Recorded only: nothing acts on it yet. */
+/** How far a role's authority reaches. With `self` it covers no one else, so they appoint nobody. */
 export type MandateScope = 'village' | 'crew' | 'self';
 export const MANDATE_SCOPES: readonly MandateScope[] = ['village', 'crew', 'self'];
+
+/** 0 is cautious, 1 balanced, 2 bold. */
+export type RiskTolerance = 0 | 1 | 2;
+export const RISK_TOLERANCES: readonly RiskTolerance[] = [0, 1, 2];
 
 /** Someone who is there when a new world starts. */
 export interface CastMember {
@@ -88,6 +107,9 @@ export interface CastRole {
   /** Null if the player made the appointment. Otherwise someone earlier in the cast who has a role. */
   readonly appointedBy: CastId | null;
   readonly mandateScope: MandateScope;
+  /** Coins per day. */
+  readonly budgetCap: number;
+  readonly riskTolerance: RiskTolerance;
 }
 
 export interface ContentPack {

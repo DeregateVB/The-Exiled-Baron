@@ -1,4 +1,4 @@
-import { type ActivityScores, type ContentPack, MANDATE_SCOPES } from './types.ts';
+import { type ActivityScores, type ContentPack, MANDATE_SCOPES, RISK_TOLERANCES } from './types.ts';
 
 /** Returns every problem found; an empty list means the pack is valid. */
 export function validateContent(pack: ContentPack): string[] {
@@ -45,7 +45,7 @@ export function validateContent(pack: ContentPack): string[] {
     }
   };
 
-  if (!pack.activities.some(({ needsCompany }) => !needsCompany)) {
+  if (!pack.activities.some(({ needsCompany, effect }) => !needsCompany && effect?.id !== 'skim_coins')) {
     problems.push('activities: at least one activity must be possible alone');
   }
   checkInteger('content', 'ticksPerDay', pack.ticksPerDay, 1);
@@ -63,6 +63,12 @@ export function validateContent(pack: ContentPack): string[] {
     for (const [needId, relief] of Object.entries(activity.relief)) {
       checkKnown(id, needIds, needId);
       checkInteger(id, `relief of ${needId}`, relief, 1);
+    }
+    if (activity.effect && activity.effect.id !== 'appoint_helper') {
+      checkInteger(id, `coins of ${activity.effect.id}`, activity.effect.coins, 1);
+    }
+    if (activity.effect && activity.needsCompany !== (activity.effect.id === 'appoint_helper')) {
+      problems.push(`${id}: needs company exactly if its effect is appoint_helper`);
     }
   }
 
@@ -84,9 +90,13 @@ export function validateContent(pack: ContentPack): string[] {
     checkInteger(id, 'warmth', warmth);
   }
 
-  for (const { id, label, activityScores } of pack.jobs) {
+  for (const { id, label, activityScores, dailyWage, appoints } of pack.jobs) {
     checkEntry('job', id, label);
     checkScores(id, activityScores);
+    checkInteger(id, 'dailyWage', dailyWage, 0);
+    if (appoints !== null) {
+      checkKnown(id, jobIds, appoints);
+    }
   }
 
   for (const { id, label, blocks } of pack.routines) {
@@ -119,6 +129,10 @@ export function validateContent(pack: ContentPack): string[] {
       checkKnown(id, jobIds, role.jobId);
       if (!MANDATE_SCOPES.includes(role.mandateScope)) {
         problems.push(`${id}: unknown mandate scope ${role.mandateScope}`);
+      }
+      checkInteger(id, 'budgetCap', role.budgetCap, 0);
+      if (!RISK_TOLERANCES.includes(role.riskTolerance)) {
+        problems.push(`${id}: unknown risk tolerance ${role.riskTolerance}`);
       }
       // Also rules out loops.
       if (role.appointedBy !== null && !earlierWithRole.has(role.appointedBy)) {

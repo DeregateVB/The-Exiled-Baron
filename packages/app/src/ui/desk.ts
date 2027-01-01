@@ -1,9 +1,11 @@
+import type { ContentPack } from '@exiled-baron/content';
 import type { Command } from '@exiled-baron/sim';
 import type { PersonSnapshot, Snapshot } from '../protocol.ts';
 import { find, setText } from './dom.ts';
 import type { Formatter } from './format.ts';
 import { Inspector } from './inspector.ts';
 import type { InspectorText } from './inspector-text.ts';
+import { OfficeControls } from './office-controls.ts';
 
 const TICKER_LENGTH = 8;
 
@@ -39,13 +41,15 @@ export class Desk {
   readonly #export = find('#export', HTMLButtonElement);
   readonly #import = find('#import', HTMLButtonElement);
   readonly #inspector = new Inspector();
+  readonly #office: OfficeControls;
   readonly #actions: DeskActions;
   readonly #rows = new Map<number, PersonRow>();
   #started = false;
   #paused = false;
 
-  constructor(actions: DeskActions) {
+  constructor(content: ContentPack, actions: DeskActions) {
     this.#actions = actions;
+    this.#office = new OfficeControls(content, actions.command);
     this.#toggle.addEventListener('click', () => {
       if (this.#paused) {
         actions.play();
@@ -83,6 +87,7 @@ export class Desk {
     this.#people.replaceChildren();
     this.#rows.clear();
     this.#inspector.show(null);
+    this.#office.show(null);
     this.#ticker.replaceChildren();
     this.#blocked.hidden = true;
     this.#export.disabled = false;
@@ -137,6 +142,7 @@ export class Desk {
     setText(this.#priorityInForce, String(snapshot.workPriority));
     this.#showPeople(snapshot.people, snapshot.inspected?.id ?? null, format);
     this.#inspector.show(inspected);
+    this.#office.show(snapshot.inspected);
   }
 
   addToTicker(text: string): void {

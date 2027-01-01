@@ -42,8 +42,31 @@ describe('desk text', () => {
       '0:02 Work priority is now 80',
     ],
     [
-      { type: 'commandRejected', command: { type: 'setWorkPriority', value: 101 }, reason: 'Too high' },
-      'Order refused: Too high',
+      {
+        type: 'commandApplied',
+        tick: 20,
+        command: {
+          type: 'appoint',
+          personId: 3,
+          jobId: 'job.guard',
+          mandateScope: 'self',
+          budgetCap: 0,
+          riskTolerance: 1,
+        },
+      },
+      '0:02 You appointed Wat as Guard',
+    ],
+    [
+      { type: 'commandApplied', tick: 20, command: { type: 'dismiss', personId: 3 } },
+      '0:02 You dismissed Wat',
+    ],
+    [
+      { type: 'commandRejected', command: { type: 'dismiss', personId: 3 }, reason: 'no_office' },
+      'Order refused: they hold no job',
+    ],
+    [
+      { type: 'commandRejected', command: { type: 'setWorkPriority', value: 101 }, reason: 'invalid_command' },
+      'Order refused: a value is missing or out of range',
     ],
   ] as const)('describes %o', (event, text) => {
     expect(format.event(event)).toBe(text);

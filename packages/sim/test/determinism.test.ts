@@ -8,7 +8,7 @@ const TOTAL_TICKS = 2000;
  * Reference for the scripted run below. It must only change when simulation
  * behaviour or the state shape changes on purpose; update it in that same commit.
  */
-const REFERENCE_HASH = '9f0b43580d841679';
+const REFERENCE_HASH = 'e489f8ce5d462201';
 
 /** Two commands are queued while running and three while paused, two of those in one pause. */
 function scriptedRun(overrides: Partial<typeof options> = {}): Simulation {
@@ -143,12 +143,12 @@ describe('commands queued while paused', () => {
 
   it('replay from the command log to the same hash', () => {
     const original = scriptedRun();
-    expect(original.commandLog.map(({ tick, command }) => [tick, command.value])).toEqual([
-      [100, 90],
-      [500, 100],
-      [500, 10],
-      [1000, 75],
-      [1250, 0],
+    expect(original.commandLog).toMatchObject([
+      { tick: 100, command: { value: 90 } },
+      { tick: 500, command: { value: 100 } },
+      { tick: 500, command: { value: 10 } },
+      { tick: 1000, command: { value: 75 } },
+      { tick: 1250, command: { value: 0 } },
     ]);
 
     const replayed = replay(options, original.commandLog, TOTAL_TICKS);

@@ -1,6 +1,18 @@
-import type { MandateScope } from '@exiled-baron/content';
-import { type Appointment, findLineageProblems } from './appointments.ts';
-import type { Command } from './commands.ts';
+import {
+  type Appointment,
+  findLineageProblems,
+  LOYALTY_MAX,
+  type Mandate,
+  MANDATE_SCOPES,
+  RISK_TOLERANCES,
+} from './appointments.ts';
+import type {
+  AppointCommand,
+  Command,
+  DismissCommand,
+  SetWorkPriorityCommand,
+  UpdateMandateCommand,
+} from './commands.ts';
 import {
   FEELING_MAX,
   type Memory,
@@ -156,14 +168,24 @@ const person = object<Person>({
     'personId',
     list(object<Relationship>({ personId, feeling: integer(-FEELING_MAX, FEELING_MAX) })),
   ),
+  purse: count,
 });
+
+const jobId = text(/^job\./);
+const mandate: Record<keyof Mandate, Check> = {
+  mandateScope: oneOf(MANDATE_SCOPES),
+  budgetCap: count,
+  riskTolerance: integer(0, RISK_TOLERANCES.length - 1),
+};
 
 const appointment = object<Appointment>({
   personId,
-  jobId: text(/^job\./),
+  jobId,
   appointedById: nullable(personId),
   appointmentDepth: count,
-  mandateScope: oneOf(['village', 'crew', 'self'] satisfies MandateScope[]),
+  ...mandate,
+  budgetSpent: count,
+  loyalty: integer(0, LOYALTY_MAX),
   appointedAtTick: count,
 });
 
@@ -175,6 +197,7 @@ const worldFields = object<WorldState>({
   appointments: list(appointment),
   rng: object<Record<RngStreamName, unknown>>({
     activity: list(uint32, 4),
+    audit: list(uint32, 4),
     mind: list(uint32, 4),
     talk: list(uint32, 4),
   }),
@@ -203,12 +226,28 @@ const world: Check = (value, path) => {
   }
 };
 
-const saveData = object<SaveData>({
-  world,
-  pendingCommands: list(
-    object<Command>({ type: text(/^setWorkPriority$/), value: integer(0, 100) }),
-  ),
-});
+const commands: Record<Command['type'], Check> = {
+  setWorkPriority: object<SetWorkPriorityCommand>({
+    type: oneOf(['setWorkPriority']),
+    value: integer(0, 100),
+  }),
+  appoint: object<AppointCommand>({ type: oneOf(['appoint']), personId, jobId, ...mandate }),
+  dismiss: object<DismissCommand>({ type: oneOf(['dismiss']), personId }),
+  updateMandate: object<UpdateMandateCommand>({
+    type: oneOf(['updateMandate']),
+    personId,
+    ...mandate,
+  }),
+};
+
+const command: Check = (value, path) => {
+  assertObject(value, path);
+  const { type } = value;
+  oneOf(Object.keys(commands))(type, `${path}.type`);
+  commands[type as Command['type']](value, path);
+};
+
+const saveData = object<SaveData>({ world, pendingCommands: list(command) });
 
 /** Checks structure only. Whether IDs still exist in content is settled after loading. */
 export function assertSaveData(value: unknown): asserts value is SaveData {

@@ -1,4 +1,11 @@
-export { type Appointment, appointmentOf, findLineageProblems } from './appointments.ts';
+export {
+  type Appointment,
+  appointmentOf,
+  findLineageProblems,
+  LOYALTY_MAX,
+  type Mandate,
+  MAX_APPOINTMENT_DEPTH,
+} from './appointments.ts';
 export {
   BackupRotation,
   DEFAULT_BACKUP_COUNT,
@@ -6,7 +13,16 @@ export {
   type SaveStorage,
   type SkippedBackup,
 } from './backups.ts';
-export type { Command, LoggedCommand, SetWorkPriorityCommand } from './commands.ts';
+export {
+  type AppointCommand,
+  type Command,
+  CommandError,
+  type CommandRejection,
+  type DismissCommand,
+  type LoggedCommand,
+  type SetWorkPriorityCommand,
+  type UpdateMandateCommand,
+} from './commands.ts';
 export { SAVE_VERSION } from './migrations.ts';
 export {
   FEELING_MAX,

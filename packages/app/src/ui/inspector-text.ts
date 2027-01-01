@@ -1,4 +1,4 @@
-import type { ContentPack, MandateScope } from '@exiled-baron/content';
+import type { ContentPack, MandateScope, RiskTolerance } from '@exiled-baron/content';
 import type { Memory, Reason } from '@exiled-baron/sim';
 import type { PersonDetail, PersonSnapshot } from '../protocol.ts';
 import type { Formatter } from './format.ts';
@@ -17,7 +17,9 @@ export interface InspectorText {
 
 const NEED_PER_PERCENT = 100;
 
-const MANDATES: Record<MandateScope, string> = {
+export const RISKS: Record<RiskTolerance, string> = { 0: 'cautious', 1: 'balanced', 2: 'bold' };
+
+export const MANDATES: Record<MandateScope, string> = {
   village: 'the whole village',
   crew: 'their crew',
   self: 'their own work',
@@ -46,8 +48,14 @@ export function createInspectorText(
         return points > 0 ? `Likes ${other}` : `Does not like ${other}`;
       case 'duty':
         return `Duty as ${label(contentId)}`;
+      case 'loyalty':
+        return points > 0 ? `Little loyalty to ${other}` : `Loyal to ${other}`;
+      case 'mandate':
+        return points > 0 ? 'Bold mandate' : 'Cautious mandate';
       case 'need':
         return `Need: ${label(contentId)}`;
+      case 'recent_caught':
+        return 'Was caught skimming recently';
       case 'recent_quarrel':
         return `Quarrelled with ${other} recently`;
       case 'recent_talk':
@@ -65,15 +73,22 @@ export function createInspectorText(
     const other = personOrYou(personId);
     const text = {
       appointed: `Appointed by ${other}`,
+      caught_skimming: `Caught skimming by ${other}`,
+      dismissed: `Dismissed by ${other}`,
       good_talk: `Good talk with ${other}`,
+      patron_lost: `${other} lost their job and is no longer their patron`,
       quarrel: `Quarrel with ${other}`,
+      role_ended: 'Their job no longer exists',
+      skimmed: `Skimmed coins from ${other}`,
+      unpaid: `Got no wage from ${other}`,
     }[code];
     return `${format.gameTime(tick)} ${text}`;
   };
 
-  const office = ({ appointment, patrons, appointeeIds }: PersonDetail): string[] => {
+  const office = ({ appointment, patrons, appointeeIds, purse }: PersonDetail): string[] => {
+    const ownCoins = purse > 0 ? [`Purse: ${coins(purse)}`] : [];
     if (!appointment) {
-      return ['Holds no role'];
+      return ['Holds no role', ...ownCoins];
     }
     // From the player down to this person.
     const chain = [...patrons].reverse().concat(appointment);
@@ -83,7 +98,10 @@ export function createInspectorText(
     );
     lines.push(
       `In office since ${format.gameTime(appointment.appointedAtTick)}, ${stepsFromYou(appointment.appointmentDepth)}`,
-      `Mandate: ${MANDATES[appointment.mandateScope]}`,
+      `Mandate: ${MANDATES[appointment.mandateScope]}, ${RISKS[appointment.riskTolerance]}`,
+      `Budget today: ${appointment.budgetSpent} of ${coins(appointment.budgetCap)} spent`,
+      `Loyalty to ${personOrYou(appointment.appointedById)}: ${appointment.loyalty} of 100`,
+      ...ownCoins,
     );
     if (appointeeIds.length > 0) {
       lines.push(`Has appointed ${appointeeIds.map(format.person).join(' and ')}`);
@@ -124,6 +142,10 @@ export function createInspectorText(
       memories: orNone([...detail.memories].reverse().map(memory), 'Nothing worth remembering yet'),
     };
   };
+}
+
+function coins(amount: number): string {
+  return `${amount} ${amount === 1 ? 'coin' : 'coins'}`;
 }
 
 function orNone(lines: readonly string[], none: string): readonly string[] {

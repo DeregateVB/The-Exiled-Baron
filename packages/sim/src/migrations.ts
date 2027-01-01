@@ -1,7 +1,7 @@
 import { createRngStream } from './rng.ts';
 
 /** Increase by one, with a migration below and an old-save test, whenever saved data changes shape. */
-export const SAVE_VERSION = 2;
+export const SAVE_VERSION = 3;
 
 interface LooseSaveData {
   readonly world?: object;
@@ -40,6 +40,8 @@ const MIGRATIONS: readonly ((data: LooseSaveData) => LooseSaveData)[] = [
   (data) => ({ ...data, world: { ...data.world, treasury: 0, moneyIssued: 0, stock: {} } }),
   // 1 to 2 (Batch 5): people got minds, and the first ten became the starting cast with its roles.
   (data) => ({ ...data, world: addMinds(Object(data.world)) }),
+  // 2 to 3 (Batch 6): roles got budgets, risk and loyalty, and people a purse.
+  (data) => ({ ...data, world: addMandates(Object(data.world)) }),
 ];
 
 function addMinds(world: Record<string, unknown>): object {
@@ -79,6 +81,27 @@ function addMinds(world: Record<string, unknown>): object {
       mind: createRngStream(seed as number, 'mind'),
       talk: createRngStream(seed as number, 'talk'),
     },
+  };
+}
+
+/** Coins per day for roles from before there were budgets, by mandate scope. */
+const VERSION_3_BUDGETS: Readonly<Record<string, number>> = { village: 12, crew: 6, self: 0 };
+
+function addMandates(world: Record<string, unknown>): object {
+  const { seed, people, appointments, rng } = world;
+  const entries = (value: unknown): Record<string, unknown>[] =>
+    (Array.isArray(value) ? value : []).map((entry) => Object(entry));
+  return {
+    ...world,
+    people: entries(people).map((person) => ({ ...person, purse: 0 })),
+    appointments: entries(appointments).map((appointment) => ({
+      ...appointment,
+      budgetCap: VERSION_3_BUDGETS[String(appointment['mandateScope'])] ?? 0,
+      budgetSpent: 0,
+      riskTolerance: 1,
+      loyalty: 50,
+    })),
+    rng: { ...Object(rng), audit: createRngStream(seed as number, 'audit') },
   };
 }
 

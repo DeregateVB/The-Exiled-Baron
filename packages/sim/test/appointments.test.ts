@@ -9,6 +9,10 @@ const role = (personId: number, appointedById: number | null, appointmentDepth: 
   appointedById,
   appointmentDepth,
   mandateScope: 'self',
+  budgetCap: 0,
+  budgetSpent: 0,
+  riskTolerance: 1,
+  loyalty: 50,
   appointedAtTick: 0,
 });
 /** Person 1 appointed 2 and 5; person 2 appointed 3; person 3 appointed 4. */

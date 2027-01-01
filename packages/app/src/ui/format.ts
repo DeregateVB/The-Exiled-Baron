@@ -1,5 +1,5 @@
 import type { ActivityId, ContentPack, JobId } from '@exiled-baron/content';
-import type { SkippedBackup } from '@exiled-baron/sim';
+import type { Command, CommandRejection, SkippedBackup } from '@exiled-baron/sim';
 import type { Persistence } from '../platform/persistent-storage.ts';
 import type {
   BlockedReason,
@@ -30,6 +30,19 @@ export function createFormatter(
   const labels = new Map(content.activities.map(({ id, label }) => [id, label]));
   const jobLabels = new Map(content.jobs.map(({ id, label }) => [id, label]));
 
+  const order = (command: Command): string => {
+    switch (command.type) {
+      case 'setWorkPriority':
+        return `Work priority is now ${command.value}`;
+      case 'appoint':
+        return `You appointed ${formatter.person(command.personId)} as ${formatter.job(command.jobId)}`;
+      case 'dismiss':
+        return `You dismissed ${formatter.person(command.personId)}`;
+      case 'updateMandate':
+        return `You changed the mandate of ${formatter.person(command.personId)}`;
+    }
+  };
+
   const formatter: Formatter = {
     gameTime(tick) {
       const total = Math.floor(tick / ticksPerSecond);
@@ -51,9 +64,9 @@ export function createFormatter(
           return `${formatter.gameTime(event.tick)} ${formatter.person(event.personId)}: ${change}`;
         }
         case 'commandApplied':
-          return `${formatter.gameTime(event.tick)} Work priority is now ${event.command.value}`;
+          return `${formatter.gameTime(event.tick)} ${order(event.command)}`;
         case 'commandRejected':
-          return `Order refused: ${event.reason}`;
+          return `Order refused: ${REFUSALS[event.reason]}`;
       }
     },
     saving(status) {
@@ -69,6 +82,14 @@ export function createFormatter(
   };
   return formatter;
 }
+
+const REFUSALS: Record<CommandRejection, string> = {
+  invalid_command: 'a value is missing or out of range',
+  unknown_person: 'there is no such person',
+  unknown_job: 'there is no such job',
+  already_in_office: 'they already hold a job, so dismiss them first',
+  no_office: 'they hold no job',
+};
 
 const REJECTIONS: Record<ImportRejection, string> = {
   'not-a-save': 'it is not an Exiled Baron save',

@@ -11,6 +11,12 @@ export const needs: readonly NeedDef[] = [
 
 export const traits: readonly TraitDef[] = [
   {
+    id: 'trait.greedy',
+    label: 'Greedy',
+    activityScores: { 'activity.skim': 350 },
+    warmth: 0,
+  },
+  {
     id: 'trait.gruff',
     label: 'Gruff',
     activityScores: { 'activity.chat': -100 },
@@ -43,11 +49,41 @@ export const traits: readonly TraitDef[] = [
 ];
 
 export const jobs: readonly JobDef[] = [
-  { id: 'job.farmhand', label: 'Farmhand', activityScores: { 'activity.work': 80 } },
-  { id: 'job.foreman', label: 'Foreman', activityScores: { 'activity.work': 100 } },
-  { id: 'job.guard', label: 'Guard', activityScores: { 'activity.work': 80 } },
-  { id: 'job.guard_captain', label: 'Guard captain', activityScores: { 'activity.work': 100 } },
-  { id: 'job.steward', label: 'Steward', activityScores: { 'activity.work': 100 } },
+  {
+    id: 'job.farmhand',
+    label: 'Farmhand',
+    activityScores: { 'activity.work': 80 },
+    dailyWage: 2,
+    appoints: null,
+  },
+  {
+    id: 'job.foreman',
+    label: 'Foreman',
+    activityScores: { 'activity.work': 100, 'activity.appoint': 150 },
+    dailyWage: 4,
+    appoints: 'job.farmhand',
+  },
+  {
+    id: 'job.guard',
+    label: 'Guard',
+    activityScores: { 'activity.work': 80 },
+    dailyWage: 3,
+    appoints: null,
+  },
+  {
+    id: 'job.guard_captain',
+    label: 'Guard captain',
+    activityScores: { 'activity.work': 100, 'activity.appoint': 150 },
+    dailyWage: 5,
+    appoints: 'job.guard',
+  },
+  {
+    id: 'job.steward',
+    label: 'Steward',
+    activityScores: { 'activity.work': 100, 'activity.appoint': 150 },
+    dailyWage: 6,
+    appoints: 'job.foreman',
+  },
 ];
 
 export const routines: readonly RoutineDef[] = [

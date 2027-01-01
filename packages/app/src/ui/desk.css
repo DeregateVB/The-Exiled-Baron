@@ -126,6 +126,24 @@ td {
   list-style: none;
 }
 
+#office-form {
+  display: grid;
+  gap: 0.25rem;
+  margin-top: 0.5rem;
+}
+
+#office-form label {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  align-items: center;
+}
+
+#office-form :is(select, input) {
+  box-sizing: border-box;
+  width: 100%;
+  font: inherit;
+}
+
 #ticker {
   margin: 0;
   padding: 0;

@@ -1,7 +1,7 @@
 import { find, setLines, setText } from './dom.ts';
 import type { InspectorText } from './inspector-text.ts';
 
-/** Draws one person in detail. Read-only: it changes nothing in the world. */
+/** Draws one person in detail. It only shows text; the orders are in `office-controls.ts`. */
 export class Inspector {
   readonly #hint = find('#inspector-hint', HTMLElement);
   readonly #person = find('#inspector-person', HTMLElement);

@@ -5,8 +5,9 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Response } from '../../app/src/protocol.ts';
 import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
 
-/** Written by the merged Batch 4 code. */
-const VERSION_1_SAVE = new URL('../../sim/test/fixtures/save-v1.json', import.meta.url);
+/** Written by the merged code of Batch 4 (version 1) and Batch 5 (version 2). */
+const oldSave = (version: number): URL =>
+  new URL(`../../sim/test/fixtures/save-v${version}.json`, import.meta.url);
 
 type Report = (passed: boolean, text: string) => void;
 type Ready = Extract<Extract<Response, { type: 'event' }>['event'], { type: 'ready' }>;
@@ -23,7 +24,14 @@ const PERSIST_SPY = `
 
 /** Saves, restores and shares a game between tabs in the built page, with the browser's real storage and locks. */
 export async function checkSaves(browser: Browser, url: string, report: Report): Promise<void> {
-  const checks = [checkBackups, checkOldSave, checkHandOver, checkCrashedTab, checkHungTab];
+  const checks = [
+    checkBackups,
+    checkVersion1Save,
+    checkVersion2Save,
+    checkHandOver,
+    checkCrashedTab,
+    checkHungTab,
+  ];
   await Promise.all(
     checks.map(async (check) => {
       // A context has its own storage, like a separate browser.
@@ -120,9 +128,34 @@ async function checkBackups(context: BrowserContext, url: string, report: Report
   );
 }
 
+async function checkVersion1Save(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await continueOldSave(context, url, report, 1);
+  // Wat was idling in that save, with 46 ticks to go.
+  await page.locator('#toggle').click();
+  await page.locator('#ticker').getByText('Wat: Working (was Idling)').waitFor();
+  const { tick } = await latestSnapshot(page);
+  report(tick >= 1046, `page: the ticker names who changed what they do (tick ${tick})`);
+}
+
+async function checkVersion2Save(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await continueOldSave(context, url, report, 2);
+  await page.getByRole('button', { name: 'Osric', exact: true }).click();
+  await page.getByText('Budget today: 0 of 12 coins spent').waitFor();
+  const { inspected } = await latestSnapshot(page);
+  report(
+    inspected?.appointment?.loyalty === 50 && inspected.relationships.length > 0,
+    'saves: people from a version 2 save keep their relationships and get a mandate',
+  );
+}
+
 /** What a player who last played an older version finds, and what a reload after an import opens. */
-async function checkOldSave(context: BrowserContext, url: string, report: Report): Promise<void> {
-  const save = await readFile(VERSION_1_SAVE, 'utf8');
+async function continueOldSave(
+  context: BrowserContext,
+  url: string,
+  report: Report,
+  version: number,
+): Promise<Page> {
+  const save = await readFile(oldSave(version), 'utf8');
   const migrated = new Simulation({ save, content }).hash();
   const page = await openTab(context, url);
   await waitForTick(page, 10);
@@ -135,7 +168,7 @@ async function checkOldSave(context: BrowserContext, url: string, report: Report
   await page.getByRole('button', { name: 'Osric', exact: true }).waitFor();
   report(
     imported.hash === migrated && imported.hash !== before.hash,
-    `saves: a version 1 save is migrated as in Node (tick ${imported.tick}, ${migrated})`,
+    `saves: a version ${version} save is migrated as in Node (tick ${imported.tick}, ${migrated})`,
   );
 
   await page.waitForFunction(`responses.at(-2)?.type === 'saving' || responses.at(-1)?.type === 'saving'`);
@@ -156,14 +189,9 @@ async function checkOldSave(context: BrowserContext, url: string, report: Report
   const continued = await worldHash(page);
   report(
     ready?.origin === 'backup' && ready.skipped.length === 0 && continued.hash === migrated,
-    'saves: a version 1 backup in the browser is continued after an update',
+    `saves: a version ${version} backup in the browser is continued after an update`,
   );
-
-  // Wat was idling in that save, with 46 ticks to go.
-  await page.locator('#toggle').click();
-  await page.locator('#ticker').getByText('Wat: Working (was Idling)').waitFor();
-  const { tick } = await latestSnapshot(page);
-  report(tick >= 1046, `page: the ticker names who changed what they do (tick ${tick})`);
+  return page;
 }
 
 async function checkHandOver(context: BrowserContext, url: string, report: Report): Promise<void> {

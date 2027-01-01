@@ -1,4 +1,19 @@
-import type { JobId, MandateScope } from '@exiled-baron/content';
+import type { JobId, MandateScope, RiskTolerance } from '@exiled-baron/content';
+
+export const MANDATE_SCOPES: readonly MandateScope[] = ['village', 'crew', 'self'];
+export const RISK_TOLERANCES: readonly RiskTolerance[] = [0, 1, 2];
+/** Loyalty runs from 0 to this. */
+export const LOYALTY_MAX = 100;
+/** Nobody is appointed further down than this. */
+export const MAX_APPOINTMENT_DEPTH = 2;
+
+/** What a patron allows. It adds points to the holder's own choices and never makes them. */
+export interface Mandate {
+  readonly mandateScope: MandateScope;
+  /** Coins per day, for the wages of helpers. Whatever is left can be skimmed. */
+  readonly budgetCap: number;
+  readonly riskTolerance: RiskTolerance;
+}
 
 /** Someone's role, and where its authority comes from. Each person holds at most one. */
 export interface Appointment {
@@ -9,8 +24,13 @@ export interface Appointment {
   appointedById: number | null;
   /** 0 if the player made the appointment, otherwise one more than the patron's. */
   appointmentDepth: number;
-  /** Recorded for later mandates. Nothing acts on it yet. */
-  readonly mandateScope: MandateScope;
+  mandateScope: MandateScope;
+  budgetCap: number;
+  /** Since the day began. May exceed the cap if that was lowered during the day. */
+  budgetSpent: number;
+  riskTolerance: RiskTolerance;
+  /** To the patron, from 0 to LOYALTY_MAX. */
+  loyalty: number;
   readonly appointedAtTick: number;
 }
 
@@ -31,6 +51,12 @@ export function depthUnder(appointments: Lineage, patronId: number | null): numb
     throw new RangeError(`Person ${patronId} holds no role, so they cannot appoint anyone`);
   }
   return patron.appointmentDepth + 1;
+}
+
+/** Adds a role in its place in the order. The holder must have none yet. */
+export function insertAppointment(appointments: Appointment[], appointment: Appointment): void {
+  const index = appointments.findIndex(({ personId }) => personId > appointment.personId);
+  appointments.splice(index === -1 ? appointments.length : index, 0, appointment);
 }
 
 /**

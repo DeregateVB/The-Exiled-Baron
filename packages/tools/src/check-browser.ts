@@ -116,6 +116,7 @@ async function playBuiltPage(browser: Browser, url: string): Promise<void> {
   );
 
   await checkInspector(page);
+  await checkOffice(page);
   // Afterwards, so that it would also notice if inspecting changed the world.
   await compareWithReplay(page);
   report(errors.length === 0, `page: no errors${errors.map((error) => `\n- ${error}`).join('')}`);
@@ -145,6 +146,62 @@ async function checkInspector(page: Page): Promise<void> {
   );
 }
 
+/** Appoints, changes a mandate and dismisses through the form, while paused, then lets the orders apply. */
+async function checkOffice(page: Page): Promise<void> {
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const choose = async (name: string): Promise<void> => {
+    await page.getByRole('button', { name, exact: true }).click();
+    await inspector.getByRole('heading', { name }).waitFor();
+  };
+  const tilda = content.cast.findIndex(({ name }) => name === 'Tilda') + 1;
+  const before = await latestSnapshot(page);
+
+  await choose('Tilda');
+  await inspector.getByLabel('Job').selectOption('Guard');
+  await inspector.getByLabel('Scope').selectOption('their crew');
+  await inspector.getByLabel('Risk').selectOption('bold');
+  await inspector.getByLabel('Coins per day').fill('1.5');
+  await inspector.getByRole('button', { name: 'Appoint' }).click();
+  const afterFraction = await latestSnapshot(page);
+  await inspector.getByLabel('Coins per day').fill('5');
+  await inspector.getByRole('button', { name: 'Appoint' }).click();
+  await choose('Berta');
+  await inspector.getByLabel('Coins per day').fill('9');
+  await inspector.getByRole('button', { name: 'Update mandate' }).click();
+  await choose('Osric');
+  await inspector.getByRole('button', { name: 'Dismiss' }).click();
+  await page.getByText('Paused, 3 orders take effect when you press Play').waitFor();
+  const waiting = await latestSnapshot(page);
+  const jobs = ({ people }: typeof before): string => people.map(({ jobId }) => jobId).join();
+  report(
+    afterFraction.pendingCommandCount === 0 && jobs(waiting) === jobs(before),
+    'page: a fractional budget is not sent, and orders about jobs wait for Play',
+  );
+
+  await page.locator('#toggle').click();
+  await waitForTick(page, before.tick + 5);
+  await page.locator('#toggle').click();
+  await page.getByText('Paused', { exact: true }).waitFor();
+  const lines = async (name: string): Promise<string[]> => {
+    await choose(name);
+    return inspector.getByRole('listitem').allTextContents();
+  };
+  const osric = await lines('Osric');
+  const berta = await lines('Berta');
+  const after = await lines('Tilda');
+  report(
+    osric.includes('Holds no role') &&
+      osric.some((line) => line.endsWith(' Dismissed by you')) &&
+      berta.includes('You appointed Berta as Foreman') &&
+      berta.some((line) => line.endsWith('of 9 coins spent')) &&
+      berta.some((line) => line.includes('Osric lost their job')) &&
+      after.includes('You appointed Tilda as Guard') &&
+      after.includes('Mandate: their crew, bold') &&
+      (await latestSnapshot(page)).people[tilda - 1]?.jobId === 'job.guard',
+    `page: Tilda is appointed, Osric dismissed, and Berta moves up: ${after.slice(-4).join(', ')}`,
+  );
+}
+
 async function compareWithReplay(page: Page): Promise<void> {
   const answer = await worldHash(page);
   const all = await responses(page);
@@ -163,7 +220,7 @@ async function compareWithReplay(page: Page): Promise<void> {
   const { people } = await latestSnapshot(page);
   const inNode = replay({ seed, population: people.length, content }, log, answer.tick).hash();
   report(
-    log.length === 3 && answer.hash === inNode,
+    log.length === 6 && answer.hash === inNode,
     `page: seed=${seed} tick=${answer.tick} commands=${log.length} node=${inNode} chromium=${answer.hash}`,
   );
 }
