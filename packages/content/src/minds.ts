@@ -1,0 +1,83 @@
+import type { JobDef, NeedDef, RoutineDef, TraitDef } from './types.ts';
+
+/** Four real minutes at ten ticks per second. Tick 0 of a day is the early morning. */
+export const ticksPerDay = 2400;
+
+export const needs: readonly NeedDef[] = [
+  { id: 'need.company', label: 'Company', risePerTick: 3 },
+  { id: 'need.food', label: 'Food', risePerTick: 6 },
+  { id: 'need.rest', label: 'Rest', risePerTick: 4 },
+];
+
+export const traits: readonly TraitDef[] = [
+  {
+    id: 'trait.gruff',
+    label: 'Gruff',
+    activityScores: { 'activity.chat': -100 },
+    warmth: -2,
+  },
+  {
+    id: 'trait.hardworking',
+    label: 'Hardworking',
+    activityScores: { 'activity.work': 120, 'activity.idle': -50 },
+    warmth: 0,
+  },
+  {
+    id: 'trait.hearty_eater',
+    label: 'Hearty eater',
+    activityScores: { 'activity.eat': 120 },
+    warmth: 0,
+  },
+  {
+    id: 'trait.lazy',
+    label: 'Lazy',
+    activityScores: { 'activity.work': -150, 'activity.idle': 100, 'activity.sleep': 50 },
+    warmth: 0,
+  },
+  {
+    id: 'trait.sociable',
+    label: 'Sociable',
+    activityScores: { 'activity.chat': 120 },
+    warmth: 2,
+  },
+];
+
+export const jobs: readonly JobDef[] = [
+  { id: 'job.farmhand', label: 'Farmhand', activityScores: { 'activity.work': 80 } },
+  { id: 'job.foreman', label: 'Foreman', activityScores: { 'activity.work': 100 } },
+  { id: 'job.guard', label: 'Guard', activityScores: { 'activity.work': 80 } },
+  { id: 'job.guard_captain', label: 'Guard captain', activityScores: { 'activity.work': 100 } },
+  { id: 'job.steward', label: 'Steward', activityScores: { 'activity.work': 100 } },
+];
+
+export const routines: readonly RoutineDef[] = [
+  {
+    id: 'routine.night_watch',
+    label: 'Night watch',
+    blocks: [
+      { startTick: 0, activityScores: { 'activity.sleep': 500 } },
+      { startTick: 700, activityScores: { 'activity.eat': 200, 'activity.idle': 100 } },
+      { startTick: 900, activityScores: { 'activity.chat': 150, 'activity.idle': 150 } },
+      { startTick: 1500, activityScores: { 'activity.work': 250 } },
+    ],
+  },
+  {
+    id: 'routine.village_day',
+    label: 'Village day',
+    blocks: [
+      { startTick: 0, activityScores: { 'activity.work': 250 } },
+      { startTick: 700, activityScores: { 'activity.eat': 200, 'activity.chat': 100 } },
+      { startTick: 900, activityScores: { 'activity.work': 250 } },
+      {
+        startTick: 1500,
+        activityScores: {
+          'activity.chat': 200,
+          'activity.eat': 150,
+          'activity.idle': 150,
+          'activity.work': -150,
+        },
+      },
+      { startTick: 1750, activityScores: { 'activity.sleep': 500 } },
+    ],
+  },
+];

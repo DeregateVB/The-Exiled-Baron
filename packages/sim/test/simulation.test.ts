@@ -71,7 +71,7 @@ describe('starting money and stock', () => {
   });
 });
 
-describe('person activity stub', () => {
+describe('activities', () => {
   it('gives everyone an activity and changes it over time', () => {
     const simulation = new Simulation(options);
     const seen = new Set<string>();
@@ -82,7 +82,12 @@ describe('person activity stub', () => {
         seen.add(String(person.activityId));
       }
     }
-    expect([...seen].sort()).toEqual(['activity.rest', 'activity.toil', 'activity.wander']);
+    expect([...seen].sort()).toEqual([
+      'activity.gossip',
+      'activity.rest',
+      'activity.toil',
+      'activity.wander',
+    ]);
   });
 
   it('leads to more work at a high work priority than at a low one', () => {

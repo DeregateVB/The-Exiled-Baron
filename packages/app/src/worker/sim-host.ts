@@ -1,16 +1,18 @@
 import type { ActivityId } from '@exiled-baron/content';
 import {
+  appointmentOf,
   type Command,
   type Simulation,
   type SkippedBackup,
   TICKS_PER_SECOND,
 } from '@exiled-baron/sim';
 import type { Request, Response, SimEvent, Snapshot, WorldOrigin } from '../protocol.ts';
+import { inspectPerson } from './inspect.ts';
 
 /** What the running world itself answers. */
 export type WorldRequest = Extract<
   Request,
-  { type: 'pause' | 'play' | 'command' | 'requestWorldHash' | 'exportSave' }
+  { type: 'pause' | 'play' | 'command' | 'inspect' | 'requestWorldHash' | 'exportSave' }
 >;
 
 export interface SimHostOptions {
@@ -29,6 +31,7 @@ export class SimHost {
   #simulation: Simulation | null = null;
   #lastMs = 0;
   #announcedCommands = 0;
+  #inspectedId: number | null = null;
 
   constructor({ now, send }: SimHostOptions) {
     this.#now = now;
@@ -40,6 +43,7 @@ export class SimHost {
     this.#simulation = simulation;
     this.#lastMs = Math.floor(this.#now());
     this.#announcedCommands = 0;
+    this.#inspectedId = null;
     const { seed } = simulation.world;
     this.#sendEvent({ type: 'ready', seed, ticksPerSecond: TICKS_PER_SECOND, origin, skipped });
     this.#sendSnapshot(simulation);
@@ -70,6 +74,10 @@ export class SimHost {
         break;
       case 'command':
         this.#enqueue(simulation, request.command);
+        break;
+      case 'inspect':
+        this.#inspectedId = request.personId;
+        this.#sendSnapshot(simulation);
         break;
       case 'requestWorldHash':
         this.#send({ type: 'worldHash', tick: simulation.world.tick, hash: simulation.hash() });
@@ -138,13 +146,20 @@ export class SimHost {
   }
 
   #sendSnapshot(simulation: Simulation): void {
-    const { tick, workPriority, people } = simulation.world;
+    const { world } = simulation;
+    const { tick, workPriority, people, appointments } = world;
     const snapshot: Snapshot = {
       tick,
       paused: simulation.paused,
       workPriority,
       pendingCommandCount: simulation.pendingCommandCount,
-      people: people.map(({ id, activityId }) => ({ id, activityId })),
+      people: people.map(({ id, name, activityId }) => ({
+        id,
+        name,
+        activityId,
+        jobId: appointmentOf(appointments, id)?.jobId ?? null,
+      })),
+      inspected: this.#inspectedId === null ? null : inspectPerson(world, this.#inspectedId),
     };
     this.#send({ type: 'snapshot', snapshot });
   }

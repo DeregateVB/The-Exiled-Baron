@@ -1,7 +1,13 @@
 import type { ContentPack, ItemId } from '@exiled-baron/content';
 import {
   type Command,
+  FEELING_MAX,
+  findLineageProblems,
+  MEMORIES_KEPT,
   MS_PER_TICK,
+  NEED_MAX,
+  type Person,
+  REASONS_KEPT,
   replay,
   type SavedGame,
   Simulation,
@@ -36,6 +42,18 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
       problems.push(`person ${id} refers to unknown activity ${activityId}`);
     }
   }
+  problems.push(...findMindProblems(world, content));
+
+  problems.push(...findLineageProblems(world.appointments, new Set(world.people.map(({ id }) => id))));
+  const jobIds = new Set(content.jobs.map(({ id }) => id));
+  for (const { personId, jobId, appointedAtTick } of world.appointments) {
+    if (!jobIds.has(jobId)) {
+      problems.push(`person ${personId} holds unknown ${jobId}`);
+    }
+    if (appointedAtTick > world.tick) {
+      problems.push(`person ${personId} was appointed in the future`);
+    }
+  }
 
   if (!isCount(world.treasury)) {
     problems.push(`treasury is ${world.treasury}`);
@@ -46,6 +64,76 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
     problems.push(`${coinsHeld} coins are held but ${world.moneyIssued} were issued`);
   }
 
+  return problems;
+}
+
+/** Limits, order and references of what people need, feel, remember and give as reasons. */
+function findMindProblems(world: Readonly<WorldState>, content: ContentPack): string[] {
+  const problems: string[] = [];
+  const contentIds = new Set<string>(
+    [...content.needs, ...content.traits, ...content.jobs, ...content.routines].map(({ id }) => id),
+  );
+  const companyIds = new Set(
+    content.activities.filter(({ needsCompany }) => needsCompany).map(({ id }) => id),
+  );
+  const personIds = new Set(world.people.map(({ id }) => id));
+
+  const check = (person: Person): void => {
+    const report = (problem: string): void => {
+      problems.push(`person ${person.id} ${problem}`);
+    };
+    for (const [id, level] of Object.entries(person.needs)) {
+      if (!isCount(level) || level > NEED_MAX) {
+        report(`has ${id} at ${level}`);
+      }
+    }
+    const references = [
+      ...Object.keys(person.needs),
+      ...person.traits,
+      person.routineId,
+      ...person.reasons.map(({ contentId }) => contentId),
+    ];
+    for (const id of references) {
+      if (id !== null && !contentIds.has(id)) {
+        report(`refers to unknown ${id}`);
+      }
+    }
+    const others = [
+      person.companionId,
+      ...[...person.reasons, ...person.memories, ...person.relationships].map(
+        ({ personId }) => personId,
+      ),
+    ];
+    for (const id of others) {
+      if (id !== null && (id === person.id || !personIds.has(id))) {
+        report(`refers to themselves or to unknown person ${id}`);
+      }
+    }
+    if (person.activityId !== null && companyIds.has(person.activityId) !== (person.companionId !== null)) {
+      report(`does ${person.activityId} with companion ${person.companionId}`);
+    }
+    if (person.reasons.length > REASONS_KEPT || person.memories.length > MEMORIES_KEPT) {
+      report('keeps too many reasons or memories');
+    }
+    let previousTick = 0;
+    for (const { tick } of person.memories) {
+      if (tick < previousTick || tick > world.tick) {
+        report(`has a memory of tick ${tick} out of order or in the future`);
+      }
+      previousTick = tick;
+    }
+    let previousId = 0;
+    for (const { personId, feeling } of person.relationships) {
+      if (personId <= previousId) {
+        report(`has relationship ${personId} out of order or duplicated`);
+      }
+      previousId = personId;
+      if (!Number.isSafeInteger(feeling) || Math.abs(feeling) > FEELING_MAX) {
+        report(`feels ${feeling} for person ${personId}`);
+      }
+    }
+  };
+  world.people.forEach(check);
   return problems;
 }
 

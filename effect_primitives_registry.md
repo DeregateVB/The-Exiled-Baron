@@ -10,3 +10,9 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 | `consume_on_use` | Decrement integer stock/charge on activation | `amount` | Planned |
 | `cooldown` | Gate repeat activation by tick count | `ticks` | Planned |
 | `cost` | Require integer currency/item payment | `resourceId`, `amount` | Planned |
+
+## Active Primitives
+| ID | Description | Parameters | Status |
+| :--- | :--- | :--- | :--- |
+| `activity_scores` | Points for or against an activity when someone decides what to do. Used by traits, jobs and routine blocks as the field `activityScores` | points per `activityId` | Active (Batch 5) |
+| `relief` | Lowers a need in every tick of an activity. A field of activities | points per `needId` | Active (Batch 5) |

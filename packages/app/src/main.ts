@@ -11,13 +11,17 @@ import {
   persistence,
   worldStarted,
 } from './ui/format.ts';
+import { createInspectorText } from './ui/inspector-text.ts';
 import { SimClient } from './ui/sim-client.ts';
 import './ui/desk.css';
 
-/** Placeholder until the starting scenario is decided. */
-const POPULATION = 10;
+/** The whole starting cast. */
+const POPULATION = content.cast.length;
 
 let format: Formatter | null = null;
+let inspectorText: ReturnType<typeof createInspectorText> | null = null;
+/** From the latest snapshot. */
+let names: ReadonlyMap<number, string | null> = new Map();
 let worldSeed = 0;
 let canSave = true;
 
@@ -36,6 +40,9 @@ const desk = new Desk({
   },
   command: (command) => {
     client.send({ type: 'command', command });
+  },
+  inspect: (personId) => {
+    client.send({ type: 'inspect', personId });
   },
   exportSave: () => {
     client.send({ type: 'exportSave' });
@@ -84,7 +91,9 @@ async function importFile(file: File): Promise<void> {
 function show(response: Response): void {
   if (response.type === 'event' && response.event.type === 'ready') {
     const { ticksPerSecond, origin, skipped } = response.event;
-    format = createFormatter(content, ticksPerSecond);
+    names = new Map();
+    format = createFormatter(content, ticksPerSecond, (id) => names.get(id) ?? null);
+    inspectorText = createInspectorText(content, format);
     worldSeed = response.event.seed;
     desk.showWorld(worldSeed, worldStarted(origin, skipped));
     return;
@@ -97,11 +106,19 @@ function show(response: Response): void {
     desk.showNotice(importRejected(response.reason));
     return;
   }
-  if (!format) {
+  if (!format || !inspectorText) {
     return;
   }
   if (response.type === 'snapshot') {
-    desk.showSnapshot(response.snapshot, format);
+    const { snapshot } = response;
+    names = new Map(snapshot.people.map(({ id, name }) => [id, name]));
+    const { inspected } = snapshot;
+    const person = snapshot.people.find(({ id }) => id === inspected?.id);
+    desk.showSnapshot(
+      snapshot,
+      format,
+      inspected && person ? inspectorText(inspected, person) : null,
+    );
   } else if (response.type === 'saving') {
     canSave = response.status.state !== 'unavailable';
     desk.showSaving(format.saving(response.status));

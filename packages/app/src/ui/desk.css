@@ -86,6 +86,46 @@ td {
   text-align: left;
 }
 
+#people button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--muted);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+#people button[aria-pressed='true'] {
+  font-weight: bold;
+  text-decoration-color: currentcolor;
+}
+
+#people th span {
+  color: var(--muted);
+}
+
+#inspector-person h3,
+#inspector-person h4,
+#inspector-person p,
+#inspector-person :is(ol, ul) {
+  margin: 0;
+  font-size: 1rem;
+}
+
+#inspector-person h4 {
+  margin-top: 0.75rem;
+  color: var(--muted);
+  font-weight: normal;
+}
+
+#inspector-person :is(ol, ul) {
+  padding: 0;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
 #ticker {
   margin: 0;
   padding: 0;

@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
+import { content as gameContent } from '@exiled-baron/content';
 import { describe, expect, it } from 'vitest';
 import { canonicalize, hashState } from '../src/hash.ts';
 import { replay, SAVE_VERSION, SaveError, Simulation } from '../src/index.ts';
 import { fixtureContent, options, runTicks } from './fixture.ts';
 
 const content = fixtureContent;
-const person = { id: 1, activityId: null, ticksRemaining: 0 };
 const richOptions = { ...options, treasury: 120, stock: { 'item.turnip': 7 } };
 
 const readFixture = (name: string): string =>
@@ -24,7 +24,22 @@ function pausedWithCommands(): Simulation {
 interface Envelope {
   version: number;
   checksum: string;
-  data: { world: Record<string, unknown>; pendingCommands: unknown[] };
+  data: {
+    world: Record<string, unknown> & {
+      people: Record<string, unknown>[];
+      appointments: Record<string, unknown>[];
+    };
+    pendingCommands: unknown[];
+  };
+}
+
+/** The first person in a save, as loose data that a test may damage. */
+function first({ data }: Envelope): Record<string, unknown> {
+  const [person] = data.world.people;
+  if (!person) {
+    throw new Error('The save has no people');
+  }
+  return person;
 }
 
 /** Changes a save and gives it a matching checksum, so only later checks can reject it. */
@@ -166,8 +181,26 @@ describe('rejected saves', () => {
     ['negative stock', ({ data }) => (data.world.stock = { 'item.turnip': -1 })],
     ['stock that is not an item', ({ data }) => (data.world.stock = { turnip: 1 })],
     ['a text number', ({ data }) => (data.world.tick = '300')],
-    ['a broken random stream', ({ data }) => (data.world.rng = { activity: [1, 2, 3] })],
-    ['a duplicate person ID', ({ data }) => (data.world.people = [person, person])],
+    ['a broken random stream', ({ data }) => Object.assign(data.world.rng ?? {}, { mind: [1, 2, 3] })],
+    ['a duplicate person ID', (e) => e.data.world.people.unshift(first(e))],
+    ['a missing mind', (e) => Reflect.deleteProperty(first(e), 'memories')],
+    ['an empty name', (e) => (first(e).name = ' ')],
+    ['a need beyond its limit', (e) => (first(e).needs = { 'need.sleep': 10_001 })],
+    ['a feeling beyond its limit', (e) => (first(e).relationships = [{ personId: 2, feeling: 101 }])],
+    ['a feeling about nobody', (e) => (first(e).relationships = [{ personId: 99, feeling: 1 }])],
+    ['a feeling about oneself', (e) => (first(e).relationships = [{ personId: 1, feeling: 1 }])],
+    ['an unknown companion', (e) => (first(e).companionId = 99)],
+    ['an unknown memory', (e) => (first(e).memories = [{ tick: 1, code: 'dreamt', personId: 2 }])],
+    [
+      'too many memories',
+      (e) => (first(e).memories = Array(13).fill({ tick: 1, code: 'quarrel', personId: 2 })),
+    ],
+    [
+      'an unknown reason',
+      (e) => (first(e).reasons = [{ code: 'whim', contentId: null, personId: null, points: 1 }]),
+    ],
+    ['a broken chain of office', ({ data }) => data.world.appointments.shift()],
+    ['an unknown mandate', ({ data }) => Object.assign(data.world.appointments[0] ?? {}, { mandateScope: 'x' })],
     ['an unknown command', ({ data }) => (data.pendingCommands = [{ type: 'smite', value: 1 }])],
     ['an out-of-range command', ({ data }) => (data.pendingCommands = [{ type: 'setWorkPriority', value: 101 }])],
   ])('%s is invalid even with a matching checksum', (_, change) => {
@@ -176,44 +209,123 @@ describe('rejected saves', () => {
 });
 
 describe('old saves', () => {
-  // Both files were written by running the merged Batch 1 code (commit d3c51f5).
+  // Real files, never edited: each was written by running the merged code of its batch.
+  // Version 0 (commit d3c51f5) used this package's test activities and 8 people,
+  // version 1 (commit bae7b00) the shipped game with 10 people. Both have 2 orders waiting.
   const v0 = readFixture('save-v0.json');
+  const v1 = readFixture('save-v1.json');
+  const v0Content = { ...gameContent, activities: fixtureContent.activities };
+  const cases = [
+    { version: 0, save: v0, content: v0Content, migratedHash: '95d1b00b619b51c9' },
+    { version: 1, save: v1, content: gameContent, migratedHash: 'bac29e3148655411' },
+  ];
 
-  it('a version 0 save migrates with no money or stock', () => {
-    const { world } = new Simulation({ save: v0, content });
-    const saved = JSON.parse(v0);
-    expect(saved.version).toBe(0);
-    expect(world).toEqual({ ...saved.data.world, treasury: 0, moneyIssued: 0, stock: {} });
+  it('covers every version before the current one', () => {
+    expect(cases.map(({ version }) => version)).toEqual([...Array(SAVE_VERSION).keys()]);
+    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1]);
   });
 
-  it('a version 0 save continues exactly as Batch 1 would have', () => {
-    const simulation = new Simulation({ save: v0, content });
-    simulation.resume();
-    runTicks(simulation, 500);
-    const { treasury, moneyIssued, stock, ...batch1State } = simulation.world;
-    expect({ treasury, moneyIssued, stock }).toEqual({ treasury: 0, moneyIssued: 0, stock: {} });
-    expect(batch1State).toEqual(JSON.parse(readFixture('save-v0-after-500-ticks.json')));
+  describe.each(cases)('version $version', ({ save, content: packed, migratedHash }) => {
+    const old = JSON.parse(save).data.world;
+    const load = (): Simulation => new Simulation({ save, content: packed });
+
+    it('keeps everything it held, and nothing has to be repaired', () => {
+      const simulation = load();
+      const { world } = simulation;
+      expect(world).toMatchObject({
+        seed: old.seed,
+        tick: old.tick,
+        workPriority: old.workPriority,
+        people: old.people,
+        rng: old.rng,
+        treasury: old.treasury ?? 0,
+        moneyIssued: old.moneyIssued ?? 0,
+        stock: old.stock ?? {},
+      });
+      expect(simulation.repairs).toEqual([]);
+      expect(simulation.pendingCommandCount).toBe(2);
+    });
+
+    it('gives the people names, traits, routines and a chain of office', () => {
+      const { people, appointments } = load().world;
+      const names = ['Osric', 'Berta', 'Wat', 'Ida', 'Gerold', 'Runa', 'Tilda', 'Hob', 'Marek', 'Elsbeth'];
+      expect(people.map(({ name }) => name)).toEqual(names.slice(0, people.length));
+      expect(people[1]).toMatchObject({
+        traits: ['trait.gruff', 'trait.hardworking'],
+        routineId: 'routine.village_day',
+        needs: {},
+        reasons: [],
+        relationships: [],
+        memories: [{ tick: old.tick, code: 'appointed', personId: 1 }],
+      });
+      expect(
+        appointments.map((a) => [a.personId, a.jobId, a.appointedById, a.appointmentDepth, a.mandateScope]),
+      ).toEqual([
+        [1, 'job.steward', null, 0, 'village'],
+        [2, 'job.foreman', 1, 1, 'crew'],
+        [3, 'job.farmhand', 2, 2, 'self'],
+        [4, 'job.farmhand', 2, 2, 'self'],
+        [5, 'job.guard_captain', null, 0, 'crew'],
+        [6, 'job.guard', 5, 1, 'self'],
+      ]);
+      expect(appointments.every(({ appointedAtTick }) => appointedAtTick === old.tick)).toBe(true);
+    });
+
+    it('always migrates to the same world', () => {
+      expect(load().hash()).toBe(migratedHash);
+    });
+
+    it('exports in the current version, which loads to the same world and text', () => {
+      const exported = load().exportSave();
+      expect(JSON.parse(exported).version).toBe(SAVE_VERSION);
+      const again = new Simulation({ save: exported, content: packed });
+      expect(again.hash()).toBe(migratedHash);
+      expect(again.exportSave()).toBe(exported);
+    });
+
+    it('runs on: orders apply, and everyone finishes what they were doing and decides why', () => {
+      const simulation = load();
+      simulation.resume();
+      runTicks(simulation, 1);
+      const kept = old.people.filter((p: { ticksRemaining: number }) => p.ticksRemaining > 1);
+      expect(kept.length).toBeGreaterThan(0);
+      for (const { id, activityId, ticksRemaining } of kept) {
+        expect(simulation.world.people[id - 1]).toMatchObject({
+          activityId,
+          ticksRemaining: ticksRemaining - 1,
+        });
+      }
+      runTicks(simulation, 999);
+      expect(simulation.commandLog).toHaveLength(2);
+      expect(simulation.world.people.every(({ reasons }) => reasons.length > 0)).toBe(true);
+      const replayed = replay({ save, content: packed }, simulation.commandLog, old.tick + 1000);
+      expect(replayed.hash()).toBe(simulation.hash());
+    });
+
+    it('is rejected before it is migrated if it is damaged', () => {
+      const damaged = save.replace(`"tick":${old.tick}`, `"tick":${old.tick + 1}`);
+      expect(rejection(damaged)).toBe('checksum-mismatch');
+    });
   });
 
-  it('exports again in the current version', () => {
-    const save = new Simulation({ save: v0, content }).exportSave();
-    expect(JSON.parse(save).version).toBe(SAVE_VERSION);
-    expect(rejection(save)).toBe('accepted');
-  });
-
-  it('a damaged version 0 save is rejected before it is migrated', () => {
-    expect(rejection(v0.replace('"tick":500', '"tick":501'))).toBe('checksum-mismatch');
+  it('a version 1 save with more people than the cast leaves the others nameless', () => {
+    const crowded = rewrite(v1, ({ data }) => {
+      data.world.people.push({ id: 11, activityId: null, ticksRemaining: 0 });
+    });
+    const { people } = new Simulation({ save: crowded, content: gameContent }).world;
+    expect(people[10]).toMatchObject({ id: 11, name: null, traits: [], routineId: null });
   });
 });
 
 describe('content removed since the save', () => {
   const save = pausedWithCommands().exportSave();
-  const smallerContent = {
-    activities: content.activities.filter(({ id }) => id !== 'activity.toil'),
-    items: [],
-  };
 
   it('still loads, reports what was dropped, and gives people something new to do', () => {
+    const smallerContent = {
+      ...content,
+      activities: content.activities.filter(({ id }) => id !== 'activity.toil'),
+      items: [],
+    };
     const before = new Simulation({ save, content });
     expect(before.repairs).toEqual([]);
     const toilers = before.world.people.filter((p) => p.activityId === 'activity.toil');
@@ -229,9 +341,29 @@ describe('content removed since the save', () => {
 
     loaded.resume();
     runTicks(loaded, 1);
-    const known = smallerContent.activities.map(({ id }) => id);
+    const known = smallerContent.activities.map(({ id }) => id as string);
     for (const { activityId } of loaded.world.people) {
       expect(known).toContain(activityId);
     }
+  });
+
+  it('closes the gap in the chain of office when a job is gone, and forgets traits, needs and routines', () => {
+    const jobs = [{ id: 'job.helper', label: 'Helper', activityScores: {} }] as const;
+    const loaded = new Simulation({ save, content: { ...content, jobs, needs: [], traits: [], routines: [] } });
+    expect(new Set(loaded.repairs.map(({ type }) => type))).toEqual(
+      new Set(['needRemoved', 'traitRemoved', 'routineRemoved', 'jobRemoved']),
+    );
+    expect(loaded.repairs).toContainEqual({ type: 'jobRemoved', personId: 1, jobId: 'job.chief' });
+    expect(loaded.world.appointments).toMatchObject([
+      { personId: 2, appointedById: null, appointmentDepth: 0 },
+      { personId: 3, appointedById: 2, appointmentDepth: 1 },
+    ]);
+    for (const person of loaded.world.people) {
+      expect(person).toMatchObject({ needs: {}, traits: [], routineId: null });
+      expect(person.reasons.every(({ contentId }) => contentId === null || contentId === 'job.helper')).toBe(true);
+    }
+    loaded.resume();
+    runTicks(loaded, 50);
+    expect(() => loaded.exportSave()).not.toThrow();
   });
 });

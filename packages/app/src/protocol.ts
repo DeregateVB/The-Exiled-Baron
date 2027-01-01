@@ -1,5 +1,13 @@
-import type { ActivityId } from '@exiled-baron/content';
-import type { Command, SaveErrorReason, SkippedBackup } from '@exiled-baron/sim';
+import type { ActivityId, JobId, NeedId, RoutineId, TraitId } from '@exiled-baron/content';
+import type {
+  Appointment,
+  Command,
+  Memory,
+  Reason,
+  Relationship,
+  SaveErrorReason,
+  SkippedBackup,
+} from '@exiled-baron/sim';
 
 /**
  * Messages between the page and the simulation worker. Everything here is plain
@@ -14,6 +22,8 @@ export type Request =
   | { readonly type: 'play' }
   /** Accepted at any time. While paused it waits, and the first tick after Play applies it. */
   | { readonly type: 'command'; readonly command: Command }
+  /** Adds this person's details to every snapshot from now on. Null ends that, and so does a new world. */
+  | { readonly type: 'inspect'; readonly personId: number | null }
   | { readonly type: 'requestWorldHash' }
   /** The page is no longer visible and may be about to close. */
   | { readonly type: 'pageHidden' }
@@ -59,12 +69,36 @@ export interface Snapshot {
   /** Commands accepted but not applied yet. */
   readonly pendingCommandCount: number;
   readonly people: readonly PersonSnapshot[];
+  /** The person chosen with `inspect`. */
+  readonly inspected: PersonDetail | null;
 }
 
 export interface PersonSnapshot {
   readonly id: number;
+  /** Null for people beyond the starting cast. */
+  readonly name: string | null;
   /** Null only before the first tick. */
   readonly activityId: ActivityId | null;
+  /** Null if they hold no role. */
+  readonly jobId: JobId | null;
+}
+
+/** IDs, codes and points only. The page finds the words. */
+export interface PersonDetail {
+  readonly id: number;
+  readonly companionId: number | null;
+  readonly needs: Readonly<Record<NeedId, number>>;
+  readonly traits: readonly TraitId[];
+  readonly routineId: RoutineId | null;
+  /** Why they chose their current activity, strongest first. */
+  readonly reasons: readonly Reason[];
+  /** Oldest first. */
+  readonly memories: readonly Memory[];
+  readonly relationships: readonly Readonly<Relationship>[];
+  readonly appointment: Readonly<Appointment> | null;
+  /** From their own patron up to the one the player appointed. */
+  readonly patrons: readonly Readonly<Appointment>[];
+  readonly appointeeIds: readonly number[];
 }
 
 export type SimEvent =

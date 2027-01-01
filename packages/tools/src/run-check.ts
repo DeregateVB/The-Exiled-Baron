@@ -3,12 +3,12 @@ import { content } from '@exiled-baron/content';
 import { toInteger } from './args.ts';
 import { checkRun } from './invariants.ts';
 
-// Usage: npm run sim:check -- --seeds 5 --ticks 10000 --population 5
+// Usage: npm run sim:check -- --seeds 5 --ticks 10000 --population 10
 const { values } = parseArgs({
   options: {
     seeds: { type: 'string', default: '5' },
     ticks: { type: 'string', default: '10000' },
-    population: { type: 'string', default: '5' },
+    population: { type: 'string', default: '10' },
   },
 });
 

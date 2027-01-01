@@ -1,6 +1,9 @@
 import type { Command } from '@exiled-baron/sim';
 import type { PersonSnapshot, Snapshot } from '../protocol.ts';
+import { find, setText } from './dom.ts';
 import type { Formatter } from './format.ts';
+import { Inspector } from './inspector.ts';
+import type { InspectorText } from './inspector-text.ts';
 
 const TICKER_LENGTH = 8;
 
@@ -8,8 +11,16 @@ export interface DeskActions {
   pause(): void;
   play(): void;
   command(command: Command): void;
+  inspect(personId: number): void;
   exportSave(): void;
   importSave(file: File): void;
+}
+
+/** The parts of a person's row that change. */
+interface PersonRow {
+  readonly name: HTMLButtonElement;
+  readonly job: HTMLElement;
+  readonly activity: HTMLElement;
 }
 
 /** The Alpha Desk: draws snapshots and passes the player's actions on. Holds no game state. */
@@ -27,12 +38,14 @@ export class Desk {
   readonly #notice = find('#notice', HTMLElement);
   readonly #export = find('#export', HTMLButtonElement);
   readonly #import = find('#import', HTMLButtonElement);
-  /** The activity cell of each person's row. */
-  readonly #activityCells = new Map<number, HTMLElement>();
+  readonly #inspector = new Inspector();
+  readonly #actions: DeskActions;
+  readonly #rows = new Map<number, PersonRow>();
   #started = false;
   #paused = false;
 
   constructor(actions: DeskActions) {
+    this.#actions = actions;
     this.#toggle.addEventListener('click', () => {
       if (this.#paused) {
         actions.play();
@@ -68,7 +81,8 @@ export class Desk {
     find('#seed', HTMLElement).textContent = `World seed ${seed}`;
     this.#started = false;
     this.#people.replaceChildren();
-    this.#activityCells.clear();
+    this.#rows.clear();
+    this.#inspector.show(null);
     this.#ticker.replaceChildren();
     this.#blocked.hidden = true;
     this.#export.disabled = false;
@@ -106,7 +120,8 @@ export class Desk {
     setText(find('#persistence', HTMLElement), text);
   }
 
-  showSnapshot(snapshot: Snapshot, format: Formatter): void {
+  /** `inspected` is the text for the person that the snapshot holds in detail. */
+  showSnapshot(snapshot: Snapshot, format: Formatter, inspected: InspectorText | null): void {
     if (!this.#started) {
       this.#started = true;
       // From here on the slider belongs to the player, so later snapshots never move it.
@@ -120,7 +135,8 @@ export class Desk {
     setText(this.#time, format.gameTime(snapshot.tick));
     setText(this.#status, statusText(snapshot));
     setText(this.#priorityInForce, String(snapshot.workPriority));
-    this.#showPeople(snapshot.people, format);
+    this.#showPeople(snapshot.people, snapshot.inspected?.id ?? null, format);
+    this.#inspector.show(inspected);
   }
 
   addToTicker(text: string): void {
@@ -144,21 +160,42 @@ export class Desk {
     }
   }
 
-  #showPeople(people: readonly PersonSnapshot[], format: Formatter): void {
-    for (const { id, activityId } of people) {
-      let cell = this.#activityCells.get(id);
-      if (!cell) {
-        const name = document.createElement('th');
-        name.scope = 'row';
-        name.textContent = format.person(id);
-        cell = document.createElement('td');
-        const row = document.createElement('tr');
-        row.append(name, cell);
-        this.#people.append(row);
-        this.#activityCells.set(id, cell);
+  #showPeople(
+    people: readonly PersonSnapshot[],
+    inspectedId: number | null,
+    format: Formatter,
+  ): void {
+    for (const { id, activityId, jobId } of people) {
+      let row = this.#rows.get(id);
+      if (!row) {
+        row = this.#addRow(id);
+        this.#rows.set(id, row);
       }
-      setText(cell, format.activity(activityId));
+      setText(row.name, format.person(id));
+      setText(row.job, format.job(jobId));
+      setText(row.activity, format.activity(activityId));
+      const pressed = String(id === inspectedId);
+      if (row.name.ariaPressed !== pressed) {
+        row.name.ariaPressed = pressed;
+      }
     }
+  }
+
+  #addRow(personId: number): PersonRow {
+    const name = document.createElement('button');
+    name.type = 'button';
+    name.addEventListener('click', () => {
+      this.#actions.inspect(personId);
+    });
+    const job = document.createElement('span');
+    const heading = document.createElement('th');
+    heading.scope = 'row';
+    heading.append(name, ' ', job);
+    const activity = document.createElement('td');
+    const row = document.createElement('tr');
+    row.append(heading, activity);
+    this.#people.append(row);
+    return { name, job, activity };
   }
 }
 
@@ -170,19 +207,4 @@ function statusText({ paused, pendingCommandCount: waiting }: Snapshot): string 
     return 'Paused';
   }
   return `Paused, ${waiting} ${waiting === 1 ? 'order takes' : 'orders take'} effect when you press Play`;
-}
-
-/** Leaves unchanged text alone, because snapshots arrive ten times per second. */
-function setText(element: HTMLElement, text: string): void {
-  if (element.textContent !== text) {
-    element.textContent = text;
-  }
-}
-
-function find<T extends HTMLElement>(selector: string, type: new () => T): T {
-  const element = document.querySelector(selector);
-  if (!(element instanceof type)) {
-    throw new Error(`The page has no ${selector}`);
-  }
-  return element;
 }
