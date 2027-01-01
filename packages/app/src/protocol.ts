@@ -2,6 +2,7 @@ import type { ActivityId, JobId, NeedId, RoutineId, TraitId } from '@exiled-baro
 import type {
   Appointment,
   Command,
+  CommandRejection,
   Memory,
   Reason,
   Relationship,
@@ -95,6 +96,8 @@ export interface PersonDetail {
   /** Oldest first. */
   readonly memories: readonly Memory[];
   readonly relationships: readonly Readonly<Relationship>[];
+  /** Coins of their own. */
+  readonly purse: number;
   readonly appointment: Readonly<Appointment> | null;
   /** From their own patron up to the one the player appointed. */
   readonly patrons: readonly Readonly<Appointment>[];
@@ -112,7 +115,7 @@ export type SimEvent =
       readonly skipped: readonly SkippedBackup[];
     }
   | { readonly type: 'commandApplied'; readonly tick: number; readonly command: Command }
-  | { readonly type: 'commandRejected'; readonly command: Command; readonly reason: string }
+  | { readonly type: 'commandRejected'; readonly command: Command; readonly reason: CommandRejection }
   | {
       readonly type: 'activityChanged';
       readonly tick: number;

@@ -72,8 +72,23 @@ describe('state rules', () => {
     ['a chat with nobody', damagePerson({ activityId: 'activity.chat', companionId: null }), 'companion null'],
     [
       'a loop in the chain of office',
-      ({ appointments: [first] }) => first && Object.assign(first, { appointedById: 3, appointmentDepth: 3 }),
-      'person 2 has appointment depth 1, not 4',
+      ({ appointments: [first] }) => first && Object.assign(first, { appointedById: 2, appointmentDepth: 2 }),
+      'person 2 has appointment depth 1, not 3',
+    ],
+    ['a negative purse', (w) => {
+      damagePerson({ purse: -1 })(w);
+      w.moneyIssued -= 1;
+    }, 'the purse of person 1 holds -1'],
+    ['a purse filled from nowhere', damagePerson({ purse: 3 }), '53 coins are held but 50 were issued'],
+    [
+      'loyalty beyond its limit',
+      ({ appointments: [first] }) => first && (first.loyalty = 101),
+      'person 1 has loyalty 101',
+    ],
+    [
+      'a fractional budget',
+      ({ appointments: [first] }) => first && (first.budgetSpent = 0.5),
+      'person 1 has spent 0.5 of 12 coins',
     ],
     ['a missing patron', ({ appointments }) => appointments.shift(), 'who holds no role'],
     [

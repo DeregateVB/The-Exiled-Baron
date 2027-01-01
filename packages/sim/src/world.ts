@@ -1,12 +1,15 @@
 import type { ContentPack, ItemId } from '@exiled-baron/content';
-import { type Appointment, depthUnder } from './appointments.ts';
-import { type Person, remember } from './minds.ts';
+import type { Appointment } from './appointments.ts';
+import type { Person } from './minds.ts';
+import { appoint } from './office.ts';
 import { createRngStream, nextInt, type RngState } from './rng.ts';
 
 /** One random stream per system. Add a name here when a new system needs randomness. */
 export const RNG_STREAMS = [
   /** How long activities take. */
   'activity',
+  /** Whether skimming is noticed. */
+  'audit',
   /** Ties between equally good choices, and how needy people are when a world starts. */
   'mind',
   /** How talks go. */
@@ -74,23 +77,26 @@ export function createWorld({
   }
   const rng = {
     activity: createRngStream(seed, 'activity'),
+    audit: createRngStream(seed, 'audit'),
     mind: createRngStream(seed, 'mind'),
     talk: createRngStream(seed, 'talk'),
   };
   const people = Array.from({ length: population }, (_, index) =>
     createPerson(index + 1, content, rng.mind),
   );
-  return {
+  const world: WorldState = {
     seed,
     tick: 0,
     workPriority: DEFAULT_WORK_PRIORITY,
     people,
-    appointments: appointCast(people, content),
+    appointments: [],
     rng,
     treasury,
     moneyIssued: treasury,
     stock: { ...stock },
   };
+  appointCast(world, content);
+  return world;
 }
 
 function createPerson(id: number, content: ContentPack, rng: RngState): Person {
@@ -111,28 +117,18 @@ function createPerson(id: number, content: ContentPack, rng: RngState): Person {
     reasons: [],
     memories: [],
     relationships: [],
+    purse: 0,
   };
 }
 
 /** Gives the cast their roles. Patrons come first in the cast, so they are always there already. */
-function appointCast(people: readonly Person[], content: ContentPack): Appointment[] {
-  const appointments: Appointment[] = [];
+function appointCast(world: WorldState, content: ContentPack): void {
   const idOf = new Map(content.cast.map((member, index) => [member.id, index + 1]));
-  for (const person of people) {
-    const role = content.cast[person.id - 1]?.role;
-    if (!role) {
-      continue;
+  for (const { id } of world.people) {
+    const role = content.cast[id - 1]?.role;
+    if (role) {
+      const patronId = role.appointedBy === null ? null : (idOf.get(role.appointedBy) ?? null);
+      appoint(world, id, role.jobId, patronId, role);
     }
-    const appointedById = role.appointedBy === null ? null : (idOf.get(role.appointedBy) ?? null);
-    appointments.push({
-      personId: person.id,
-      jobId: role.jobId,
-      appointedById,
-      appointmentDepth: depthUnder(appointments, appointedById),
-      mandateScope: role.mandateScope,
-      appointedAtTick: 0,
-    });
-    remember(person, { tick: 0, code: 'appointed', personId: appointedById });
   }
-  return appointments;
 }

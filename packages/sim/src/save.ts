@@ -7,9 +7,9 @@ import type {
   RoutineId,
   TraitId,
 } from '@exiled-baron/content';
-import { removeAppointment } from './appointments.ts';
 import { canonicalize, hashState } from './hash.ts';
 import { migrate, SAVE_VERSION } from './migrations.ts';
+import { endAppointment } from './office.ts';
 import { SaveError } from './save-error.ts';
 import { assertSaveData, type SaveData } from './save-schema.ts';
 import type { WorldState } from './world.ts';
@@ -130,7 +130,7 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
   for (const { personId, jobId } of [...world.appointments]) {
     if (!jobIds.has(jobId)) {
       repairs.push({ type: 'jobRemoved', personId, jobId });
-      removeAppointment(world.appointments, personId);
+      endAppointment(world, personId, 'role_ended');
     }
   }
   const itemIds = idsOf(content.items);

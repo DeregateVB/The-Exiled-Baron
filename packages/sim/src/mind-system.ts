@@ -1,6 +1,7 @@
 import type { ActivityDef, ActivityId, ActivityScores } from '@exiled-baron/content';
 import { appointmentOf } from './appointments.ts';
 import { feelingFor, NEED_MAX, type Person, type Reason, strongestReasons } from './minds.ts';
+import { finishHiring, finishSkimming, jobToGive, skimmableCoins } from './office.ts';
 import { nextInt } from './rng.ts';
 import { routineScores, type SimContent } from './sim-content.ts';
 import { finishTalk } from './talk.ts';
@@ -12,6 +13,13 @@ const POINTS_PER_FEELING = 2;
 /** Someone they talked to within the last day is less interesting, so that people mix. */
 const RECENT_TALK_POINTS = -150;
 const RECENT_QUARREL_POINTS = -300;
+/** For hiring and skimming, by the risk tolerance of the mandate. */
+const RISK_POINTS = [-100, 0, 100] as const;
+/** At this loyalty, it speaks neither for nor against skimming. */
+const NEUTRAL_LOYALTY = 50;
+const POINTS_PER_MISSING_LOYALTY = 6;
+/** Someone caught skimming within the last day keeps their hands off. */
+const RECENT_CAUGHT_POINTS = -400;
 
 /** Something a person could do now. */
 interface Option {
@@ -39,8 +47,25 @@ export function runMindSystem(world: WorldState, content: SimContent): void {
 
 function finishActivity(world: WorldState, content: SimContent, person: Person): void {
   const companion = world.people.find(({ id }) => id === person.companionId);
-  if (companion) {
-    finishTalk(world, content, person, companion);
+  const effect =
+    person.activityId === null ? null : content.activityById.get(person.activityId)?.effect;
+  switch (effect?.id) {
+    case 'mint_coins':
+      world.treasury += effect.coins;
+      world.moneyIssued += effect.coins;
+      break;
+    case 'appoint_helper':
+      if (companion) {
+        finishHiring(world, content, person, companion);
+      }
+      break;
+    case 'skim_coins':
+      finishSkimming(world, person, effect.coins);
+      break;
+    default:
+      if (companion) {
+        finishTalk(world, content, person, companion);
+      }
   }
   person.companionId = null;
 }
@@ -79,11 +104,25 @@ function listOptions(world: WorldState, content: SimContent, person: Person): Op
   const available = world.people.filter(
     (other) => other !== person && allowsCompany(other.activityId),
   );
-  return content.activities.flatMap((activity) =>
-    activity.needsCompany
-      ? available.map((companion) => option(activity, companion))
-      : [option(activity, null)],
-  );
+  const appointment = appointmentOf(world.appointments, person.id);
+  const unassigned =
+    appointment && jobToGive(world, content, appointment)
+      ? available.filter(({ id }) => !appointmentOf(world.appointments, id))
+      : [];
+  return content.activities.flatMap((activity) => {
+    switch (activity.effect?.id) {
+      case 'appoint_helper':
+        return unassigned.map((companion) => option(activity, companion));
+      case 'skim_coins':
+        return appointment && skimmableCoins(world, appointment, activity.effect.coins) > 0
+          ? [option(activity, null)]
+          : [];
+      default:
+        return activity.needsCompany
+          ? available.map((companion) => option(activity, companion))
+          : [option(activity, null)];
+    }
+  });
 }
 
 /** Everything that speaks for or against an option. The points add up to its score. */
@@ -128,12 +167,27 @@ function weigh(
   const routine = person.routineId === null ? undefined : content.routineById.get(person.routineId);
   addScore('routine', routine, routine && routineScores(routine, world.tick, content.ticksPerDay));
 
+  const { effect } = activity;
+  if (appointment && (effect?.id === 'appoint_helper' || effect?.id === 'skim_coins')) {
+    add('mandate', RISK_POINTS[appointment.riskTolerance]);
+  }
+  if (appointment && effect?.id === 'skim_coins') {
+    const { loyalty, appointedById } = appointment;
+    add('loyalty', (NEUTRAL_LOYALTY - loyalty) * POINTS_PER_MISSING_LOYALTY, null, appointedById);
+    const caught = person.memories.findLast(({ code }) => code === 'caught_skimming');
+    if (caught && world.tick - caught.tick < content.ticksPerDay) {
+      add('recent_caught', RECENT_CAUGHT_POINTS);
+    }
+  }
+
   if (companion) {
     add('company', feelingFor(person, companion.id) * POINTS_PER_FEELING, null, companion.id);
     const last = person.memories.findLast(
-      ({ code, personId }) => code !== 'appointed' && personId === companion.id,
+      ({ code, personId }) =>
+        (code === 'good_talk' || code === 'quarrel') && personId === companion.id,
     );
-    if (last && world.tick - last.tick < content.ticksPerDay) {
+    // Having just talked is no reason against hiring someone.
+    if (last && effect?.id !== 'appoint_helper' && world.tick - last.tick < content.ticksPerDay) {
       if (last.code === 'quarrel') {
         add('recent_quarrel', RECENT_QUARREL_POINTS, null, companion.id);
       } else {

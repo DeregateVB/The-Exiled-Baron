@@ -1,8 +1,12 @@
 # Development State
-- Milestone: Step 1 / Batch 5 (Village Minds, Appointment Lineage & Inspector) is active. Step 0 is done: Batches 1 to 4 (PRs 1 to 4) are complete and merged.
+- Milestone: Step 1. Batch 5 (village minds, lineage, inspector) is merged as PR 5, and Batch 6 (Active Appointments & Patron Drift) is complete with its PR. Step 0 is done: Batches 1 to 4 (PRs 1 to 4) are merged.
 - Verified commands (Node 22.24, after `npm ci`): `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run sim:check`; `npm run verify` runs all five.
-- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It also opens the inspector and continues a version 1 save. It needs `npx playwright install chromium` once.
+- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It also opens the inspector, gives orders about jobs through its form, and continues saves of versions 1 and 2. It needs `npx playwright install chromium` once.
 - Manual and still unverified: Firefox, Safari, and a window that is really minimized for 1 minute. Nobody has checked these yet; the automated checks cover Chromium only.
+- Notes from PRs 4 and 5 that still hold:
+  - Closing or reloading a visible tab can lose up to 2 minutes, and the desk opens only the newest backup (see below).
+  - PR 5 changed two tests of the checker itself (`packages/tools/test/invariants.test.ts`): they tamper with a run differently, because their old changes no longer affected the final state.
+  - PR 5 split one browser check: the page check no longer waits for an activity change in a random world. The version 1 save check covers activity changes in the ticker instead.
 - Headless tools:
   - `npm run sim:headless -- --seed 1 --ticks 10000` prints the final state hash.
   - `npm run sim:check -- --seeds 5 --ticks 10000 --population 10` checks the state rules after every tick, then replay and save/reload hashes. It exits with 1 if anything fails. The rules are listed in `schema_contract_snapshot.md`.
@@ -22,10 +26,20 @@
   - After a talk both people remember it and feel differently about each other. Someone they talked to within a day is less attractive, so people mix.
   - A day lasts 2400 ticks (4 minutes) and starts in the morning. The desk does not show the time of day yet.
 - Starting cast (`packages/content/src/cast.ts`): the same 10 named people in every world. The seed changes what they do, not who they are.
-- Chain of office (`packages/sim/src/appointments.ts`): the player appointed the steward and the guard captain; steward -> foreman -> two farmhands, captain -> guard. It is set when a world starts. There is no order to appoint or dismiss yet, and `mandateScope` is only recorded.
-- Money and stock are placeholders: nothing earns, spends, makes or uses them yet, and `item.grain` is the only item.
+- Chain of office (`packages/sim/src/appointments.ts`, `office.ts`): a world starts with the steward and the guard captain under the player; steward -> foreman -> two farmhands, captain -> guard.
+  - The player can appoint anyone without a job, dismiss anyone, and change any mandate. Someone who holds a job must be dismissed before they get another.
+  - Orders are checked when given and again on their tick, because an earlier one may have made them impossible. A refused order changes nothing and stays in the command log with its reason.
+  - When someone loses their job, those they appointed move up to the next patron. All of them remember it, and those who liked the lost patron lose 15 loyalty.
+- Hiring: whoever holds a job that may give another (`appoints` in content) can hire someone without a job, as one of the activities they choose between. The mandate must reach beyond `self`, the budget must cover all helpers' wages, and nobody is hired more than 2 steps below the player's own appointee. Nobody asks the player first. A helper's mandate is one scope narrower, with half the budget.
+  - Someone the player dismissed can be hired again by another holder. Holders do not dismiss anyone themselves yet.
+- Money (`payday-system.ts`): every finished work activity mints 1 coin into the treasury, about 70 per day for the starting village. At the start of each day after the first, budgets reset and helpers get their wage from the treasury, counted against their patron's budget. The player's own appointees draw no wage. Purses fill up, because nothing can be bought yet, so the treasury grows without limit too.
+- Skimming is an activity as well. It is open to anyone with budget left and takes up to 2 coins. Greed, little loyalty and a bold mandate speak for it. It is noticed in 45, 30 or 15% of cases (cautious, balanced, bold). Then the coins stay, loyalty drops by 10, and the patron and the skimmer like each other less.
+- Loyalty (0 to 100, starts at 50) moves by at most 5 per day towards a level made up of days in office, pay, feelings for the patron and for fellow helpers, and how fair the mandate is. Nobody has feelings about the player yet, so for the player's own appointees only the other parts count. Changing a mandate shows from the next day on.
+- All these numbers are first guesses and not play-tested. They are in `packages/content/src` (scores, wages, budgets, coins) and as constants in `mind-system.ts`, `office.ts` and `payday-system.ts`.
+- Gerold is greedy in new worlds only; in older saves he keeps his traits.
+- Stock is a placeholder: nothing makes or uses it yet, and `item.grain` is the only item.
 - App: `npm run dev` starts the page. `packages/app/src/worker` runs the simulation in a Web Worker; `packages/app/src/ui` is the Alpha Desk. They share only `packages/app/src/protocol.ts`, and lint keeps the page from running sim code. Plain TypeScript and DOM, no UI framework.
-- Inspector: choosing a person on the desk shows their activity, reasons, needs, traits, routine, chain of office, relationships and memories. It only reads. People beyond the cast are shown as "Person 11" and so on.
+- Inspector: choosing a person on the desk shows their activity, reasons, needs, traits, routine, chain of office, relationships, memories, mandate, loyalty and purse. A form below the chain of office appoints them, changes their mandate or dismisses them; it only sends orders to the worker. People beyond the cast are shown as "Person 11" and so on.
 - Minimized or background tab: the game keeps running. The worker wakes about every 50 ms and passes in the real elapsed time; one wake-up runs at most 1 second of game time (`MAX_TICKS_PER_ADVANCE`).
   - Woken once per second, as browsers may do to background workers: full speed, or slightly slower if wake-ups come late.
   - Woken less often, frozen, or computer asleep: the time beyond 1 second per wake-up is dropped, never caught up.
@@ -36,5 +50,5 @@
   - Starting scenario: Batch 5 has a first cast and roles; names, balance and village size can still change for new worlds.
   - Boss respawn rules (cooldowns, escalation/mutation caps, fame decay).
   - V1 trade scope (local village market & guild bounties only vs. player-run shops/caravans).
-  - Sub-appointee authority (quiet replacement inside loose budget vs. notify/ask Lord first).
+  - Sub-appointee authority: since Batch 6 they hire quietly within budget. Still open is whether they may also dismiss or replace people, and whether the player is told.
 - Known risks: background-tab throttling (see above; the 1-minute minimized-window check is manual and still unverified), save migration drift, scope creep before 10-person fun test.

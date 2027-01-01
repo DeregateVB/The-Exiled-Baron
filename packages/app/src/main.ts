@@ -31,7 +31,7 @@ const client = new SimClient({
     desk.showFailure(message);
   },
 });
-const desk = new Desk({
+const desk = new Desk(content, {
   pause: () => {
     client.send({ type: 'pause' });
   },

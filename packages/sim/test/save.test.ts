@@ -79,9 +79,9 @@ describe('saving and loading', () => {
     expect(loaded.pendingCommandCount).toBe(2);
     loaded.resume();
     runTicks(loaded, 1);
-    expect(loaded.commandLog.map(({ tick, command }) => [tick, command.value])).toEqual([
-      [300, 20],
-      [300, 95],
+    expect(loaded.commandLog).toEqual([
+      { tick: 300, command: { type: 'setWorkPriority', value: 20 } },
+      { tick: 300, command: { type: 'setWorkPriority', value: 95 } },
     ]);
   });
 
@@ -118,6 +118,42 @@ describe('saving and loading', () => {
   });
 });
 
+describe('waiting orders about appointments', () => {
+  const mandate = { mandateScope: 'crew', budgetCap: 4, riskTolerance: 2 } as const;
+
+  it('survive saving and apply in order after loading', () => {
+    const simulation = new Simulation(richOptions);
+    simulation.pause();
+    simulation.enqueue({ type: 'dismiss', personId: 1 });
+    simulation.enqueue({ type: 'appoint', personId: 5, jobId: 'job.chief', ...mandate });
+    simulation.enqueue({ type: 'updateMandate', personId: 2, ...mandate });
+    const save = simulation.exportSave();
+    const loaded = new Simulation({ save, content });
+    expect(loaded.exportSave()).toBe(save);
+    loaded.resume();
+    runTicks(loaded, 1);
+    expect(loaded.commandLog.map(({ command, rejected }) => [command.type, rejected])).toEqual([
+      ['dismiss', undefined],
+      ['appoint', undefined],
+      ['updateMandate', undefined],
+    ]);
+    expect(loaded.world.appointments.map(({ personId }) => personId)).toEqual([2, 3, 5]);
+  });
+
+  it('for a job that content has since lost are refused, and a replay agrees', () => {
+    const simulation = new Simulation(richOptions);
+    simulation.pause();
+    simulation.enqueue({ type: 'appoint', personId: 5, jobId: 'job.chief', ...mandate });
+    const save = simulation.exportSave();
+    const changed = { ...content, jobs: content.jobs.filter(({ id }) => id !== 'job.chief') };
+    const loaded = new Simulation({ save, content: changed });
+    loaded.resume();
+    runTicks(loaded, 50);
+    expect(loaded.commandLog).toMatchObject([{ tick: 0, rejected: 'unknown_job' }]);
+    expect(replay({ save, content: changed }, loaded.commandLog, 50).hash()).toBe(loaded.hash());
+  });
+});
+
 describe('save text', () => {
   it('is canonical: the same state always gives identical text', () => {
     const save = pausedWithCommands().exportSave();
@@ -146,6 +182,16 @@ describe('save text', () => {
 
 describe('rejected saves', () => {
   const save = pausedWithCommands().exportSave();
+  const treasury = /"treasury":(\d+)/;
+  const appoint = {
+    type: 'appoint',
+    personId: 5,
+    jobId: 'job.helper',
+    mandateScope: 'self',
+    budgetCap: 0,
+    riskTolerance: 1,
+  };
+  const firstRole = ({ data }: Envelope): Record<string, unknown> => data.world.appointments[0] ?? {};
 
   it.each([
     ['empty text', ''],
@@ -164,9 +210,9 @@ describe('rejected saves', () => {
   });
 
   it.each([
-    ['a changed value', save.replace('"treasury":120', '"treasury":121')],
+    ['a changed value', save.replace(treasury, '"treasury":1$1')],
     ['a dropped command', save.replace('{"type":"setWorkPriority","value":20},', '')],
-    ['a fractional number', save.replace('"treasury":120', '"treasury":1.5')],
+    ['a fractional number', save.replace(treasury, '"treasury":1.5')],
     ['a relabelled version', save.replace(`"version":${SAVE_VERSION}`, '"version":0')],
   ])('%s fails the checksum', (_, text) => {
     expect(text).not.toBe(save);
@@ -201,6 +247,13 @@ describe('rejected saves', () => {
     ],
     ['a broken chain of office', ({ data }) => data.world.appointments.shift()],
     ['an unknown mandate', ({ data }) => Object.assign(data.world.appointments[0] ?? {}, { mandateScope: 'x' })],
+    ['a negative purse', (e) => (first(e).purse = -1)],
+    ['a missing purse', (e) => Reflect.deleteProperty(first(e), 'purse')],
+    ['loyalty beyond its limit', (e) => (firstRole(e).loyalty = 101)],
+    ['a fractional budget', (e) => (firstRole(e).budgetCap = -1)],
+    ['an unknown risk tolerance', (e) => (firstRole(e).riskTolerance = 3)],
+    ['an appointment order without a budget', ({ data }) => (data.pendingCommands = [{ ...appoint, budgetCap: null }])],
+    ['a dismissal with extra fields', ({ data }) => (data.pendingCommands = [{ ...appoint, type: 'dismiss' }])],
     ['an unknown command', ({ data }) => (data.pendingCommands = [{ type: 'smite', value: 1 }])],
     ['an out-of-range command', ({ data }) => (data.pendingCommands = [{ type: 'setWorkPriority', value: 101 }])],
   ])('%s is invalid even with a matching checksum', (_, change) => {
@@ -211,21 +264,24 @@ describe('rejected saves', () => {
 describe('old saves', () => {
   // Real files, never edited: each was written by running the merged code of its batch.
   // Version 0 (commit d3c51f5) used this package's test activities and 8 people,
-  // version 1 (commit bae7b00) the shipped game with 10 people. Both have 2 orders waiting.
+  // versions 1 (commit bae7b00) and 2 (commit bfbfe22) the shipped game with 10 people.
+  // All have 2 orders waiting.
   const v0 = readFixture('save-v0.json');
   const v1 = readFixture('save-v1.json');
+  const v2 = readFixture('save-v2.json');
   const v0Content = { ...gameContent, activities: fixtureContent.activities };
   const cases = [
-    { version: 0, save: v0, content: v0Content, migratedHash: '95d1b00b619b51c9' },
-    { version: 1, save: v1, content: gameContent, migratedHash: 'bac29e3148655411' },
+    { version: 0, save: v0, content: v0Content, migratedHash: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
+    { version: 1, save: v1, content: gameContent, migratedHash: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
+    { version: 2, save: v2, content: gameContent, migratedHash: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
   ];
 
   it('covers every version before the current one', () => {
     expect(cases.map(({ version }) => version)).toEqual([...Array(SAVE_VERSION).keys()]);
-    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1]);
+    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2]);
   });
 
-  describe.each(cases)('version $version', ({ save, content: packed, migratedHash }) => {
+  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion2 }) => {
     const old = JSON.parse(save).data.world;
     const load = (): Simulation => new Simulation({ save, content: packed });
 
@@ -237,6 +293,7 @@ describe('old saves', () => {
         tick: old.tick,
         workPriority: old.workPriority,
         people: old.people,
+        appointments: old.appointments ?? world.appointments,
         rng: old.rng,
         treasury: old.treasury ?? 0,
         moneyIssued: old.moneyIssued ?? 0,
@@ -246,30 +303,65 @@ describe('old saves', () => {
       expect(simulation.pendingCommandCount).toBe(2);
     });
 
-    it('gives the people names, traits, routines and a chain of office', () => {
-      const { people, appointments } = load().world;
-      const names = ['Osric', 'Berta', 'Wat', 'Ida', 'Gerold', 'Runa', 'Tilda', 'Hob', 'Marek', 'Elsbeth'];
-      expect(people.map(({ name }) => name)).toEqual(names.slice(0, people.length));
-      expect(people[1]).toMatchObject({
-        traits: ['trait.gruff', 'trait.hardworking'],
-        routineId: 'routine.village_day',
-        needs: {},
-        reasons: [],
-        relationships: [],
-        memories: [{ tick: old.tick, code: 'appointed', personId: 1 }],
-      });
-      expect(
-        appointments.map((a) => [a.personId, a.jobId, a.appointedById, a.appointmentDepth, a.mandateScope]),
-      ).toEqual([
-        [1, 'job.steward', null, 0, 'village'],
-        [2, 'job.foreman', 1, 1, 'crew'],
-        [3, 'job.farmhand', 2, 2, 'self'],
-        [4, 'job.farmhand', 2, 2, 'self'],
-        [5, 'job.guard_captain', null, 0, 'crew'],
-        [6, 'job.guard', 5, 1, 'self'],
-      ]);
-      expect(appointments.every(({ appointedAtTick }) => appointedAtTick === old.tick)).toBe(true);
+    it('adds empty purses and a default mandate to what version 2 held, and nothing else', () => {
+      const world = structuredClone(load().world) as unknown as Envelope['data']['world'] & {
+        rng: Record<string, unknown>;
+      };
+      for (const person of world.people) {
+        expect(person.purse).toBe(0);
+        Reflect.deleteProperty(person, 'purse');
+      }
+      const budgets = { village: 12, crew: 6, self: 0 };
+      for (const appointment of world.appointments) {
+        const { budgetCap, budgetSpent, riskTolerance, loyalty, ...rest } = appointment;
+        expect({ budgetCap, budgetSpent, riskTolerance, loyalty }).toEqual({
+          budgetCap: budgets[rest.mandateScope as keyof typeof budgets],
+          budgetSpent: 0,
+          riskTolerance: 1,
+          loyalty: 50,
+        });
+      }
+      world.appointments = world.appointments.map(
+        ({ personId, jobId, appointedById, appointmentDepth, mandateScope, appointedAtTick }) => ({
+          personId,
+          jobId,
+          appointedById,
+          appointmentDepth,
+          mandateScope,
+          appointedAtTick,
+        }),
+      );
+      Reflect.deleteProperty(world.rng, 'audit');
+      // The hash that the released version 2 code gave this world.
+      expect(hashState(world)).toBe(hashInVersion2);
     });
+
+    if (version < 2) {
+      it('gives the people names, traits, routines and a chain of office', () => {
+        const { people, appointments } = load().world;
+        const names = ['Osric', 'Berta', 'Wat', 'Ida', 'Gerold', 'Runa', 'Tilda', 'Hob', 'Marek', 'Elsbeth'];
+        expect(people.map(({ name }) => name)).toEqual(names.slice(0, people.length));
+        expect(people[1]).toMatchObject({
+          traits: ['trait.gruff', 'trait.hardworking'],
+          routineId: 'routine.village_day',
+          needs: {},
+          reasons: [],
+          relationships: [],
+          memories: [{ tick: old.tick, code: 'appointed', personId: 1 }],
+        });
+        expect(
+          appointments.map((a) => [a.personId, a.jobId, a.appointedById, a.appointmentDepth, a.mandateScope]),
+        ).toEqual([
+          [1, 'job.steward', null, 0, 'village'],
+          [2, 'job.foreman', 1, 1, 'crew'],
+          [3, 'job.farmhand', 2, 2, 'self'],
+          [4, 'job.farmhand', 2, 2, 'self'],
+          [5, 'job.guard_captain', null, 0, 'crew'],
+          [6, 'job.guard', 5, 1, 'self'],
+        ]);
+        expect(appointments.every(({ appointedAtTick }) => appointedAtTick === old.tick)).toBe(true);
+      });
+    }
 
     it('always migrates to the same world', () => {
       expect(load().hash()).toBe(migratedHash);
@@ -337,7 +429,7 @@ describe('content removed since the save', () => {
       { type: 'itemRemoved', itemId: 'item.turnip', quantity: 7 },
     ]);
     expect(loaded.world.stock).toEqual({});
-    expect(loaded.world.treasury).toBe(120);
+    expect(loaded.world.treasury).toBe(before.world.treasury);
 
     loaded.resume();
     runTicks(loaded, 1);
@@ -348,7 +440,9 @@ describe('content removed since the save', () => {
   });
 
   it('closes the gap in the chain of office when a job is gone, and forgets traits, needs and routines', () => {
-    const jobs = [{ id: 'job.helper', label: 'Helper', activityScores: {} }] as const;
+    const jobs = [
+      { id: 'job.helper', label: 'Helper', activityScores: {}, dailyWage: 3, appoints: null },
+    ] as const;
     const loaded = new Simulation({ save, content: { ...content, jobs, needs: [], traits: [], routines: [] } });
     expect(new Set(loaded.repairs.map(({ type }) => type))).toEqual(
       new Set(['needRemoved', 'traitRemoved', 'routineRemoved', 'jobRemoved']),
@@ -358,6 +452,9 @@ describe('content removed since the save', () => {
       { personId: 2, appointedById: null, appointmentDepth: 0 },
       { personId: 3, appointedById: 2, appointmentDepth: 1 },
     ]);
+    const [ann, ben] = loaded.world.people;
+    expect(ann?.memories.at(-1)).toEqual({ tick: 300, code: 'role_ended', personId: null });
+    expect(ben?.memories.at(-1)).toEqual({ tick: 300, code: 'patron_lost', personId: 1 });
     for (const person of loaded.world.people) {
       expect(person).toMatchObject({ needs: {}, traits: [], routineId: null });
       expect(person.reasons.every(({ contentId }) => contentId === null || contentId === 'job.helper')).toBe(true);

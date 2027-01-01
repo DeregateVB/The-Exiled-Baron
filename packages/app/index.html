@@ -39,6 +39,19 @@
           <ul id="inspector-character"></ul>
           <h4>Chain of office</h4>
           <ol id="inspector-office"></ol>
+          <form id="office-form">
+            <label>Job <select id="office-job"></select></label>
+            <label>Scope <select id="office-scope"></select></label>
+            <label>
+              Coins per day
+              <input id="office-budget" type="number" min="0" max="999999" step="1" required />
+            </label>
+            <label>Risk <select id="office-risk"></select></label>
+            <div>
+              <button id="office-submit" type="submit"></button>
+              <button id="office-dismiss" type="button">Dismiss</button>
+            </div>
+          </form>
           <h4>Relationships</h4>
           <ul id="inspector-relationships"></ul>
           <h4>Memories</h4>

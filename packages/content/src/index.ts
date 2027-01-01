@@ -6,6 +6,7 @@ import type { ContentPack } from './types.ts';
 
 export type {
   ActivityDef,
+  ActivityEffect,
   ActivityId,
   ActivityScores,
   CastId,
@@ -19,6 +20,7 @@ export type {
   MandateScope,
   NeedDef,
   NeedId,
+  RiskTolerance,
   RoutineBlock,
   RoutineDef,
   RoutineId,

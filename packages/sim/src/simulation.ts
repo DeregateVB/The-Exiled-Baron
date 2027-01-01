@@ -1,8 +1,9 @@
 import type { ContentPack } from '@exiled-baron/content';
-import { applyCommand, assertValidCommand, type Command, type LoggedCommand } from './commands.ts';
+import { applyCommand, checkCommand, type Command, type LoggedCommand } from './commands.ts';
 import { hashState } from './hash.ts';
 import { runMindSystem } from './mind-system.ts';
 import { runNeedsSystem } from './needs-system.ts';
+import { runPayday } from './payday-system.ts';
 import { decodeSave, dropRemovedContent, encodeSave, type SaveRepair } from './save.ts';
 import { arrangeContent, type SimContent } from './sim-content.ts';
 import { createWorld, type WorldOptions, type WorldState } from './world.ts';
@@ -63,7 +64,7 @@ export class Simulation {
     return this.#pending.length;
   }
 
-  /** Every command applied since this simulation started or was loaded, with its tick. */
+  /** Every command taken since this simulation started or was loaded, with its tick. */
   get commandLog(): readonly LoggedCommand[] {
     return this.#log;
   }
@@ -76,10 +77,13 @@ export class Simulation {
     this.#paused = false;
   }
 
-  /** Accepts a command at any time, also while paused. The next tick applies it, in order. */
+  /**
+   * Accepts a command at any time, also while paused. The next tick applies it, in order.
+   * Throws CommandError if it could never apply. One that only turns out impossible on
+   * its tick does nothing, and the log says why.
+   */
   enqueue(command: Command): void {
-    assertValidCommand(command);
-    this.#pending.push({ ...command });
+    this.#pending.push(checkCommand(this.#world, this.#content, command));
   }
 
   /**
@@ -120,9 +124,10 @@ export class Simulation {
     const commands = this.#pending;
     this.#pending = [];
     for (const command of commands) {
-      applyCommand(world, command);
-      this.#log.push({ tick: world.tick, command });
+      const rejected = applyCommand(world, this.#content, command);
+      this.#log.push({ tick: world.tick, command, ...(rejected && { rejected }) });
     }
+    runPayday(world, this.#content);
     runNeedsSystem(world, this.#content);
     runMindSystem(world, this.#content);
     world.tick += 1;

@@ -88,6 +88,10 @@ describe('decisions', () => {
           appointedById: null,
           appointmentDepth: 0,
           mandateScope: 'village',
+          budgetCap: 0,
+          budgetSpent: 0,
+          riskTolerance: 1,
+          loyalty: 50,
           appointedAtTick: 0,
         });
       },

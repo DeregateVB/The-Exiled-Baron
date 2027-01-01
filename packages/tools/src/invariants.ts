@@ -1,8 +1,10 @@
-import type { ContentPack, ItemId } from '@exiled-baron/content';
+import type { ContentPack, ItemId, JobId } from '@exiled-baron/content';
 import {
   type Command,
   FEELING_MAX,
   findLineageProblems,
+  LOYALTY_MAX,
+  MAX_APPOINTMENT_DEPTH,
   MEMORIES_KEPT,
   MS_PER_TICK,
   NEED_MAX,
@@ -46,7 +48,21 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
 
   problems.push(...findLineageProblems(world.appointments, new Set(world.people.map(({ id }) => id))));
   const jobIds = new Set(content.jobs.map(({ id }) => id));
-  for (const { personId, jobId, appointedAtTick } of world.appointments) {
+  for (const appointment of world.appointments) {
+    const { personId, jobId, appointedAtTick, appointmentDepth } = appointment;
+    const { budgetCap, budgetSpent, riskTolerance, loyalty } = appointment;
+    if (appointmentDepth > MAX_APPOINTMENT_DEPTH) {
+      problems.push(`person ${personId} was appointed ${appointmentDepth} steps down`);
+    }
+    if (!isCount(budgetCap) || !isCount(budgetSpent)) {
+      problems.push(`person ${personId} has spent ${budgetSpent} of ${budgetCap} coins`);
+    }
+    if (![0, 1, 2].includes(riskTolerance)) {
+      problems.push(`person ${personId} has risk tolerance ${riskTolerance}`);
+    }
+    if (!isCount(loyalty) || loyalty > LOYALTY_MAX) {
+      problems.push(`person ${personId} has loyalty ${loyalty}`);
+    }
     if (!jobIds.has(jobId)) {
       problems.push(`person ${personId} holds unknown ${jobId}`);
     }
@@ -58,8 +74,13 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
   if (!isCount(world.treasury)) {
     problems.push(`treasury is ${world.treasury}`);
   }
+  for (const { id, purse } of world.people) {
+    if (!isCount(purse)) {
+      problems.push(`the purse of person ${id} holds ${purse}`);
+    }
+  }
   // Add every new holder of coins to this sum.
-  const coinsHeld = world.treasury;
+  const coinsHeld = world.people.reduce((sum, { purse }) => sum + purse, world.treasury);
   if (coinsHeld !== world.moneyIssued) {
     problems.push(`${coinsHeld} coins are held but ${world.moneyIssued} were issued`);
   }
@@ -150,17 +171,41 @@ type StartSimulation = (source: WorldOptions | SavedGame) => Simulation;
 
 const COMMAND_INTERVAL = 97;
 
-/** A fixed script, so an uninterrupted run and a reloaded one receive the same orders. */
-function scriptedCommand(tick: number): Command | null {
-  return tick % COMMAND_INTERVAL === 0
-    ? { type: 'setWorkPriority', value: (tick * 7) % 101 }
-    : null;
+/**
+ * A fixed script, so an uninterrupted run and a reloaded one receive the same orders.
+ * Some are refused on purpose, such as dismissing someone who holds no job.
+ */
+function scriptedCommand(tick: number, population: number, jobIds: readonly JobId[]): Command | null {
+  if (tick % COMMAND_INTERVAL !== 0) {
+    return null;
+  }
+  const turn = tick / COMMAND_INTERVAL;
+  const personId = ((turn * 3) % Math.max(population, 1)) + 1;
+  const jobId = jobIds[turn % Math.max(jobIds.length, 1)];
+  const mandate = {
+    mandateScope: (['village', 'crew', 'self'] as const)[turn % 3] ?? 'self',
+    budgetCap: turn % 14,
+    riskTolerance: ([0, 1, 2] as const)[(turn >> 2) % 3] ?? 1,
+  };
+  // Dismissals are rarer, so that chains of office have time to grow.
+  const kind = population === 0 ? 0 : turn % 8;
+  if (kind === 2 || kind === 6) {
+    return { type: 'updateMandate', personId, ...mandate };
+  }
+  if ((kind === 3 || kind === 5) && jobId) {
+    return { type: 'appoint', personId, jobId, ...mandate };
+  }
+  return kind === 7
+    ? { type: 'dismiss', personId }
+    : { type: 'setWorkPriority', value: (tick * 7) % 101 };
 }
 
 /** Runs to `endTick`, checking the rules after every tick. Returns the first ones broken. */
 function runChecked(simulation: Simulation, content: ContentPack, endTick: number): string[] {
+  const jobIds = content.jobs.map(({ id }) => id).sort();
   while (simulation.world.tick < endTick) {
-    const command = scriptedCommand(simulation.world.tick);
+    const { tick, people } = simulation.world;
+    const command = scriptedCommand(tick, people.length, jobIds);
     if (command) {
       simulation.enqueue(command);
     }
@@ -203,6 +248,9 @@ export function checkRun(
   }
   original.pause();
   original.enqueue({ type: 'setWorkPriority', value: 64 });
+  if (original.world.people.length > 0) {
+    original.enqueue({ type: 'dismiss', personId: 1 });
+  }
   const save = original.exportSave();
   original.resume();
   const lateProblems = runChecked(original, content, ticks);

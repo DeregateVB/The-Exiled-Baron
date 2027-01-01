@@ -14,6 +14,7 @@ export const fixtureContent = {
       relief: { 'need.talk': 900 },
       needsCompany: true,
       allowsCompany: true,
+      effect: null,
     },
     {
       id: 'activity.rest',
@@ -25,6 +26,7 @@ export const fixtureContent = {
       relief: { 'need.sleep': 700 },
       needsCompany: false,
       allowsCompany: false,
+      effect: null,
     },
     {
       id: 'activity.toil',
@@ -36,6 +38,7 @@ export const fixtureContent = {
       relief: {},
       needsCompany: false,
       allowsCompany: false,
+      effect: { id: 'mint_coins', coins: 1 },
     },
     {
       id: 'activity.wander',
@@ -47,6 +50,7 @@ export const fixtureContent = {
       relief: {},
       needsCompany: false,
       allowsCompany: true,
+      effect: null,
     },
   ],
   items: [{ id: 'item.turnip', label: 'Turnip' }],
@@ -59,8 +63,20 @@ export const fixtureContent = {
     { id: 'trait.warm', label: 'Warm', activityScores: { 'activity.gossip': 60 }, warmth: 3 },
   ],
   jobs: [
-    { id: 'job.chief', label: 'Chief', activityScores: { 'activity.toil': 40 } },
-    { id: 'job.helper', label: 'Helper', activityScores: { 'activity.toil': 30 } },
+    {
+      id: 'job.chief',
+      label: 'Chief',
+      activityScores: { 'activity.toil': 40 },
+      dailyWage: 5,
+      appoints: 'job.helper',
+    },
+    {
+      id: 'job.helper',
+      label: 'Helper',
+      activityScores: { 'activity.toil': 30 },
+      dailyWage: 3,
+      appoints: 'job.helper',
+    },
   ],
   routines: [
     {
@@ -78,21 +94,21 @@ export const fixtureContent = {
       name: 'Ann',
       traits: ['trait.busy'],
       routineId: 'routine.plain',
-      role: { jobId: 'job.chief', appointedBy: null, mandateScope: 'village' },
+      role: { jobId: 'job.chief', appointedBy: null, mandateScope: 'village', budgetCap: 9, riskTolerance: 1 },
     },
     {
       id: 'cast.ben',
       name: 'Ben',
       traits: ['trait.warm'],
       routineId: 'routine.plain',
-      role: { jobId: 'job.helper', appointedBy: 'cast.ann', mandateScope: 'crew' },
+      role: { jobId: 'job.helper', appointedBy: 'cast.ann', mandateScope: 'crew', budgetCap: 7, riskTolerance: 2 },
     },
     {
       id: 'cast.cat',
       name: 'Cat',
       traits: [],
       routineId: 'routine.plain',
-      role: { jobId: 'job.helper', appointedBy: 'cast.ben', mandateScope: 'self' },
+      role: { jobId: 'job.helper', appointedBy: 'cast.ben', mandateScope: 'self', budgetCap: 0, riskTolerance: 0 },
     },
     {
       id: 'cast.dan',
@@ -104,6 +120,42 @@ export const fixtureContent = {
   ],
   ticksPerDay: 100,
 } as const satisfies ContentPack;
+
+/** The same village, where people may also hire and skim. */
+export const officeContent: ContentPack = {
+  ...fixtureContent,
+  activities: [
+    ...fixtureContent.activities,
+    {
+      id: 'activity.hire',
+      label: 'Hire',
+      minTicks: 2,
+      maxTicks: 4,
+      baseScore: 200,
+      workPriorityScore: 0,
+      relief: {},
+      needsCompany: true,
+      allowsCompany: false,
+      effect: { id: 'appoint_helper' },
+    },
+    {
+      id: 'activity.pilfer',
+      label: 'Pilfer',
+      minTicks: 2,
+      maxTicks: 4,
+      baseScore: 200,
+      workPriorityScore: 0,
+      relief: {},
+      needsCompany: false,
+      allowsCompany: false,
+      effect: { id: 'skim_coins', coins: 2 },
+    },
+  ],
+  traits: [
+    ...fixtureContent.traits,
+    { id: 'trait.grabby', label: 'Grabby', activityScores: { 'activity.pilfer': 500 }, warmth: 0 },
+  ],
+};
 
 /** Four people of the cast and four strangers. */
 export const options = { seed: 20270101, population: 8, content: fixtureContent as ContentPack };

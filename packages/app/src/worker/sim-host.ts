@@ -2,6 +2,7 @@ import type { ActivityId } from '@exiled-baron/content';
 import {
   appointmentOf,
   type Command,
+  CommandError,
   type Simulation,
   type SkippedBackup,
   TICKS_PER_SECOND,
@@ -116,20 +117,24 @@ export class SimHost {
     try {
       simulation.enqueue(command);
     } catch (error) {
-      if (!(error instanceof RangeError)) {
+      if (!(error instanceof CommandError)) {
         throw error;
       }
-      this.#sendEvent({ type: 'commandRejected', command, reason: error.message });
+      this.#sendEvent({ type: 'commandRejected', command, reason: error.code });
       return;
     }
     this.#sendSnapshot(simulation);
   }
 
   #announceCommands(simulation: Simulation): void {
-    const applied = simulation.commandLog.slice(this.#announcedCommands);
-    this.#announcedCommands += applied.length;
-    for (const { tick, command } of applied) {
-      this.#sendEvent({ type: 'commandApplied', tick, command });
+    const taken = simulation.commandLog.slice(this.#announcedCommands);
+    this.#announcedCommands += taken.length;
+    for (const { tick, command, rejected } of taken) {
+      this.#sendEvent(
+        rejected
+          ? { type: 'commandRejected', command, reason: rejected }
+          : { type: 'commandApplied', tick, command },
+      );
     }
   }
 

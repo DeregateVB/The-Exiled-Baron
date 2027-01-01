@@ -2,6 +2,18 @@ import type { ActivityDef } from './types.ts';
 
 export const activities: readonly ActivityDef[] = [
   {
+    id: 'activity.appoint',
+    label: 'Hiring',
+    minTicks: 20,
+    maxTicks: 40,
+    baseScore: 200,
+    workPriorityScore: 0,
+    relief: {},
+    needsCompany: true,
+    allowsCompany: false,
+    effect: { id: 'appoint_helper' },
+  },
+  {
     id: 'activity.chat',
     label: 'Chatting',
     minTicks: 30,
@@ -11,6 +23,7 @@ export const activities: readonly ActivityDef[] = [
     relief: { 'need.company': 120 },
     needsCompany: true,
     allowsCompany: true,
+    effect: null,
   },
   {
     id: 'activity.eat',
@@ -22,6 +35,7 @@ export const activities: readonly ActivityDef[] = [
     relief: { 'need.food': 200 },
     needsCompany: false,
     allowsCompany: true,
+    effect: null,
   },
   {
     id: 'activity.idle',
@@ -33,6 +47,19 @@ export const activities: readonly ActivityDef[] = [
     relief: {},
     needsCompany: false,
     allowsCompany: true,
+    effect: null,
+  },
+  {
+    id: 'activity.skim',
+    label: 'Skimming',
+    minTicks: 20,
+    maxTicks: 40,
+    baseScore: 200,
+    workPriorityScore: 0,
+    relief: {},
+    needsCompany: false,
+    allowsCompany: false,
+    effect: { id: 'skim_coins', coins: 2 },
   },
   {
     id: 'activity.sleep',
@@ -44,6 +71,7 @@ export const activities: readonly ActivityDef[] = [
     relief: { 'need.rest': 15 },
     needsCompany: false,
     allowsCompany: false,
+    effect: null,
   },
   {
     id: 'activity.work',
@@ -55,5 +83,6 @@ export const activities: readonly ActivityDef[] = [
     relief: {},
     needsCompany: false,
     allowsCompany: false,
+    effect: { id: 'mint_coins', coins: 1 },
   },
 ];

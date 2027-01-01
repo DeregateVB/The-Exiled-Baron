@@ -192,10 +192,29 @@ describe('protocol', () => {
     start();
     host.receive(priority(101));
     expect(events('commandRejected')).toMatchObject([
-      { command: { value: 101 }, reason: expect.stringContaining('0 to 100') },
+      { command: { value: 101 }, reason: 'invalid_command' },
     ]);
     wakeAfter(100);
     expect(latest()).toMatchObject({ tick: 1, workPriority: 50, pendingCommandCount: 0 });
+  });
+
+  it('names orders that had become impossible when their turn came', () => {
+    start();
+    host.receive({ type: 'pause' });
+    host.receive({ type: 'command', command: { type: 'dismiss', personId: 2 } });
+    host.receive({ type: 'command', command: { type: 'dismiss', personId: 2 } });
+    expect(events('commandRejected')).toEqual([]);
+    host.receive({ type: 'play' });
+    wakeAfter(100);
+    expect(events('commandApplied')).toHaveLength(1);
+    expect(events('commandRejected')).toMatchObject([
+      { command: { type: 'dismiss', personId: 2 }, reason: 'no_office' },
+    ]);
+    host.receive({ type: 'inspect', personId: 3 });
+    expect(latest().inspected).toMatchObject({
+      purse: 0,
+      appointment: { appointedById: 1, appointmentDepth: 1, loyalty: 50, budgetCap: 0 },
+    });
   });
 
   it('sends only data that postMessage can copy', () => {
