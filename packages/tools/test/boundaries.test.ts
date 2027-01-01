@@ -28,6 +28,8 @@ describe('package boundaries', () => {
     [CONTENT, "import '../../sim/src/index.ts';", IMPORTS],
     [SIM, 'export const x = Math.random();', 'no-restricted-properties'],
     [SIM, 'export const x = Date.now();', 'no-restricted-globals'],
+    [SIM, 'export const x = indexedDB;', 'no-restricted-globals'],
+    [SIM, 'export const x = localStorage;', 'no-restricted-globals'],
   ])('%s rejects %s', async (filePath, code, rule) => {
     expect(await brokenRules(filePath, code)).toContain(rule);
   });

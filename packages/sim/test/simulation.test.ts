@@ -55,6 +55,22 @@ describe('inputs', () => {
   });
 });
 
+describe('starting money and stock', () => {
+  it('records the starting treasury as issued money', () => {
+    const { world } = new Simulation({ ...options, treasury: 120, stock: { 'item.turnip': 7 } });
+    expect(world).toMatchObject({ treasury: 120, moneyIssued: 120, stock: { 'item.turnip': 7 } });
+  });
+
+  it.each([
+    ['a negative treasury', { treasury: -1 }],
+    ['fractional money', { treasury: 1.5 }],
+    ['negative stock', { stock: { 'item.turnip': -1 } }],
+    ['an item missing from content', { stock: { 'item.unknown': 1 } }],
+  ])('rejects %s', (_, holdings) => {
+    expect(() => new Simulation({ ...options, ...holdings })).toThrow(RangeError);
+  });
+});
+
 describe('person activity stub', () => {
   it('gives everyone an activity and changes it over time', () => {
     const simulation = new Simulation(options);
