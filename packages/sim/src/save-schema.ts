@@ -1,6 +1,20 @@
+import type { MandateScope } from '@exiled-baron/content';
+import { type Appointment, findLineageProblems } from './appointments.ts';
 import type { Command } from './commands.ts';
+import {
+  FEELING_MAX,
+  type Memory,
+  MEMORIES_KEPT,
+  MEMORY_CODES,
+  NEED_MAX,
+  type Person,
+  type Reason,
+  REASON_CODES,
+  REASONS_KEPT,
+  type Relationship,
+} from './minds.ts';
 import { SaveError } from './save-error.ts';
-import type { Person, RngStreamName, WorldState } from './world.ts';
+import type { RngStreamName, WorldState } from './world.ts';
 
 /** Everything a save must hold to continue a run exactly. */
 export interface SaveData {
@@ -31,6 +45,14 @@ const text =
   (value, path) => {
     if (typeof value !== 'string' || !pattern.test(value)) {
       fail(path, `text matching ${pattern}`);
+    }
+  };
+
+const oneOf =
+  (values: readonly string[]): Check =>
+  (value, path) => {
+    if (!values.includes(value as string)) {
+      fail(path, `one of ${values.join(', ')}`);
     }
   };
 
@@ -73,40 +95,116 @@ const object =
   };
 
 const quantities =
-  (idPattern: RegExp): Check =>
+  (idPattern: RegExp, max = Number.MAX_SAFE_INTEGER): Check =>
   (value, path) => {
     assertObject(value, path);
     for (const [id, quantity] of Object.entries(value)) {
       text(idPattern)(id, `${path} key "${id}"`);
-      count(quantity, `${path}.${id}`);
+      integer(0, max)(quantity, `${path}.${id}`);
     }
   };
 
+const atMost =
+  (max: number, check: Check): Check =>
+  (value, path) => {
+    check(value, path);
+    if ((value as unknown[]).length > max) {
+      fail(path, `at most ${max} long`);
+    }
+  };
+
+/** For lists of objects already checked one by one. */
+const ascending =
+  (field: string, check: Check): Check =>
+  (value, path) => {
+    check(value, path);
+    const ids = (value as Record<string, number>[]).map((entry) => entry[field] ?? 0);
+    if (ids.some((id, index) => index > 0 && id <= (ids[index - 1] ?? 0))) {
+      fail(path, 'in ascending ID order without duplicates');
+    }
+  };
+
+const personId = integer(1, Number.MAX_SAFE_INTEGER);
+
 const person = object<Person>({
-  id: integer(1, Number.MAX_SAFE_INTEGER),
+  id: personId,
+  name: nullable(text(/\S/)),
   activityId: nullable(text(/^activity\./)),
   ticksRemaining: count,
+  companionId: nullable(personId),
+  needs: quantities(/^need\./, NEED_MAX),
+  traits: list(text(/^trait\./)),
+  routineId: nullable(text(/^routine\./)),
+  reasons: atMost(
+    REASONS_KEPT,
+    list(
+      object<Reason>({
+        code: oneOf(REASON_CODES),
+        contentId: nullable(text(/^(need|trait|job|routine)\./)),
+        personId: nullable(personId),
+        points: integer(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
+      }),
+    ),
+  ),
+  memories: atMost(
+    MEMORIES_KEPT,
+    list(
+      object<Memory>({ tick: count, code: oneOf(MEMORY_CODES), personId: nullable(personId) }),
+    ),
+  ),
+  relationships: ascending(
+    'personId',
+    list(object<Relationship>({ personId, feeling: integer(-FEELING_MAX, FEELING_MAX) })),
+  ),
 });
 
-const people: Check = (value, path) => {
-  list(person)(value, path);
-  const ids = (value as Person[]).map(({ id }) => id);
-  if (ids.some((id, index) => index > 0 && id <= (ids[index - 1] ?? 0))) {
-    fail(path, 'in ascending ID order without duplicates');
+const appointment = object<Appointment>({
+  personId,
+  jobId: text(/^job\./),
+  appointedById: nullable(personId),
+  appointmentDepth: count,
+  mandateScope: oneOf(['village', 'crew', 'self'] satisfies MandateScope[]),
+  appointedAtTick: count,
+});
+
+const worldFields = object<WorldState>({
+  seed: integer(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
+  tick: count,
+  workPriority: integer(0, 100),
+  people: ascending('id', list(person)),
+  appointments: list(appointment),
+  rng: object<Record<RngStreamName, unknown>>({
+    activity: list(uint32, 4),
+    mind: list(uint32, 4),
+    talk: list(uint32, 4),
+  }),
+  treasury: count,
+  moneyIssued: count,
+  stock: quantities(/^item\./),
+});
+
+/** Also checks that everyone people refer to exists, and that the chain of office holds together. */
+const world: Check = (value, path) => {
+  worldFields(value, path);
+  const { people, appointments } = value as WorldState;
+  const personIds = new Set(people.map(({ id }) => id));
+  people.forEach((owner, index) => {
+    const others = [
+      owner.companionId,
+      ...[...owner.reasons, ...owner.memories, ...owner.relationships].map((entry) => entry.personId),
+    ];
+    if (others.some((id) => id !== null && (id === owner.id || !personIds.has(id)))) {
+      fail(`${path}.people[${index}]`, 'free of references to themselves or to unknown people');
+    }
+  });
+  const [problem] = findLineageProblems(appointments, personIds);
+  if (problem !== undefined) {
+    fail(`${path}.appointments`, `a sound chain of office, but ${problem}`);
   }
 };
 
 const saveData = object<SaveData>({
-  world: object<WorldState>({
-    seed: integer(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
-    tick: count,
-    workPriority: integer(0, 100),
-    people,
-    rng: object<Record<RngStreamName, unknown>>({ activity: list(uint32, 4) }),
-    treasury: count,
-    moneyIssued: count,
-    stock: quantities(/^item\./),
-  }),
+  world,
   pendingCommands: list(
     object<Command>({ type: text(/^setWorkPriority$/), value: integer(0, 100) }),
   ),

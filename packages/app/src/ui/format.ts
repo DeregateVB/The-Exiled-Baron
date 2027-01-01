@@ -1,4 +1,4 @@
-import type { ActivityId, ContentPack } from '@exiled-baron/content';
+import type { ActivityId, ContentPack, JobId } from '@exiled-baron/content';
 import type { SkippedBackup } from '@exiled-baron/sim';
 import type { Persistence } from '../platform/persistent-storage.ts';
 import type {
@@ -14,14 +14,21 @@ export interface Formatter {
   gameTime(tick: number): string;
   person(id: number): string;
   activity(id: ActivityId | null): string;
+  /** Empty for people without a role. */
+  job(id: JobId | null): string;
   event(event: TickerEvent): string;
   saving(status: SavingStatus): string;
 }
 
 export type TickerEvent = Exclude<SimEvent, { type: 'ready' }>;
 
-export function createFormatter(content: ContentPack, ticksPerSecond: number): Formatter {
+export function createFormatter(
+  content: ContentPack,
+  ticksPerSecond: number,
+  nameOf: (personId: number) => string | null,
+): Formatter {
   const labels = new Map(content.activities.map(({ id, label }) => [id, label]));
+  const jobLabels = new Map(content.jobs.map(({ id, label }) => [id, label]));
 
   const formatter: Formatter = {
     gameTime(tick) {
@@ -33,9 +40,10 @@ export function createFormatter(content: ContentPack, ticksPerSecond: number): F
         ? `${hours}:${String(minutes).padStart(2, '0')}:${seconds}`
         : `${minutes}:${seconds}`;
     },
-    // People have no names yet.
-    person: (id) => `Person ${id}`,
+    // People beyond the starting cast have no names yet.
+    person: (id) => nameOf(id) ?? `Person ${id}`,
     activity: (id) => (id === null ? 'Arriving' : (labels.get(id) ?? id)),
+    job: (id) => (id === null ? '' : (jobLabels.get(id) ?? id)),
     event(event) {
       switch (event.type) {
         case 'activityChanged': {

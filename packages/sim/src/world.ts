@@ -1,17 +1,18 @@
-import type { ActivityId, ContentPack, ItemId } from '@exiled-baron/content';
-import { createRngStream, type RngState } from './rng.ts';
+import type { ContentPack, ItemId } from '@exiled-baron/content';
+import { type Appointment, depthUnder } from './appointments.ts';
+import { type Person, remember } from './minds.ts';
+import { createRngStream, nextInt, type RngState } from './rng.ts';
 
 /** One random stream per system. Add a name here when a new system needs randomness. */
-export const RNG_STREAMS = ['activity'] as const;
+export const RNG_STREAMS = [
+  /** How long activities take. */
+  'activity',
+  /** Ties between equally good choices, and how needy people are when a world starts. */
+  'mind',
+  /** How talks go. */
+  'talk',
+] as const;
 export type RngStreamName = (typeof RNG_STREAMS)[number];
-
-export interface Person {
-  /** Numeric runtime ID, assigned in creation order. */
-  readonly id: number;
-  /** Null only until the next tick assigns one. */
-  activityId: ActivityId | null;
-  ticksRemaining: number;
-}
 
 /** Everything that decides the future of the simulation, as plain integer data. */
 export interface WorldState {
@@ -21,6 +22,8 @@ export interface WorldState {
   workPriority: number;
   /** In ascending ID order. */
   readonly people: Person[];
+  /** The roles people hold, in ascending order of the holder's ID. */
+  readonly appointments: Appointment[];
   readonly rng: Record<RngStreamName, RngState>;
   /** Coins the barony holds. */
   treasury: number;
@@ -32,6 +35,7 @@ export interface WorldState {
 
 export interface WorldOptions {
   readonly seed: number;
+  /** The first people of the starting cast. Any beyond its size have no name, traits or role. */
   readonly population: number;
   readonly content: ContentPack;
   /** Starting coins. Defaults to 0. */
@@ -41,6 +45,8 @@ export interface WorldOptions {
 }
 
 export const DEFAULT_WORK_PRIORITY = 50;
+/** High enough that some people look after themselves first, so a new village is not in lockstep. */
+const MAX_STARTING_NEED = 8000;
 
 export function createWorld({
   seed,
@@ -66,18 +72,67 @@ export function createWorld({
       throw new RangeError(`Stock of ${id} must be a non-negative integer, got ${quantity}`);
     }
   }
+  const rng = {
+    activity: createRngStream(seed, 'activity'),
+    mind: createRngStream(seed, 'mind'),
+    talk: createRngStream(seed, 'talk'),
+  };
+  const people = Array.from({ length: population }, (_, index) =>
+    createPerson(index + 1, content, rng.mind),
+  );
   return {
     seed,
     tick: 0,
     workPriority: DEFAULT_WORK_PRIORITY,
-    people: Array.from({ length: population }, (_, index) => ({
-      id: index + 1,
-      activityId: null,
-      ticksRemaining: 0,
-    })),
-    rng: { activity: createRngStream(seed, 'activity') },
+    people,
+    appointments: appointCast(people, content),
+    rng,
     treasury,
     moneyIssued: treasury,
     stock: { ...stock },
   };
+}
+
+function createPerson(id: number, content: ContentPack, rng: RngState): Person {
+  const member = content.cast[id - 1];
+  const needs: Person['needs'] = {};
+  for (const needId of content.needs.map((need) => need.id).sort()) {
+    needs[needId] = nextInt(rng, 0, MAX_STARTING_NEED);
+  }
+  return {
+    id,
+    name: member?.name ?? null,
+    activityId: null,
+    ticksRemaining: 0,
+    companionId: null,
+    needs,
+    traits: [...(member?.traits ?? [])],
+    routineId: member?.routineId ?? null,
+    reasons: [],
+    memories: [],
+    relationships: [],
+  };
+}
+
+/** Gives the cast their roles. Patrons come first in the cast, so they are always there already. */
+function appointCast(people: readonly Person[], content: ContentPack): Appointment[] {
+  const appointments: Appointment[] = [];
+  const idOf = new Map(content.cast.map((member, index) => [member.id, index + 1]));
+  for (const person of people) {
+    const role = content.cast[person.id - 1]?.role;
+    if (!role) {
+      continue;
+    }
+    const appointedById = role.appointedBy === null ? null : (idOf.get(role.appointedBy) ?? null);
+    appointments.push({
+      personId: person.id,
+      jobId: role.jobId,
+      appointedById,
+      appointmentDepth: depthUnder(appointments, appointedById),
+      mandateScope: role.mandateScope,
+      appointedAtTick: 0,
+    });
+    remember(person, { tick: 0, code: 'appointed', personId: appointedById });
+  }
+  return appointments;
 }

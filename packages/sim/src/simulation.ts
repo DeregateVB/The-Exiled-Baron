@@ -1,8 +1,10 @@
-import type { ActivityDef, ContentPack } from '@exiled-baron/content';
-import { runActivitySystem } from './activity-system.ts';
+import type { ContentPack } from '@exiled-baron/content';
 import { applyCommand, assertValidCommand, type Command, type LoggedCommand } from './commands.ts';
 import { hashState } from './hash.ts';
+import { runMindSystem } from './mind-system.ts';
+import { runNeedsSystem } from './needs-system.ts';
 import { decodeSave, dropRemovedContent, encodeSave, type SaveRepair } from './save.ts';
+import { arrangeContent, type SimContent } from './sim-content.ts';
 import { createWorld, type WorldOptions, type WorldState } from './world.ts';
 
 export const TICKS_PER_SECOND = 10;
@@ -23,7 +25,7 @@ export interface SavedGame {
  */
 export class Simulation {
   readonly #world: WorldState;
-  readonly #activities: readonly ActivityDef[];
+  readonly #content: SimContent;
   readonly #log: LoggedCommand[] = [];
   #pending: Command[];
   #paused: boolean;
@@ -46,10 +48,7 @@ export class Simulation {
       this.#pending = [];
       this.#paused = false;
     }
-    // Sorted by permanent ID so the order of entries in content files is irrelevant.
-    this.#activities = [...source.content.activities].sort((a, b) =>
-      a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
-    );
+    this.#content = arrangeContent(source.content);
   }
 
   get world(): Readonly<WorldState> {
@@ -124,7 +123,8 @@ export class Simulation {
       applyCommand(world, command);
       this.#log.push({ tick: world.tick, command });
     }
-    runActivitySystem(world, this.#activities);
+    runNeedsSystem(world, this.#content);
+    runMindSystem(world, this.#content);
     world.tick += 1;
   }
 }

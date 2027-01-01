@@ -110,17 +110,39 @@ async function playBuiltPage(browser: Browser, url: string): Promise<void> {
   const expected = final.people.map(
     ({ activityId }) => content.activities.find(({ id }) => id === activityId)?.label,
   );
-  const changes = (await responses(page)).filter(
-    (response) => response.type === 'event' && response.event.type === 'activityChanged',
-  ).length;
   report(
-    rows === 10 && changes > 0 && JSON.stringify(shown) === JSON.stringify(expected),
-    `page: ${rows} people listed with their current activity after ${changes} changes`,
+    rows === 10 && JSON.stringify(shown) === JSON.stringify(expected),
+    `page: ${rows} people listed with their current activity`,
   );
 
+  await checkInspector(page);
+  // Afterwards, so that it would also notice if inspecting changed the world.
   await compareWithReplay(page);
   report(errors.length === 0, `page: no errors${errors.map((error) => `\n- ${error}`).join('')}`);
   await page.close();
+}
+
+/** Opens one person of the cast by keyboard and looks for what the snapshot says about them. */
+async function checkInspector(page: Page): Promise<void> {
+  const [, berta] = content.cast;
+  const button = page.getByRole('button', { name: berta?.name ?? '', exact: true });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  await inspector.getByRole('heading', { name: berta?.name ?? '' }).waitFor();
+  const { inspected } = await latestSnapshot(page);
+  const lines = await inspector.getByRole('listitem').allTextContents();
+  const reasons = await inspector.locator('#inspector-reasons li').count();
+  report(
+    (await button.getAttribute('aria-pressed')) === 'true' &&
+      inspected?.id === 2 &&
+      reasons === inspected.reasons.length &&
+      reasons > 0 &&
+      lines.includes('You appointed Osric as Steward') &&
+      lines.includes('Osric appointed Berta as Foreman') &&
+      lines.some((line) => line.endsWith(' Appointed by Osric')),
+    `page: the inspector explains ${berta?.name}: ${lines.slice(0, reasons).join(', ')}`,
+  );
 }
 
 async function compareWithReplay(page: Page): Promise<void> {

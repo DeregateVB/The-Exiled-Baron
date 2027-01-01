@@ -5,6 +5,9 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Response } from '../../app/src/protocol.ts';
 import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
 
+/** Written by the merged Batch 4 code. */
+const VERSION_1_SAVE = new URL('../../sim/test/fixtures/save-v1.json', import.meta.url);
+
 type Report = (passed: boolean, text: string) => void;
 type Ready = Extract<Extract<Response, { type: 'event' }>['event'], { type: 'ready' }>;
 
@@ -20,7 +23,7 @@ const PERSIST_SPY = `
 
 /** Saves, restores and shares a game between tabs in the built page, with the browser's real storage and locks. */
 export async function checkSaves(browser: Browser, url: string, report: Report): Promise<void> {
-  const checks = [checkBackups, checkHandOver, checkCrashedTab, checkHungTab];
+  const checks = [checkBackups, checkOldSave, checkHandOver, checkCrashedTab, checkHungTab];
   await Promise.all(
     checks.map(async (check) => {
       // A context has its own storage, like a separate browser.
@@ -115,6 +118,52 @@ async function checkBackups(context: BrowserContext, url: string, report: Report
     untouched.join() === damaged.join() && fresh?.origin === 'new',
     'saves: with only damaged backups, nothing is written until the player starts a new world',
   );
+}
+
+/** What a player who last played an older version finds, and what a reload after an import opens. */
+async function checkOldSave(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const save = await readFile(VERSION_1_SAVE, 'utf8');
+  const migrated = new Simulation({ save, content }).hash();
+  const page = await openTab(context, url);
+  await waitForTick(page, 10);
+  await pause(page);
+  const before = await worldHash(page);
+
+  await importSave(page, save);
+  await waitForReady(page, 2);
+  const imported = await worldHash(page);
+  await page.getByRole('button', { name: 'Osric', exact: true }).waitFor();
+  report(
+    imported.hash === migrated && imported.hash !== before.hash,
+    `saves: a version 1 save is migrated as in Node (tick ${imported.tick}, ${migrated})`,
+  );
+
+  await page.waitForFunction(`responses.at(-2)?.type === 'saving' || responses.at(-1)?.type === 'saving'`);
+  await page.reload();
+  await waitForReady(page);
+  const reloaded = await worldHash(page);
+  report(
+    reloaded.hash === migrated,
+    `saves: a reload after an import opens the imported world, not the one before it`,
+  );
+
+  // The backup an older version left behind.
+  for (const key of await backupKeys(page)) {
+    await putBackup(page, key, save);
+  }
+  await page.reload();
+  const [ready] = await waitForReady(page);
+  const continued = await worldHash(page);
+  report(
+    ready?.origin === 'backup' && ready.skipped.length === 0 && continued.hash === migrated,
+    'saves: a version 1 backup in the browser is continued after an update',
+  );
+
+  // Wat was idling in that save, with 46 ticks to go.
+  await page.locator('#toggle').click();
+  await page.locator('#ticker').getByText('Wat: Working (was Idling)').waitFor();
+  const { tick } = await latestSnapshot(page);
+  report(tick >= 1046, `page: the ticker names who changed what they do (tick ${tick})`);
 }
 
 async function checkHandOver(context: BrowserContext, url: string, report: Report): Promise<void> {

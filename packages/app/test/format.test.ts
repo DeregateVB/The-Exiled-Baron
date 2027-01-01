@@ -2,7 +2,7 @@ import { content } from '@exiled-baron/content';
 import { describe, expect, it } from 'vitest';
 import { blocked, createFormatter, importRejected, worldStarted } from '../src/ui/format.ts';
 
-const format = createFormatter(content, 10);
+const format = createFormatter(content, 10, (id) => (id === 3 ? 'Wat' : null));
 
 describe('desk text', () => {
   it.each([
@@ -21,10 +21,21 @@ describe('desk text', () => {
     expect(format.activity(null)).toBe('Arriving');
   });
 
+  it('uses names, and the number of people who have none', () => {
+    expect(format.person(3)).toBe('Wat');
+    expect(format.person(11)).toBe('Person 11');
+  });
+
+  it('names jobs, and leaves people without one blank', () => {
+    expect(format.job('job.steward')).toBe('Steward');
+    expect(format.job('job.gone')).toBe('job.gone');
+    expect(format.job(null)).toBe('');
+  });
+
   it.each([
     [
       { type: 'activityChanged', tick: 754, personId: 3, from: 'activity.work', to: 'activity.eat' },
-      '1:15 Person 3: Eating (was Working)',
+      '1:15 Wat: Eating (was Working)',
     ],
     [
       { type: 'commandApplied', tick: 20, command: { type: 'setWorkPriority', value: 80 } },

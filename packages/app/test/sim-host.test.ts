@@ -235,6 +235,61 @@ describe('protocol', () => {
   });
 });
 
+describe('inspecting a person', () => {
+  it('adds their details to this and every later snapshot, also while paused', () => {
+    start();
+    wakeAfter(100);
+    expect(latest().inspected).toBeNull();
+    host.receive({ type: 'pause' });
+    host.receive({ type: 'inspect', personId: 3 });
+    expect(latest()).toMatchObject({
+      paused: true,
+      inspected: {
+        id: 3,
+        traits: ['trait.hearty_eater'],
+        routineId: 'routine.village_day',
+        memories: [{ tick: 0, code: 'appointed', personId: 2 }],
+        appointment: { jobId: 'job.farmhand', appointedById: 2, appointmentDepth: 2, mandateScope: 'self' },
+        patrons: [{ personId: 2 }, { personId: 1, appointedById: null }],
+        appointeeIds: [],
+      },
+    });
+    expect(latest().inspected?.reasons.length).toBeGreaterThan(0);
+
+    host.receive({ type: 'inspect', personId: 1 });
+    expect(latest().inspected).toMatchObject({ id: 1, patrons: [], appointeeIds: [2] });
+    host.receive({ type: 'inspect', personId: null });
+    expect(latest().inspected).toBeNull();
+  });
+
+  it('shows nothing for someone unknown, and ends when another world starts', () => {
+    start();
+    host.receive({ type: 'inspect', personId: 99 });
+    expect(latest().inspected).toBeNull();
+    host.receive({ type: 'inspect', personId: 7 });
+    expect(latest().inspected).toMatchObject({ id: 7, appointment: null, patrons: [], appointeeIds: [] });
+    start();
+    expect(latest().inspected).toBeNull();
+  });
+
+  it('changes nothing in the world, whatever happens to the copy', () => {
+    start();
+    wakeAfter(1000, 60);
+    const { hash } = worldHash();
+    host.receive({ type: 'inspect', personId: 2 });
+    const copy = latest().inspected;
+    expect(copy?.memories.length).toBeGreaterThan(0);
+    for (const part of [copy?.needs, copy?.reasons, copy?.memories, copy?.relationships, copy?.patrons]) {
+      for (const key of Object.keys(part ?? {})) {
+        Reflect.deleteProperty(part ?? {}, key);
+      }
+    }
+    Object.assign(copy?.appointment ?? {}, { appointedById: 9 });
+    expect(worldHash().hash).toBe(hash);
+    expect(structuredClone(sent)).toEqual(sent);
+  });
+});
+
 describe('determinism', () => {
   it('ends in the same world as a headless replay, whatever the wake-up pattern', () => {
     start();

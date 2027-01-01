@@ -1,22 +1,31 @@
 # Development State
-- Milestone: Step 0 / Batch 4 (Browser Backups) is active. Batch 1 (PR 1), Batch 2 (PR 2) and Batch 3 (PR 3) are complete and merged.
+- Milestone: Step 1 / Batch 5 (Village Minds, Appointment Lineage & Inspector) is active. Step 0 is done: Batches 1 to 4 (PRs 1 to 4) are complete and merged.
 - Verified commands (Node 22.24, after `npm ci`): `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run sim:check`; `npm run verify` runs all five.
-- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It needs `npx playwright install chromium` once.
-- Still manual, not done yet: Firefox, Safari, and a really minimized window.
+- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It also opens the inspector and continues a version 1 save. It needs `npx playwright install chromium` once.
+- Manual and still unverified: Firefox, Safari, and a window that is really minimized for 1 minute. Nobody has checked these yet; the automated checks cover Chromium only.
 - Headless tools:
   - `npm run sim:headless -- --seed 1 --ticks 10000` prints the final state hash.
-  - `npm run sim:check -- --seeds 5 --ticks 10000 --population 5` checks the state rules after every tick, then replay and save/reload hashes. It exits with 1 if anything fails. The rules are listed in `schema_contract_snapshot.md`.
+  - `npm run sim:check -- --seeds 5 --ticks 10000 --population 10` checks the state rules after every tick, then replay and save/reload hashes. It exits with 1 if anything fails. The rules are listed in `schema_contract_snapshot.md`.
 - Saves: `simulation.exportSave()` returns the text and `new Simulation({ save, content })` loads it. `BackupRotation` keeps the newest 5 through a `SaveStorage` that the host implements.
 - Browser backups: the worker stores them in IndexedDB (`packages/app/src/platform/indexeddb-storage.ts`), and `packages/app/src/worker/game-session.ts` decides which world runs.
   - A visit continues from the newest loadable backup, paused. Without backups it starts a new world with a random seed (shown in the top bar). If backups exist but none loads, nothing is written until the player imports a file or starts a new world.
   - A backup is made when a world starts, every 2 minutes if something changed, and when the tab is hidden if the last one is at least 30 seconds old.
   - Hidden-tab backups are best effort. In Chromium, switching away saved the game, but closing or reloading the visible tab ended the worker first, so up to 2 minutes are lost.
   - Only the newest backup can be reached from the desk. There is no list to pick an older one from.
+  - Import caveat: an import backs up the world that was running and then replaces it. The imported world is the newest backup from then on, so reloading opens that one and not the world from before the import. To get back to an earlier world, export it before importing.
 - One tab at a time runs the game, through a Web Lock that the browser frees when a tab closes or crashes. A waiting tab then continues by itself. "Play here instead" asks the other tab to back up and hand over, and takes the game after 2 seconds if it does not answer.
 - Saving needs HTTPS or localhost. Elsewhere the game runs without saving and says so. The page asks for persistent storage on the first click; the browser may refuse, so an exported file is the only safe long-term copy.
+- Village minds (`packages/sim/src/mind-system.ts`): when an activity ends, a person scores everything they could do now and takes the highest score.
+  - The points come from needs, traits, routine, role, work priority, and who they would spend time with. A desperate need is worth 1000 points, and half the level a quarter of that. All weights are in `packages/content/src`, except those for needs, company and talks, which are constants in `mind-system.ts` and `talk.ts`.
+  - Randomness only breaks exact ties, sets how long an activity takes, how a talk goes (15% quarrels) and how needy people are at the start.
+  - The three parts that counted most are kept as codes and points. The page turns them into words (`packages/app/src/ui/inspector-text.ts`).
+  - After a talk both people remember it and feel differently about each other. Someone they talked to within a day is less attractive, so people mix.
+  - A day lasts 2400 ticks (4 minutes) and starts in the morning. The desk does not show the time of day yet.
+- Starting cast (`packages/content/src/cast.ts`): the same 10 named people in every world. The seed changes what they do, not who they are.
+- Chain of office (`packages/sim/src/appointments.ts`): the player appointed the steward and the guard captain; steward -> foreman -> two farmhands, captain -> guard. It is set when a world starts. There is no order to appoint or dismiss yet, and `mandateScope` is only recorded.
 - Money and stock are placeholders: nothing earns, spends, makes or uses them yet, and `item.grain` is the only item.
 - App: `npm run dev` starts the page. `packages/app/src/worker` runs the simulation in a Web Worker; `packages/app/src/ui` is the Alpha Desk. They share only `packages/app/src/protocol.ts`, and lint keeps the page from running sim code. Plain TypeScript and DOM, no UI framework.
-- Placeholders on the desk: 10 people, shown as "Person 1" and so on because people have no names yet.
+- Inspector: choosing a person on the desk shows their activity, reasons, needs, traits, routine, chain of office, relationships and memories. It only reads. People beyond the cast are shown as "Person 11" and so on.
 - Minimized or background tab: the game keeps running. The worker wakes about every 50 ms and passes in the real elapsed time; one wake-up runs at most 1 second of game time (`MAX_TICKS_PER_ADVANCE`).
   - Woken once per second, as browsers may do to background workers: full speed, or slightly slower if wake-ups come late.
   - Woken less often, frozen, or computer asleep: the time beyond 1 second per wake-up is dropped, never caught up.
@@ -24,8 +33,8 @@
   - These cases are unit tests with a fake clock (`packages/app/test/sim-host.test.ts`). To check a real browser: note the game clock and a real clock, minimize the window for a minute, and compare.
 - Version pin: TypeScript stays at 6.0.x until typescript-eslint supports 7.x.
 - Open design decisions:
-  - Starting scenario (village size, starter cast, initial roles).
+  - Starting scenario: Batch 5 has a first cast and roles; names, balance and village size can still change for new worlds.
   - Boss respawn rules (cooldowns, escalation/mutation caps, fame decay).
   - V1 trade scope (local village market & guild bounties only vs. player-run shops/caravans).
   - Sub-appointee authority (quiet replacement inside loose budget vs. notify/ask Lord first).
-- Known risks: background-tab throttling (see above; not yet measured in a really minimized browser), save migration drift, scope creep before 10-person fun test.
+- Known risks: background-tab throttling (see above; the 1-minute minimized-window check is manual and still unverified), save migration drift, scope creep before 10-person fun test.

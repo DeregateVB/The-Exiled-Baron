@@ -1,0 +1,29 @@
+import { changeFeeling, type Person, remember } from './minds.ts';
+import { nextInt } from './rng.ts';
+import type { SimContent } from './sim-content.ts';
+import type { WorldState } from './world.ts';
+
+const QUARREL_PERCENT = 15;
+const GOOD_TALK_FEELING = 5;
+const QUARREL_FEELING = -12;
+
+/** Settles how time spent together went. Both remember it, and each takes it in their own way. */
+export function finishTalk(world: WorldState, content: SimContent, a: Person, b: Person): void {
+  const quarrel = nextInt(world.rng.talk, 1, 100) <= QUARREL_PERCENT;
+  const change = quarrel ? QUARREL_FEELING : GOOD_TALK_FEELING;
+  for (const [person, other] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    const warmth = person.traits.reduce(
+      (sum, id) => sum + (content.traitById.get(id)?.warmth ?? 0),
+      0,
+    );
+    changeFeeling(person, other.id, change + warmth);
+    remember(person, {
+      tick: world.tick,
+      code: quarrel ? 'quarrel' : 'good_talk',
+      personId: other.id,
+    });
+  }
+}

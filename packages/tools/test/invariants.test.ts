@@ -1,5 +1,5 @@
 import { content } from '@exiled-baron/content';
-import { Simulation, type WorldState } from '@exiled-baron/sim';
+import { type Person, Simulation, type WorldState } from '@exiled-baron/sim';
 import { describe, expect, it } from 'vitest';
 import { checkRun, findViolations } from '../src/invariants.ts';
 
@@ -16,6 +16,12 @@ function worldAfterOneTick(): WorldState {
   simulation.advance(100);
   return simulation.world;
 }
+
+const damagePerson =
+  (change: Partial<Person>) =>
+  ({ people: [first] }: WorldState): void => {
+    Object.assign(first ?? {}, change);
+  };
 
 describe('state rules', () => {
   it('accept a healthy world', () => {
@@ -38,6 +44,42 @@ describe('state rules', () => {
       'a duplicate person ID',
       ({ people }) => people[0] && people.push({ ...people[0] }),
       'person ID 1 is out of order or duplicated',
+    ],
+    ['a need beyond its limit', damagePerson({ needs: { 'need.food': 10_001 } }), 'has need.food at 10001'],
+    ['an unknown trait', damagePerson({ traits: ['trait.gone'] }), 'refers to unknown trait.gone'],
+    ['an unknown routine', damagePerson({ routineId: 'routine.gone' }), 'unknown routine.gone'],
+    [
+      'a reason from nowhere',
+      damagePerson({ reasons: [{ code: 'need', contentId: 'need.gone', personId: null, points: 1 }] }),
+      'refers to unknown need.gone',
+    ],
+    [
+      'a feeling about nobody',
+      damagePerson({ relationships: [{ personId: 99, feeling: 1 }] }),
+      'refers to themselves or to unknown person 99',
+    ],
+    [
+      'a feeling beyond its limit',
+      damagePerson({ relationships: [{ personId: 2, feeling: 101 }] }),
+      'feels 101 for person 2',
+    ],
+    [
+      'a memory of the future',
+      damagePerson({ memories: [{ tick: 2, code: 'quarrel', personId: 2 }] }),
+      'memory of tick 2 out of order or in the future',
+    ],
+    ['company for work', damagePerson({ activityId: 'activity.work', companionId: 2 }), 'with companion 2'],
+    ['a chat with nobody', damagePerson({ activityId: 'activity.chat', companionId: null }), 'companion null'],
+    [
+      'a loop in the chain of office',
+      ({ appointments: [first] }) => first && Object.assign(first, { appointedById: 3, appointmentDepth: 3 }),
+      'person 2 has appointment depth 1, not 4',
+    ],
+    ['a missing patron', ({ appointments }) => appointments.shift(), 'who holds no role'],
+    [
+      'an unknown job',
+      ({ appointments: [first] }) => first && Object.assign(first, { jobId: 'job.gone' }),
+      'person 1 holds unknown job.gone',
     ],
   ])('catch %s', (_, damage, message) => {
     const world = worldAfterOneTick();
@@ -83,8 +125,9 @@ describe('a checked run', () => {
   it('notices a run that its seed and commands do not explain', () => {
     class HiddenInfluence extends Simulation {
       override advance(elapsedMs: number): number {
-        if (this.world.tick === 10) {
-          (this.world as WorldState).workPriority = 3;
+        const [first] = this.world.people;
+        if (this.world.tick === 10 && first) {
+          first.ticksRemaining += 1;
         }
         return super.advance(elapsedMs);
       }
@@ -99,7 +142,8 @@ describe('a checked run', () => {
 
       override advance(elapsedMs: number): number {
         this.#ticksSinceStart += 1;
-        if (this.#ticksSinceStart === 700) {
+        // On the last tick, so that no later order covers it up.
+        if (this.#ticksSinceStart === 1000) {
           this.enqueue({ type: 'setWorkPriority', value: 1 });
         }
         return super.advance(elapsedMs);

@@ -3,12 +3,12 @@ import { content } from '@exiled-baron/content';
 import { MS_PER_TICK, Simulation } from '@exiled-baron/sim';
 import { toInteger } from './args.ts';
 
-// Usage: npm run sim:headless -- --seed 1 --ticks 10000 --population 5
+// Usage: npm run sim:headless -- --seed 1 --ticks 10000 --population 10
 const { values } = parseArgs({
   options: {
     seed: { type: 'string', default: '1' },
     ticks: { type: 'string', default: '10000' },
-    population: { type: 'string', default: '5' },
+    population: { type: 'string', default: '10' },
   },
 });
 

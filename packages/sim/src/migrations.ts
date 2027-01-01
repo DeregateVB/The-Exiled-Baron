@@ -1,9 +1,35 @@
+import { createRngStream } from './rng.ts';
+
 /** Increase by one, with a migration below and an old-save test, whenever saved data changes shape. */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 interface LooseSaveData {
   readonly world?: object;
 }
+
+/** The starting cast as it was when version 2 was released. Content may change later; this must not. */
+const VERSION_2_CAST = [
+  ['Osric', ['trait.hardworking'], 'routine.village_day'],
+  ['Berta', ['trait.gruff', 'trait.hardworking'], 'routine.village_day'],
+  ['Wat', ['trait.hearty_eater'], 'routine.village_day'],
+  ['Ida', ['trait.sociable'], 'routine.village_day'],
+  ['Gerold', ['trait.gruff'], 'routine.village_day'],
+  ['Runa', [], 'routine.night_watch'],
+  ['Tilda', ['trait.sociable'], 'routine.village_day'],
+  ['Hob', ['trait.lazy'], 'routine.village_day'],
+  ['Marek', ['trait.hearty_eater', 'trait.lazy'], 'routine.village_day'],
+  ['Elsbeth', ['trait.hardworking', 'trait.sociable'], 'routine.village_day'],
+] as const;
+
+/** Holder, job, patron, depth, scope. */
+const VERSION_2_ROLES = [
+  [1, 'job.steward', null, 0, 'village'],
+  [2, 'job.foreman', 1, 1, 'crew'],
+  [3, 'job.farmhand', 2, 2, 'self'],
+  [4, 'job.farmhand', 2, 2, 'self'],
+  [5, 'job.guard_captain', null, 0, 'crew'],
+  [6, 'job.guard', 5, 1, 'self'],
+] as const;
 
 /**
  * `MIGRATIONS[n]` turns version n data into version n + 1. Steps never change once
@@ -12,7 +38,49 @@ interface LooseSaveData {
 const MIGRATIONS: readonly ((data: LooseSaveData) => LooseSaveData)[] = [
   // 0 (Batch 1) to 1: money and stock joined the world.
   (data) => ({ ...data, world: { ...data.world, treasury: 0, moneyIssued: 0, stock: {} } }),
+  // 1 to 2 (Batch 5): people got minds, and the first ten became the starting cast with its roles.
+  (data) => ({ ...data, world: addMinds(Object(data.world)) }),
 ];
+
+function addMinds(world: Record<string, unknown>): object {
+  const { seed, tick, rng } = world;
+  const people: readonly unknown[] = Array.isArray(world['people']) ? world['people'] : [];
+  // Roles are given from person 1 on without gaps, so every patron is there.
+  const roles = VERSION_2_ROLES.filter(([personId]) => personId <= people.length);
+  return {
+    ...world,
+    people: people.map((person, index) => {
+      const [name, traits, routineId] = VERSION_2_CAST[index] ?? [null, [], null];
+      const role = roles.find(([personId]) => personId === index + 1);
+      return {
+        ...Object(person),
+        name,
+        companionId: null,
+        needs: {},
+        traits: [...traits],
+        routineId,
+        reasons: [],
+        memories: role ? [{ tick, code: 'appointed', personId: role[2] }] : [],
+        relationships: [],
+      };
+    }),
+    appointments: roles.map(
+      ([personId, jobId, appointedById, appointmentDepth, mandateScope]) => ({
+        personId,
+        jobId,
+        appointedById,
+        appointmentDepth,
+        mandateScope,
+        appointedAtTick: tick,
+      }),
+    ),
+    rng: {
+      ...Object(rng),
+      mind: createRngStream(seed as number, 'mind'),
+      talk: createRngStream(seed as number, 'talk'),
+    },
+  };
+}
 
 /** Brings old data up to the current version. The result still needs checking. */
 export function migrate(data: unknown, fromVersion: number): unknown {
