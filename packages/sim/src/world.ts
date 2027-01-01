@@ -1,5 +1,6 @@
-import type { ContentPack, ItemId } from '@exiled-baron/content';
+import type { ContentPack, DungeonId, ItemId } from '@exiled-baron/content';
 import type { Appointment } from './appointments.ts';
+import type { Bounty, Expedition } from './guild.ts';
 import type { Person } from './minds.ts';
 import { appoint } from './office.ts';
 import { createRngStream, nextInt, type RngState } from './rng.ts';
@@ -10,6 +11,8 @@ export const RNG_STREAMS = [
   'activity',
   /** Whether skimming is noticed. */
   'audit',
+  /** How long parties delve, how it goes, who is hurt and what they bring home. */
+  'expedition',
   /** Ties between equally good choices, and how needy people are when a world starts. */
   'mind',
   /** How talks go. */
@@ -23,7 +26,7 @@ export interface WorldState {
   tick: number;
   /** 0 to 100. Nudges how often people choose work; never orders anyone directly. */
   workPriority: number;
-  /** In ascending ID order. */
+  /** In ascending ID order, the dead included. */
   readonly people: Person[];
   /** The roles people hold, in ascending order of the holder's ID. */
   readonly appointments: Appointment[];
@@ -34,6 +37,13 @@ export interface WorldState {
   moneyIssued: number;
   /** Units held per item ID. */
   readonly stock: Record<ItemId, number>;
+  /** How restless each dungeon is, from 0 to its `maxPressure`. 0 if missing. */
+  readonly dungeonPressure: Record<DungeonId, number>;
+  /** Neither paid nor cancelled yet, in ascending ID order. */
+  readonly bounties: Bounty[];
+  nextBountyId: number;
+  /** Parties that are away, in the order in which they left. */
+  readonly expeditions: Expedition[];
 }
 
 export interface WorldOptions {
@@ -78,6 +88,7 @@ export function createWorld({
   const rng = {
     activity: createRngStream(seed, 'activity'),
     audit: createRngStream(seed, 'audit'),
+    expedition: createRngStream(seed, 'expedition'),
     mind: createRngStream(seed, 'mind'),
     talk: createRngStream(seed, 'talk'),
   };
@@ -94,6 +105,10 @@ export function createWorld({
     treasury,
     moneyIssued: treasury,
     stock: { ...stock },
+    dungeonPressure: Object.fromEntries(content.dungeons.map(({ id }) => [id, 0])),
+    bounties: [],
+    nextBountyId: 1,
+    expeditions: [],
   };
   appointCast(world, content);
   return world;
@@ -108,6 +123,7 @@ function createPerson(id: number, content: ContentPack, rng: RngState): Person {
   return {
     id,
     name: member?.name ?? null,
+    alive: true,
     activityId: null,
     ticksRemaining: 0,
     companionId: null,
@@ -118,6 +134,8 @@ function createPerson(id: number, content: ContentPack, rng: RngState): Person {
     memories: [],
     relationships: [],
     purse: 0,
+    injuredTicks: 0,
+    lastRefusal: null,
   };
 }
 

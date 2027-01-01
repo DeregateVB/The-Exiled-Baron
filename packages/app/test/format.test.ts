@@ -1,6 +1,9 @@
 import { content } from '@exiled-baron/content';
+import type { ExpeditionReport } from '@exiled-baron/sim';
 import { describe, expect, it } from 'vitest';
+import type { BountySnapshot } from '../src/protocol.ts';
 import { blocked, createFormatter, importRejected, worldStarted } from '../src/ui/format.ts';
+import { bountyStatus } from '../src/ui/guild-text.ts';
 
 const format = createFormatter(content, 10, (id) => (id === 3 ? 'Wat' : null));
 
@@ -61,6 +64,26 @@ describe('desk text', () => {
       '0:02 You dismissed Wat',
     ],
     [
+      {
+        type: 'commandApplied',
+        tick: 20,
+        command: { type: 'postBounty', dungeonId: 'dungeon.thornwald_cellar', reward: 20, minPartySize: 2 },
+      },
+      '0:02 You posted a bounty of 20 coins for Thornwald Cellar',
+    ],
+    [
+      { type: 'commandApplied', tick: 20, command: { type: 'cancelBounty', bountyId: 4 } },
+      '0:02 You cancelled bounty 4',
+    ],
+    [
+      {
+        type: 'commandRejected',
+        command: { type: 'cancelBounty', bountyId: 4 },
+        reason: 'bounty_active',
+      },
+      'Order refused: a party is already away for that bounty',
+    ],
+    [
       { type: 'commandRejected', command: { type: 'dismiss', personId: 3 }, reason: 'no_office' },
       'Order refused: they hold no job',
     ],
@@ -70,6 +93,63 @@ describe('desk text', () => {
     ],
   ] as const)('describes %o', (event, text) => {
     expect(format.event(event)).toBe(text);
+  });
+});
+
+describe('expedition news', () => {
+  const trip = { bountyId: 1, dungeonId: 'dungeon.thornwald_cellar', tick: 754 } as const;
+  const home = { type: 'returned', ...trip, partyIds: [3, 11, 12], victimId: null, reward: 0, loot: {} } as const;
+
+  it.each<[ExpeditionReport, string]>([
+    [{ type: 'departed', ...trip, partyIds: [3] }, 'Wat set out for Thornwald Cellar'],
+    [
+      { ...home, outcome: 'success', reward: 1, loot: { 'item.rough_ore': 2, 'item.hide': 1 } },
+      'Wat, Person 11 and Person 12 won at Thornwald Cellar: 1 coin earned, 1 Hide and 2 Rough ore brought home',
+    ],
+    [{ ...home, outcome: 'retreat', partyIds: [3, 11] }, 'Wat and Person 11 retreated from Thornwald Cellar'],
+    [
+      { ...home, outcome: 'injury', partyIds: [3, 11], victimId: 3 },
+      'Wat and Person 11 turned back from Thornwald Cellar, and Wat is injured',
+    ],
+    [
+      { ...home, outcome: 'injury', partyIds: [3], victimId: 3 },
+      'Wat came back injured from Thornwald Cellar',
+    ],
+    [{ ...home, outcome: 'death', victimId: 3 }, 'Wat died at Thornwald Cellar'],
+  ])('tells %o', (report, text) => {
+    expect(format.event({ type: 'expedition', report })).toBe(`1:15 ${text}`);
+  });
+
+  it('lists goods, also those content no longer has, and leaves out what ran out', () => {
+    expect(format.goods({ 'item.gone': 1, 'item.grain': 0, 'item.hide': 3 })).toBe('3 Hide and 1 item.gone');
+    expect(format.goods({})).toBe('');
+  });
+});
+
+describe('a bounty on the desk', () => {
+  const bounty: BountySnapshot = {
+    id: 2,
+    dungeonId: 'dungeon.thornwald_cellar',
+    reward: 20,
+    minPartySize: 2,
+    partyIds: [],
+    expedition: null,
+  };
+  const title = 'Bounty 2, Thornwald Cellar: 20 coins in escrow.';
+
+  it.each<[Partial<BountySnapshot>, string]>([
+    [{}, 'Open for a party of 2'],
+    [{ partyIds: [3] }, 'Open for a party of 2, Wat waiting'],
+    [
+      { partyIds: [3, 11], expedition: { phase: 'travel', ticksRemaining: 70 } },
+      'Wat and Person 11 on the way, there in 0:07',
+    ],
+    [
+      { partyIds: [3, 11], expedition: { phase: 'delve', ticksRemaining: 700 } },
+      'Wat and Person 11 inside, back in 1:10',
+    ],
+  ])('with %o', (part, text) => {
+    expect(bountyStatus({ ...bounty, ...part }, format)).toBe(`${title} ${text}`);
   });
 });
 

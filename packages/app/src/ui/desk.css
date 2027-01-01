@@ -126,22 +126,48 @@ td {
   list-style: none;
 }
 
-#office-form {
+#office-form:not([hidden]),
+#bounty-form {
   display: grid;
   gap: 0.25rem;
   margin-top: 0.5rem;
 }
 
-#office-form label {
+#office-form label,
+#bounty-form label {
   display: grid;
   grid-template-columns: 8rem minmax(0, 1fr);
   align-items: center;
 }
 
-#office-form :is(select, input) {
+#office-form :is(select, input),
+#bounty-form :is(select, input) {
   box-sizing: border-box;
   width: 100%;
   font: inherit;
+}
+
+section[aria-labelledby='guild-title'] :is(h3, p, ul) {
+  margin: 0;
+  padding: 0;
+  font-size: 1rem;
+  font-weight: normal;
+  font-variant-numeric: tabular-nums;
+  list-style: none;
+}
+
+section[aria-labelledby='guild-title'] h3 {
+  margin-top: 0.75rem;
+  color: var(--muted);
+}
+
+#dungeons progress {
+  display: block;
+  width: 100%;
+}
+
+#bounties li:not(:first-child) {
+  margin-top: 0.5rem;
 }
 
 #ticker {
@@ -150,7 +176,7 @@ td {
   list-style: none;
 }
 
-#ticker li:not(:first-child) {
+#ticker li:not(:first-child, .important) {
   color: var(--muted);
 }
 

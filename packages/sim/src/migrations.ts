@@ -1,7 +1,7 @@
 import { createRngStream } from './rng.ts';
 
 /** Increase by one, with a migration below and an old-save test, whenever saved data changes shape. */
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 
 interface LooseSaveData {
   readonly world?: object;
@@ -42,6 +42,8 @@ const MIGRATIONS: readonly ((data: LooseSaveData) => LooseSaveData)[] = [
   (data) => ({ ...data, world: addMinds(Object(data.world)) }),
   // 2 to 3 (Batch 6): roles got budgets, risk and loyalty, and people a purse.
   (data) => ({ ...data, world: addMandates(Object(data.world)) }),
+  // 3 to 4 (Batch 7): bounties, expeditions and a dungeon joined the world, and people can be hurt or die.
+  (data) => ({ ...data, world: addGuild(Object(data.world)) }),
 ];
 
 function addMinds(world: Record<string, unknown>): object {
@@ -87,10 +89,12 @@ function addMinds(world: Record<string, unknown>): object {
 /** Coins per day for roles from before there were budgets, by mandate scope. */
 const VERSION_3_BUDGETS: Readonly<Record<string, number>> = { village: 12, crew: 6, self: 0 };
 
+function entries(value: unknown): Record<string, unknown>[] {
+  return (Array.isArray(value) ? value : []).map((entry) => Object(entry));
+}
+
 function addMandates(world: Record<string, unknown>): object {
   const { seed, people, appointments, rng } = world;
-  const entries = (value: unknown): Record<string, unknown>[] =>
-    (Array.isArray(value) ? value : []).map((entry) => Object(entry));
   return {
     ...world,
     people: entries(people).map((person) => ({ ...person, purse: 0 })),
@@ -102,6 +106,24 @@ function addMandates(world: Record<string, unknown>): object {
       loyalty: 50,
     })),
     rng: { ...Object(rng), audit: createRngStream(seed as number, 'audit') },
+  };
+}
+
+function addGuild(world: Record<string, unknown>): object {
+  const { seed, people, rng } = world;
+  return {
+    ...world,
+    people: entries(people).map((person) => ({
+      ...person,
+      alive: true,
+      injuredTicks: 0,
+      lastRefusal: null,
+    })),
+    dungeonPressure: { 'dungeon.thornwald_cellar': 0 },
+    bounties: [],
+    nextBountyId: 1,
+    expeditions: [],
+    rng: { ...Object(rng), expedition: createRngStream(seed as number, 'expedition') },
   };
 }
 

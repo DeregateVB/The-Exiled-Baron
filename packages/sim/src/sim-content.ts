@@ -3,6 +3,8 @@ import type {
   ActivityId,
   ActivityScores,
   ContentPack,
+  DungeonDef,
+  DungeonId,
   JobDef,
   JobId,
   NeedDef,
@@ -17,10 +19,12 @@ export interface SimContent {
   /** Sorted by permanent ID, so the order of entries in content files is irrelevant. */
   readonly activities: readonly ActivityDef[];
   readonly needs: readonly NeedDef[];
+  readonly dungeons: readonly DungeonDef[];
   readonly activityById: ReadonlyMap<ActivityId, ActivityDef>;
   readonly traitById: ReadonlyMap<TraitId, TraitDef>;
   readonly jobById: ReadonlyMap<JobId, JobDef>;
   readonly routineById: ReadonlyMap<RoutineId, RoutineDef>;
+  readonly dungeonById: ReadonlyMap<DungeonId, DungeonDef>;
   readonly ticksPerDay: number;
 }
 
@@ -28,10 +32,12 @@ export function arrangeContent(pack: ContentPack): SimContent {
   return {
     activities: sortedById(pack.activities),
     needs: sortedById(pack.needs),
+    dungeons: sortedById(pack.dungeons),
     activityById: new Map(pack.activities.map((entry) => [entry.id, entry])),
     traitById: new Map(pack.traits.map((entry) => [entry.id, entry])),
     jobById: new Map(pack.jobs.map((entry) => [entry.id, entry])),
     routineById: new Map(pack.routines.map((entry) => [entry.id, entry])),
+    dungeonById: new Map(pack.dungeons.map((entry) => [entry.id, entry])),
     ticksPerDay: pack.ticksPerDay,
   };
 }

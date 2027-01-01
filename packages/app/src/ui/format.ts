@@ -1,5 +1,5 @@
-import type { ActivityId, ContentPack, JobId } from '@exiled-baron/content';
-import type { Command, CommandRejection, SkippedBackup } from '@exiled-baron/sim';
+import type { ActivityId, ContentPack, DungeonId, ItemId, JobId } from '@exiled-baron/content';
+import type { Command, CommandRejection, ExpeditionReport, SkippedBackup } from '@exiled-baron/sim';
 import type { Persistence } from '../platform/persistent-storage.ts';
 import type {
   BlockedReason,
@@ -8,6 +8,7 @@ import type {
   SimEvent,
   WorldOrigin,
 } from '../protocol.ts';
+import { coins, listNames } from './words.ts';
 
 /** Turns simulation data into the words on the desk. No DOM, so it can be tested anywhere. */
 export interface Formatter {
@@ -16,6 +17,9 @@ export interface Formatter {
   activity(id: ActivityId | null): string;
   /** Empty for people without a role. */
   job(id: JobId | null): string;
+  dungeon(id: DungeonId): string;
+  /** "2 Hide and 1 Rough ore". Empty if there is nothing. */
+  goods(stock: Readonly<Record<ItemId, number>>): string;
   event(event: TickerEvent): string;
   saving(status: SavingStatus): string;
 }
@@ -30,6 +34,9 @@ export function createFormatter(
   const labels = new Map(content.activities.map(({ id, label }) => [id, label]));
   const jobLabels = new Map(content.jobs.map(({ id, label }) => [id, label]));
 
+  const itemLabels = new Map(content.items.map(({ id, label }) => [id, label]));
+  const dungeonLabels = new Map(content.dungeons.map(({ id, label }) => [id, label]));
+
   const order = (command: Command): string => {
     switch (command.type) {
       case 'setWorkPriority':
@@ -40,6 +47,31 @@ export function createFormatter(
         return `You dismissed ${formatter.person(command.personId)}`;
       case 'updateMandate':
         return `You changed the mandate of ${formatter.person(command.personId)}`;
+      case 'postBounty':
+        return `You posted a bounty of ${coins(command.reward)} for ${formatter.dungeon(command.dungeonId)}`;
+      case 'cancelBounty':
+        return `You cancelled bounty ${command.bountyId}`;
+    }
+  };
+
+  const expedition = (report: ExpeditionReport): string => {
+    const party = listNames(report.partyIds.map(formatter.person));
+    const place = formatter.dungeon(report.dungeonId);
+    if (report.type === 'departed') {
+      return `${party} set out for ${place}`;
+    }
+    const victim = report.victimId === null ? '' : formatter.person(report.victimId);
+    switch (report.outcome) {
+      case 'success':
+        return `${party} won at ${place}: ${coins(report.reward)} earned, ${formatter.goods(report.loot)} brought home`;
+      case 'retreat':
+        return `${party} retreated from ${place}`;
+      case 'injury':
+        return report.partyIds.length === 1
+          ? `${victim} came back injured from ${place}`
+          : `${party} turned back from ${place}, and ${victim} is injured`;
+      case 'death':
+        return `${victim} died at ${place}`;
     }
   };
 
@@ -57,8 +89,20 @@ export function createFormatter(
     person: (id) => nameOf(id) ?? `Person ${id}`,
     activity: (id) => (id === null ? 'Arriving' : (labels.get(id) ?? id)),
     job: (id) => (id === null ? '' : (jobLabels.get(id) ?? id)),
+    dungeon: (id) => dungeonLabels.get(id) ?? id,
+    goods(stock) {
+      // In the order of content, then anything that content no longer has.
+      const ids = new Set([...content.items.map(({ id }) => id), ...(Object.keys(stock) as ItemId[])]);
+      return listNames(
+        [...ids]
+          .filter((id) => (stock[id] ?? 0) > 0)
+          .map((id) => `${stock[id]} ${itemLabels.get(id) ?? id}`),
+      );
+    },
     event(event) {
       switch (event.type) {
+        case 'expedition':
+          return `${formatter.gameTime(event.report.tick)} ${expedition(event.report)}`;
         case 'activityChanged': {
           const change = `${formatter.activity(event.to)} (was ${formatter.activity(event.from)})`;
           return `${formatter.gameTime(event.tick)} ${formatter.person(event.personId)}: ${change}`;
@@ -89,6 +133,11 @@ const REFUSALS: Record<CommandRejection, string> = {
   unknown_job: 'there is no such job',
   already_in_office: 'they already hold a job, so dismiss them first',
   no_office: 'they hold no job',
+  person_dead: 'they are dead',
+  unknown_dungeon: 'there is no such dungeon',
+  insufficient_treasury: 'the treasury does not hold that many coins',
+  unknown_bounty: 'that bounty is no longer there',
+  bounty_active: 'a party is already away for that bounty',
 };
 
 const REJECTIONS: Record<ImportRejection, string> = {

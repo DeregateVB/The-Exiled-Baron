@@ -1,10 +1,21 @@
-import type { ActivityId, JobId, NeedId, RoutineId, TraitId } from '@exiled-baron/content';
+import type {
+  ActivityId,
+  DungeonId,
+  ItemId,
+  JobId,
+  NeedId,
+  RoutineId,
+  TraitId,
+} from '@exiled-baron/content';
 import type {
   Appointment,
   Command,
   CommandRejection,
+  ExpeditionPhase,
+  ExpeditionReport,
   Memory,
   Reason,
+  Refusal,
   Relationship,
   SaveErrorReason,
   SkippedBackup,
@@ -70,15 +81,35 @@ export interface Snapshot {
   /** Commands accepted but not applied yet. */
   readonly pendingCommandCount: number;
   readonly people: readonly PersonSnapshot[];
+  /** Coins the barony can spend. Those in bounties are not among them. */
+  readonly treasury: number;
+  readonly stock: Readonly<Record<ItemId, number>>;
+  readonly dungeonPressure: Readonly<Record<DungeonId, number>>;
+  /** Open and active ones, oldest first. */
+  readonly bounties: readonly BountySnapshot[];
   /** The person chosen with `inspect`. */
   readonly inspected: PersonDetail | null;
+}
+
+export interface BountySnapshot {
+  readonly id: number;
+  readonly dungeonId: DungeonId;
+  /** Coins in escrow. */
+  readonly reward: number;
+  readonly minPartySize: number;
+  /** Who is waiting for the party to fill, or who is away. */
+  readonly partyIds: readonly number[];
+  /** Null while no party is away. */
+  readonly expedition: { readonly phase: ExpeditionPhase; readonly ticksRemaining: number } | null;
 }
 
 export interface PersonSnapshot {
   readonly id: number;
   /** Null for people beyond the starting cast. */
   readonly name: string | null;
-  /** Null only before the first tick. */
+  readonly alive: boolean;
+  readonly injured: boolean;
+  /** Null before the first tick, and for the dead. */
   readonly activityId: ActivityId | null;
   /** Null if they hold no role. */
   readonly jobId: JobId | null;
@@ -98,6 +129,10 @@ export interface PersonDetail {
   readonly relationships: readonly Readonly<Relationship>[];
   /** Coins of their own. */
   readonly purse: number;
+  /** Until they have recovered. */
+  readonly injuredTicks: number;
+  /** Why they did not take a bounty when they last could have. */
+  readonly lastRefusal: Readonly<Refusal> | null;
   readonly appointment: Readonly<Appointment> | null;
   /** From their own patron up to the one the player appointed. */
   readonly patrons: readonly Readonly<Appointment>[];
@@ -116,6 +151,8 @@ export type SimEvent =
     }
   | { readonly type: 'commandApplied'; readonly tick: number; readonly command: Command }
   | { readonly type: 'commandRejected'; readonly command: Command; readonly reason: CommandRejection }
+  /** A party left or came home. */
+  | { readonly type: 'expedition'; readonly report: ExpeditionReport }
   | {
       readonly type: 'activityChanged';
       readonly tick: number;

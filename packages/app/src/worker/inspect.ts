@@ -18,7 +18,8 @@ export function inspectPerson(world: Readonly<WorldState>, personId: number): Pe
     }
     next = patron?.appointedById ?? null;
   }
-  const { id, companionId, needs, traits, routineId, reasons, memories, relationships, purse } = person;
+  const { id, companionId, needs, traits, routineId, reasons, memories, relationships } = person;
+  const { purse, injuredTicks, lastRefusal } = person;
   return structuredClone({
     id,
     companionId,
@@ -29,6 +30,8 @@ export function inspectPerson(world: Readonly<WorldState>, personId: number): Pe
     memories,
     relationships,
     purse,
+    injuredTicks,
+    lastRefusal,
     appointment,
     patrons,
     appointeeIds: appointments

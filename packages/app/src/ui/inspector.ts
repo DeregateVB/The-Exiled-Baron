@@ -8,8 +8,10 @@ export class Inspector {
   readonly #name = find('#inspector-name', HTMLElement);
   readonly #activity = find('#inspector-activity', HTMLElement);
   readonly #lists = (
-    ['reasons', 'needs', 'character', 'office', 'relationships', 'memories'] as const
+    ['reasons', 'refusal', 'needs', 'character', 'office', 'relationships', 'memories'] as const
   ).map((name) => ({ name, list: find(`#inspector-${name}`, HTMLElement) }));
+
+  readonly #refusalTitle = find('#inspector-refusal-title', HTMLElement);
 
   /** Null shows the hint instead. */
   show(text: InspectorText | null): void {
@@ -20,6 +22,7 @@ export class Inspector {
     }
     setText(this.#name, text.name);
     setText(this.#activity, text.activity);
+    this.#refusalTitle.hidden = text.refusal.length === 0;
     for (const { name, list } of this.#lists) {
       setLines(list, text[name]);
     }

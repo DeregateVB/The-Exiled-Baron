@@ -331,3 +331,54 @@ describe('determinism', () => {
     expect(new Simulation(newWorld).hash()).not.toBe(hash);
   });
 });
+
+describe('bounties', () => {
+  const rich = { ...newWorld, treasury: 200 };
+  const post: WorldRequest = {
+    type: 'command',
+    command: { type: 'postBounty', dungeonId: 'dungeon.thornwald_cellar', reward: 50, minPartySize: 1 },
+  };
+
+  it('appear in snapshots, and news of the expedition arrives once, in order', () => {
+    host.run(new Simulation(rich), 'new');
+    expect(latest()).toMatchObject({
+      treasury: 200,
+      stock: {},
+      dungeonPressure: { 'dungeon.thornwald_cellar': 0 },
+      bounties: [],
+    });
+    host.receive(post);
+    wakeAfter(100);
+    expect(latest()).toMatchObject({ treasury: 150, bounties: [{ id: 1, reward: 50, minPartySize: 1 }] });
+
+    for (let i = 0; i < 300 && events('expedition').length < 2; i++) {
+      wakeAfter(1000);
+      const [bounty] = latest().bounties;
+      if (bounty?.expedition) {
+        for (const id of bounty.partyIds) {
+          expect(latest().people[id - 1]?.activityId).toBe('activity.expedition');
+        }
+      }
+    }
+    const news = events('expedition').map(({ report }) => report);
+    expect(news.map(({ type }) => type)).toEqual(['departed', 'returned']);
+    expect(news[0]?.partyIds).toEqual(news[1]?.partyIds);
+  });
+
+  it('do not bring back old news when another world starts', () => {
+    host.run(new Simulation(rich), 'new');
+    host.receive(post);
+    wakeAfter(1000, 100);
+    expect(events('expedition').length).toBeGreaterThan(0);
+    host.receive({ type: 'exportSave' });
+    const exported = sent.at(-1);
+    if (exported?.type !== 'saveExported') {
+      throw new Error('No save was exported');
+    }
+    sent.length = 0;
+    host.run(new Simulation({ save: exported.save, content }), 'import');
+    host.receive({ type: 'play' });
+    wakeAfter(100);
+    expect(events('expedition')).toEqual([]);
+  });
+});

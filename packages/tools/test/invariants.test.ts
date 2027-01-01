@@ -17,6 +17,15 @@ function worldAfterOneTick(): WorldState {
   return simulation.world;
 }
 
+const bounty: WorldState['bounties'][number] = {
+  id: 1,
+  dungeonId: 'dungeon.thornwald_cellar',
+  reward: 10,
+  minPartySize: 1,
+  postedAtTick: 0,
+  volunteerIds: [],
+};
+
 const damagePerson =
   (change: Partial<Person>) =>
   ({ people: [first] }: WorldState): void => {
@@ -90,6 +99,47 @@ describe('state rules', () => {
       ({ appointments: [first] }) => first && (first.budgetSpent = 0.5),
       'person 1 has spent 0.5 of 12 coins',
     ],
+    [
+      'escrow from nowhere',
+      (w) => {
+        w.bounties.push(bounty);
+        w.nextBountyId = 2;
+      },
+      '60 coins are held but 50 were issued',
+    ],
+    [
+      'a bounty for an unknown dungeon',
+      (w) => {
+        w.bounties.push({ ...bounty, dungeonId: 'dungeon.gone' });
+        w.nextBountyId = 2;
+        w.treasury -= 10;
+      },
+      'bounty 1 refers to unknown dungeon.gone',
+    ],
+    [
+      'a bounty that was never issued',
+      (w) => {
+        w.bounties.push(bounty);
+        w.treasury -= 10;
+      },
+      'bounty 1 is out of order, duplicated or not issued yet',
+    ],
+    [
+      'pressure beyond its limit',
+      (w) => (w.dungeonPressure['dungeon.thornwald_cellar'] = 101),
+      'the pressure of dungeon.thornwald_cellar is 101',
+    ],
+    [
+      'waiting for no party',
+      damagePerson({ activityId: 'activity.muster', companionId: null }),
+      'person 1 does activity.muster, which does not fit their party',
+    ],
+    [
+      'an expedition of nobody',
+      damagePerson({ activityId: 'activity.expedition', companionId: null }),
+      'person 1 does activity.expedition, which does not fit their party',
+    ],
+    ['a negative injury', damagePerson({ injuredTicks: -1 }), 'person 1 is injured for -1 ticks'],
     ['a missing patron', ({ appointments }) => appointments.shift(), 'who holds no role'],
     [
       'an unknown job',
@@ -103,7 +153,27 @@ describe('state rules', () => {
   });
 });
 
+describe('the dead', () => {
+  it('may not hold a role, be busy or leave the village too empty', () => {
+    const world = worldAfterOneTick();
+    damagePerson({ alive: false })(world);
+    expect(findViolations(world, content)).toEqual([
+      'person 1 is dead but holds a role',
+      'person 1 is dead but still does or suffers something',
+      'only 2 people are left',
+    ]);
+  });
+});
+
 describe('a checked run', () => {
+  it('sends expeditions, and nobody runs out of people', () => {
+    const result = checkRun({ ...options, population: 10, treasury: 1000 }, 4000);
+    expect(result.problems).toEqual([]);
+    expect(Object.values(result.outcomes).reduce((sum, count) => sum + count, 0)).toBeGreaterThan(2);
+    expect(result.outcomes.success).toBeGreaterThan(0);
+    expect(result.living).toBeGreaterThanOrEqual(5);
+  });
+
   it('passes for the real simulation and applies commands along the way', () => {
     const result = checkRun(options, 1000);
     expect(result.problems).toEqual([]);

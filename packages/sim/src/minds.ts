@@ -1,4 +1,4 @@
-import type { ActivityId, JobId, NeedId, RoutineId, TraitId } from '@exiled-baron/content';
+import type { ActivityId, DungeonId, JobId, NeedId, RoutineId, TraitId } from '@exiled-baron/content';
 
 /** A need at this level is desperate. At 0 it is satisfied. */
 export const NEED_MAX = 10_000;
@@ -9,19 +9,32 @@ export const REASONS_KEPT = 3;
 
 /** Permanent codes, in saves and hashes. Never rename or reuse one. */
 export const REASON_CODES = [
+  /** How loyal they are to their patron, when a bounty is at stake. */
+  'allegiance',
   /** What the activity is worth to anyone at any time. */
   'base',
   /** How much the person likes whoever they spend the time with. */
   'company',
+  /** How a party compares with the danger of a dungeon. Above 0 it feels up to it. */
+  'danger',
   'duty',
+  'injured',
   /** Little loyalty speaks for skimming, much loyalty against it. */
   'loyalty',
   /** How much risk their mandate allows. */
   'mandate',
   'need',
+  'recent_ally_death',
+  'recent_ally_injury',
   'recent_caught',
+  'recent_injury',
+  /** Volunteered recently, but no party formed. */
+  'recent_no_party',
   'recent_quarrel',
+  'recent_retreat',
   'recent_talk',
+  'recent_win',
+  'reward',
   'routine',
   'trait',
   'work_priority',
@@ -31,8 +44,8 @@ export type ReasonCode = (typeof REASON_CODES)[number];
 /** One part of the score that decided an activity. Turning it into words is the host's job. */
 export interface Reason {
   readonly code: ReasonCode;
-  /** The need, trait, job or routine behind it. */
-  readonly contentId: NeedId | TraitId | JobId | RoutineId | null;
+  /** The need, trait, job, routine or dungeon behind it. */
+  readonly contentId: NeedId | TraitId | JobId | RoutineId | DungeonId | null;
   /** The other person it is about. */
   readonly personId: number | null;
   /** Never 0. Below 0 it spoke against the activity. */
@@ -41,12 +54,26 @@ export interface Reason {
 
 /** Permanent codes, under the same rules as REASON_CODES. */
 export const MEMORY_CODES = [
+  /** Someone of their party, or a friend, died on an expedition. */
+  'ally_died',
   'appointed',
   /** Their patron noticed them skimming. */
   'caught_skimming',
+  /** Died on an expedition. Always their last memory. */
+  'died',
   /** Lost their own job, by order of `personId`. */
   'dismissed',
+  'expedition_retreated',
+  'expedition_won',
+  /** Someone of their party, or a friend, was injured on an expedition. */
+  'friend_injured',
   'good_talk',
+  /** Were injured themselves. */
+  'injured',
+  /** Volunteered for a bounty, but too few others did. */
+  'party_not_formed',
+  /** Their patron died, so they now answer to the next one up. */
+  'patron_died',
   /** Their patron lost their job, so they now answer to the next one up. */
   'patron_lost',
   'quarrel',
@@ -61,7 +88,7 @@ export type MemoryCode = (typeof MEMORY_CODES)[number];
 export interface Memory {
   readonly tick: number;
   readonly code: MemoryCode;
-  /** The other person. Null stands for the player. */
+  /** The other person. Null stands for the player, or for nobody if the code is not about anyone else. */
   readonly personId: number | null;
 }
 
@@ -71,13 +98,28 @@ export interface Relationship {
   feeling: number;
 }
 
+/** Why someone did not take a bounty when they last could have. */
+export interface Refusal {
+  readonly tick: number;
+  /** The one that appealed to them most. */
+  readonly bountyId: number;
+  /** What it was worth to them, and what they did instead. */
+  readonly points: number;
+  readonly chosenPoints: number;
+  /** The parts of `points` that counted most, strongest first. */
+  reasons: Reason[];
+}
+
 export interface Person {
   /** Numeric runtime ID, assigned in creation order. */
   readonly id: number;
   /** Null for people beyond the starting cast. */
   readonly name: string | null;
-  /** Null only until the next tick assigns one. */
+  /** The dead stay in the list, but do nothing any more. */
+  alive: boolean;
+  /** Null until the next tick assigns one, and for the dead. */
   activityId: ActivityId | null;
+  /** 0 while they are on an expedition, which counts for the whole party. */
   ticksRemaining: number;
   /** Who the current activity is shared with. That person may be doing something else. */
   companionId: number | null;
@@ -91,8 +133,12 @@ export interface Person {
   readonly memories: Memory[];
   /** In ascending ID order. Only people they have dealt with. */
   readonly relationships: Relationship[];
-  /** Coins of their own, from wages and skimming. Nothing takes them yet. */
+  /** Coins of their own, from wages, bounties and skimming. Nothing takes them yet, not even death. */
   purse: number;
+  /** Until they have recovered. 0 if they are well. */
+  injuredTicks: number;
+  /** Null if they never refused one, took one since, or that bounty is gone. */
+  lastRefusal: Refusal | null;
 }
 
 export function remember(person: Person, memory: Memory): void {

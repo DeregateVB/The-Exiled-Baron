@@ -8,6 +8,7 @@ const DEFAULT_BUDGET = 6;
 
 /** Lets the player appoint, dismiss and set mandates. It only sends orders; the worker decides. */
 export class OfficeControls {
+  readonly #form = find('#office-form', HTMLFormElement);
   readonly #job = find('#office-job', HTMLSelectElement);
   readonly #scope = find('#office-scope', HTMLSelectElement);
   readonly #budget = find('#office-budget', HTMLInputElement);
@@ -24,7 +25,7 @@ export class OfficeControls {
     addOptions(this.#scope, Object.entries(MANDATES));
     addOptions(this.#risk, Object.entries(RISKS));
     // The browser only submits once the budget is a whole number in range.
-    find('#office-form', HTMLFormElement).addEventListener('submit', (event) => {
+    this.#form.addEventListener('submit', (event) => {
       event.preventDefault();
       const personId = this.#personId;
       if (personId === null) {
@@ -48,8 +49,9 @@ export class OfficeControls {
     });
   }
 
-  /** Fills the form when the person or their mandate changes, so that typing is never undone by a mere tick. */
-  show(detail: PersonDetail | null): void {
+  /** Hides the form for the dead. Fills it when the person or their mandate changes, so that typing is never undone by a mere tick. */
+  show(detail: PersonDetail | null, alive = true): void {
+    this.#form.hidden = !alive;
     this.#personId = detail?.id ?? null;
     const appointment = detail?.appointment ?? null;
     this.#holdsJob = appointment !== null;

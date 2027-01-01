@@ -3,11 +3,14 @@ import type { Command } from '@exiled-baron/sim';
 import type { PersonSnapshot, Snapshot } from '../protocol.ts';
 import { find, setText } from './dom.ts';
 import type { Formatter } from './format.ts';
+import { GuildBoard } from './guild-board.ts';
 import { Inspector } from './inspector.ts';
 import type { InspectorText } from './inspector-text.ts';
 import { OfficeControls } from './office-controls.ts';
 
 const TICKER_LENGTH = 8;
+/** Of these, as many as stay when everyday news would push them out. */
+const TICKER_IMPORTANT = 4;
 
 export interface DeskActions {
   pause(): void;
@@ -42,6 +45,7 @@ export class Desk {
   readonly #import = find('#import', HTMLButtonElement);
   readonly #inspector = new Inspector();
   readonly #office: OfficeControls;
+  readonly #guild: GuildBoard;
   readonly #actions: DeskActions;
   readonly #rows = new Map<number, PersonRow>();
   #started = false;
@@ -50,6 +54,7 @@ export class Desk {
   constructor(content: ContentPack, actions: DeskActions) {
     this.#actions = actions;
     this.#office = new OfficeControls(content, actions.command);
+    this.#guild = new GuildBoard(content, actions.command);
     this.#toggle.addEventListener('click', () => {
       if (this.#paused) {
         actions.play();
@@ -88,6 +93,7 @@ export class Desk {
     this.#rows.clear();
     this.#inspector.show(null);
     this.#office.show(null);
+    this.#guild.clear();
     this.#ticker.replaceChildren();
     this.#blocked.hidden = true;
     this.#export.disabled = false;
@@ -142,15 +148,23 @@ export class Desk {
     setText(this.#priorityInForce, String(snapshot.workPriority));
     this.#showPeople(snapshot.people, snapshot.inspected?.id ?? null, format);
     this.#inspector.show(inspected);
-    this.#office.show(snapshot.inspected);
+    const inspectedId = snapshot.inspected?.id;
+    const alive = snapshot.people.find(({ id }) => id === inspectedId)?.alive;
+    this.#office.show(snapshot.inspected, alive);
+    this.#guild.show(snapshot, format);
   }
 
-  addToTicker(text: string): void {
+  /** Important news outlasts everyday news, which would otherwise push it out within seconds. */
+  addToTicker(text: string, important = false): void {
     const entry = document.createElement('li');
     entry.textContent = text;
+    entry.classList.toggle('important', important);
     this.#ticker.prepend(entry);
     while (this.#ticker.childElementCount > TICKER_LENGTH) {
-      this.#ticker.lastElementChild?.remove();
+      const kept = this.#ticker.querySelectorAll('.important').length <= TICKER_IMPORTANT;
+      const everyday = this.#ticker.querySelectorAll('li:not(.important)');
+      const oldest = kept ? everyday[everyday.length - 1] : this.#ticker.lastElementChild;
+      oldest?.remove();
     }
   }
 
@@ -164,6 +178,7 @@ export class Desk {
     for (const control of [this.#toggle, this.#priority, this.#export, this.#import]) {
       control.disabled = true;
     }
+    this.#guild.disable();
   }
 
   #showPeople(
@@ -171,7 +186,7 @@ export class Desk {
     inspectedId: number | null,
     format: Formatter,
   ): void {
-    for (const { id, activityId, jobId } of people) {
+    for (const { id, alive, injured, activityId, jobId } of people) {
       let row = this.#rows.get(id);
       if (!row) {
         row = this.#addRow(id);
@@ -179,7 +194,10 @@ export class Desk {
       }
       setText(row.name, format.person(id));
       setText(row.job, format.job(jobId));
-      setText(row.activity, format.activity(activityId));
+      setText(
+        row.activity,
+        alive ? `${format.activity(activityId)}${injured ? ', injured' : ''}` : 'Dead',
+      );
       const pressed = String(id === inspectedId);
       if (row.name.ariaPressed !== pressed) {
         row.name.ariaPressed = pressed;

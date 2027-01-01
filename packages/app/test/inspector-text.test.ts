@@ -52,11 +52,13 @@ const berta: PersonDetail = {
     { personId: 8, feeling: 20 },
   ],
   purse: 1,
+  injuredTicks: 0,
+  lastRefusal: null,
   appointment: foreman,
   patrons: [steward],
   appointeeIds: [3, 4],
 };
-const row = { id: 2, name: 'Berta', activityId: 'activity.chat', jobId: 'job.foreman' } as const;
+const row = { id: 2, name: 'Berta', alive: true, injured: false, activityId: 'activity.chat', jobId: 'job.foreman' } as const;
 
 describe('inspector text', () => {
   it('describes a person in full', () => {
@@ -64,6 +66,7 @@ describe('inspector text', () => {
       name: 'Berta',
       activity: 'Chatting with Hob',
       reasons: ['+255 Need: Company', '\u2212100 Trait: Gruff'],
+      refusal: [],
       needs: ['Company: 50%', 'Food: 100%', 'Rest: 0%'],
       character: ['Traits: Gruff, Hardworking', 'Routine: Village day'],
       office: [
@@ -92,14 +95,17 @@ describe('inspector text', () => {
       memories: [],
       relationships: [],
       purse: 0,
+      injuredTicks: 0,
+      lastRefusal: null,
       appointment: null,
       patrons: [],
       appointeeIds: [],
     };
-    expect(describePerson(blank, { id: 11, name: null, activityId: null, jobId: null })).toEqual({
+    expect(describePerson(blank, { id: 11, name: null, alive: true, injured: false, activityId: null, jobId: null })).toEqual({
       name: 'Person 11',
       activity: 'Arriving',
       reasons: ['No reasons recorded before the next decision'],
+      refusal: [],
       needs: ['Company: 0%', 'Food: 0%', 'Rest: 0%'],
       character: ['Traits: none', 'Routine: none'],
       office: ['Holds no role'],
@@ -108,7 +114,60 @@ describe('inspector text', () => {
     });
   });
 
+  it('shows injuries and why a bounty was refused', () => {
+    const hurt: PersonDetail = {
+      ...berta,
+      companionId: null,
+      injuredTicks: 1250,
+      lastRefusal: {
+        tick: 754,
+        bountyId: 2,
+        points: -410,
+        chosenPoints: 580,
+        reasons: [
+          { code: 'reward', contentId: null, personId: null, points: 333 },
+          { code: 'danger', contentId: 'dungeon.thornwald_cellar', personId: null, points: -100 },
+        ],
+      },
+    };
+    const text = describePerson(hurt, { ...row, injured: true });
+    expect(text.activity).toBe('Chatting, injured for another 2:05');
+    expect(text.refusal).toEqual([
+      '1:15 Bounty 2 was worth \u2212410 points to them, what they did instead 580',
+      '+333 Reward for their purse',
+      '\u2212100 Afraid of Thornwald Cellar',
+    ]);
+  });
+
+  it('shows the dead with what they remembered last', () => {
+    const dead: PersonDetail = {
+      ...berta,
+      companionId: null,
+      reasons: [],
+      memories: [{ tick: 754, code: 'died', personId: null }],
+      appointment: null,
+      patrons: [],
+      appointeeIds: [],
+    };
+    expect(describePerson(dead, { ...row, alive: false, activityId: null, jobId: null })).toMatchObject({
+      activity: 'Dead',
+      reasons: ['None any more'],
+      office: ['Holds no role', 'Purse: 1 coin'],
+      memories: ['1:15 Died on an expedition'],
+    });
+  });
+
   it.each<[Partial<Reason>, string]>([
+    [{ code: 'allegiance' }, '+5 Loyal to you'],
+    [{ code: 'allegiance', personId: 1, points: -5 }, '\u22125 Little loyalty to Osric'],
+    [{ code: 'danger', contentId: 'dungeon.thornwald_cellar' }, '+5 Feels up to Thornwald Cellar'],
+    [{ code: 'injured', points: -5 }, '\u22125 Is injured'],
+    [{ code: 'recent_ally_death', personId: 8, points: -5 }, '\u22125 Mourns Hob'],
+    [{ code: 'recent_ally_injury', personId: 8, points: -5 }, '\u22125 Saw Hob come home injured'],
+    [{ code: 'recent_injury', points: -5 }, '\u22125 Was injured recently'],
+    [{ code: 'recent_no_party', points: -5 }, '\u22125 Waited in vain for a party recently'],
+    [{ code: 'recent_retreat', points: -5 }, '\u22125 Had to retreat recently'],
+    [{ code: 'recent_win' }, '+5 Won an expedition recently'],
     [{ code: 'base' }, '+5 Always an option'],
     [{ code: 'company', personId: 8 }, '+5 Likes Hob'],
     [{ code: 'company', personId: 8, points: -5 }, '\u22125 Does not like Hob'],
@@ -133,6 +192,13 @@ describe('inspector text', () => {
     [{ code: 'dismissed' }, 'Dismissed by you'],
     [{ code: 'patron_lost', personId: 1 }, 'Osric lost their job and is no longer their patron'],
     [{ code: 'role_ended', personId: 1 }, 'Their job no longer exists'],
+    [{ code: 'ally_died', personId: 8 }, 'Lost Hob on an expedition'],
+    [{ code: 'expedition_retreated' }, 'Retreated from an expedition'],
+    [{ code: 'expedition_won' }, 'Won an expedition'],
+    [{ code: 'friend_injured', personId: 8 }, 'Hob was injured on an expedition'],
+    [{ code: 'injured' }, 'Was injured on an expedition'],
+    [{ code: 'party_not_formed' }, 'Volunteered, but no party formed'],
+    [{ code: 'patron_died', personId: 1 }, 'Osric died and is no longer their patron'],
     [{ code: 'skimmed', personId: 1 }, 'Skimmed coins from Osric'],
     [{ code: 'unpaid', personId: 1 }, 'Got no wage from Osric'],
   ])('remembers %o in words', (part, text) => {

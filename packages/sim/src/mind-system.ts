@@ -1,6 +1,8 @@
 import type { ActivityDef, ActivityId, ActivityScores } from '@exiled-baron/content';
 import { appointmentOf } from './appointments.ts';
-import { feelingFor, NEED_MAX, type Person, type Reason, strongestReasons } from './minds.ts';
+import { weighBounty } from './bounty-reasons.ts';
+import { type Bounty, expeditionFor, isAway, type Report, stopWaiting, volunteer } from './guild.ts';
+import { feelingFor, NEED_MAX, type Person, type Reason, remember, strongestReasons } from './minds.ts';
 import { finishHiring, finishSkimming, jobToGive, skimmableCoins } from './office.ts';
 import { nextInt } from './rng.ts';
 import { routineScores, type SimContent } from './sim-content.ts';
@@ -25,6 +27,7 @@ const RECENT_CAUGHT_POINTS = -400;
 interface Option {
   readonly activity: ActivityDef;
   readonly companion: Person | null;
+  readonly bounty: Bounty | null;
   readonly reasons: readonly Reason[];
   readonly score: number;
 }
@@ -33,20 +36,24 @@ interface Option {
  * Lets everyone carry on with their activity. Whoever finishes picks the one with
  * the highest score. Randomness only breaks exact ties and sets how long it takes.
  */
-export function runMindSystem(world: WorldState, content: SimContent): void {
+export function runMindSystem(world: WorldState, content: SimContent, report: Report): void {
   for (const person of world.people) {
+    // Someone may also leave during this loop, when the last volunteer completes their party.
+    if (!person.alive || isAway(world, person.id)) {
+      continue;
+    }
     if (person.ticksRemaining > 0) {
       person.ticksRemaining -= 1;
     }
     if (person.ticksRemaining === 0) {
       finishActivity(world, content, person);
-      startActivity(world, content, person);
+      startActivity(world, content, person, report);
     }
   }
 }
 
 function finishActivity(world: WorldState, content: SimContent, person: Person): void {
-  const companion = world.people.find(({ id }) => id === person.companionId);
+  const companion = world.people.find(({ id, alive }) => id === person.companionId && alive);
   const effect =
     person.activityId === null ? null : content.activityById.get(person.activityId)?.effect;
   switch (effect?.id) {
@@ -62,6 +69,10 @@ function finishActivity(world: WorldState, content: SimContent, person: Person):
     case 'skim_coins':
       finishSkimming(world, person, effect.coins);
       break;
+    case 'join_party':
+      stopWaiting(world, person.id);
+      remember(person, { tick: world.tick, code: 'party_not_formed', personId: null });
+      break;
     default:
       if (companion) {
         finishTalk(world, content, person, companion);
@@ -70,12 +81,53 @@ function finishActivity(world: WorldState, content: SimContent, person: Person):
   person.companionId = null;
 }
 
-function startActivity(world: WorldState, content: SimContent, person: Person): void {
-  const { activity, companion, reasons } = choose(world, listOptions(world, content, person));
+function startActivity(
+  world: WorldState,
+  content: SimContent,
+  person: Person,
+  report: Report,
+): void {
+  const options = listOptions(world, content, person);
+  const chosen = choose(world, options);
+  const { activity, companion, bounty, reasons } = chosen;
   person.activityId = activity.id;
   person.ticksRemaining = nextInt(world.rng.activity, activity.minTicks, activity.maxTicks);
   person.companionId = companion?.id ?? null;
   person.reasons = strongestReasons(reasons);
+  rememberRefusal(world, person, options, chosen);
+  if (bounty) {
+    volunteer(world, content, person, bounty, report);
+  }
+}
+
+/** Keeps why they did not take the bounty that appealed to them most. */
+function rememberRefusal(
+  { tick }: WorldState,
+  person: Person,
+  options: readonly Option[],
+  chosen: Option,
+): void {
+  if (chosen.bounty) {
+    person.lastRefusal = null;
+    return;
+  }
+  const [first, ...others] = options.filter(({ bounty }) => bounty);
+  if (!first) {
+    return;
+  }
+  const { bounty, score, reasons } = others.reduce(
+    (best, option) => (option.score > best.score ? option : best),
+    first,
+  );
+  if (bounty) {
+    person.lastRefusal = {
+      tick,
+      bountyId: bounty.id,
+      points: score,
+      chosenPoints: chosen.score,
+      reasons: strongestReasons(reasons),
+    };
+  }
 }
 
 function choose(world: WorldState, options: readonly Option[]): Option {
@@ -88,13 +140,21 @@ function choose(world: WorldState, options: readonly Option[]): Option {
   return chosen;
 }
 
-/** In a fixed order: by activity ID, then by the other person's ID. */
+/** In a fixed order: by activity ID, then by the other person's or the bounty's ID. */
 function listOptions(world: WorldState, content: SimContent, person: Person): Option[] {
-  const option = (activity: ActivityDef, companion: Person | null): Option => {
+  const option = (
+    activity: ActivityDef,
+    companion: Person | null,
+    bounty: Bounty | null = null,
+  ): Option => {
     const reasons = weigh(world, content, person, activity, companion);
+    if (bounty) {
+      reasons.push(...weighBounty(world, content, person, bounty));
+    }
     return {
       activity,
       companion,
+      bounty,
       reasons,
       score: reasons.reduce((sum, { points }) => sum + points, 0),
     };
@@ -117,6 +177,12 @@ function listOptions(world: WorldState, content: SimContent, person: Person): Op
         return appointment && skimmableCoins(world, appointment, activity.effect.coins) > 0
           ? [option(activity, null)]
           : [];
+      case 'join_party':
+        return world.bounties
+          .filter(({ id }) => !expeditionFor(world, id))
+          .map((bounty) => option(activity, null, bounty));
+      case 'be_away':
+        return [];
       default:
         return activity.needsCompany
           ? available.map((companion) => option(activity, companion))
@@ -152,6 +218,7 @@ function weigh(
 
   add('base', activity.baseScore);
   add('work_priority', Math.floor((activity.workPriorityScore * world.workPriority) / 100));
+  add('injured', person.injuredTicks > 0 ? activity.injuredScore : 0);
   for (const { id } of content.needs) {
     if (activity.relief[id] !== undefined) {
       add('need', needPoints(person.needs[id] ?? 0), id);

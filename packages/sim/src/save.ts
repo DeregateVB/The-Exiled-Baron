@@ -1,15 +1,18 @@
 import type {
   ActivityId,
   ContentPack,
+  DungeonId,
   ItemId,
   JobId,
   NeedId,
   RoutineId,
   TraitId,
 } from '@exiled-baron/content';
+import { callOff, withdrawBounty } from './guild.ts';
 import { canonicalize, hashState } from './hash.ts';
 import { migrate, SAVE_VERSION } from './migrations.ts';
-import { endAppointment } from './office.ts';
+import type { Reason } from './minds.ts';
+import { endAppointment, personOf } from './office.ts';
 import { SaveError } from './save-error.ts';
 import { assertSaveData, type SaveData } from './save-schema.ts';
 import type { WorldState } from './world.ts';
@@ -79,6 +82,8 @@ export type SaveRepair =
   | { readonly type: 'traitRemoved'; readonly personId: number; readonly traitId: TraitId }
   | { readonly type: 'routineRemoved'; readonly personId: number; readonly routineId: RoutineId }
   | { readonly type: 'jobRemoved'; readonly personId: number; readonly jobId: JobId }
+  /** Its bounties were refunded, and everyone who was there came home. */
+  | { readonly type: 'dungeonRemoved'; readonly dungeonId: DungeonId }
   | { readonly type: 'itemRemoved'; readonly itemId: ItemId; readonly quantity: number };
 
 /**
@@ -95,7 +100,10 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
   const traitIds = idsOf(content.traits);
   const routineIds = idsOf(content.routines);
   const jobIds = idsOf(content.jobs);
-  const reasonSources = new Set([...needIds, ...traitIds, ...routineIds, ...jobIds]);
+  const dungeonIds = idsOf(content.dungeons);
+  const reasonSources = new Set([...needIds, ...traitIds, ...routineIds, ...jobIds, ...dungeonIds]);
+  const isKnownReason = ({ contentId }: Reason): boolean =>
+    contentId === null || reasonSources.has(contentId);
 
   for (const person of world.people) {
     const { id: personId, activityId, routineId } = person;
@@ -123,9 +131,34 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
       repairs.push({ type: 'routineRemoved', personId, routineId });
       person.routineId = null;
     }
-    person.reasons = person.reasons.filter(
-      ({ contentId }) => contentId === null || reasonSources.has(contentId),
-    );
+    person.reasons = person.reasons.filter(isKnownReason);
+    if (person.lastRefusal) {
+      person.lastRefusal.reasons = person.lastRefusal.reasons.filter(isKnownReason);
+    }
+  }
+  const dungeons = new Set([
+    ...Object.keys(world.dungeonPressure),
+    ...world.bounties.map(({ dungeonId }) => dungeonId),
+  ]);
+  for (const dungeonId of [...dungeons].sort() as DungeonId[]) {
+    if (!dungeonIds.has(dungeonId)) {
+      repairs.push({ type: 'dungeonRemoved', dungeonId });
+      Reflect.deleteProperty(world.dungeonPressure, dungeonId);
+      for (const bounty of world.bounties.filter((entry) => entry.dungeonId === dungeonId)) {
+        withdrawBounty(world, bounty);
+      }
+    }
+  }
+  // Without the activity nobody can wait or be away, so the bounty is simply open again.
+  const hasNothingToDo = (personId: number): boolean =>
+    personOf(world, personId).activityId === null;
+  for (const { bountyId, partyIds } of [...world.expeditions]) {
+    if (partyIds.some(hasNothingToDo)) {
+      callOff(world, bountyId);
+    }
+  }
+  for (const bounty of world.bounties) {
+    bounty.volunteerIds = bounty.volunteerIds.filter((personId) => !hasNothingToDo(personId));
   }
   for (const { personId, jobId } of [...world.appointments]) {
     if (!jobIds.has(jobId)) {
