@@ -33,6 +33,8 @@
           <p id="inspector-activity"></p>
           <h4>Why</h4>
           <ol id="inspector-reasons"></ol>
+          <h4 id="inspector-refusal-title">Why not the bounty</h4>
+          <ol id="inspector-refusal"></ol>
           <h4>Needs (100% is desperate)</h4>
           <ul id="inspector-needs"></ul>
           <h4>Character</h4>
@@ -61,6 +63,33 @@
       <section aria-labelledby="ticker-title">
         <h2 id="ticker-title">Latest</h2>
         <ol id="ticker"></ol>
+      </section>
+      <section aria-labelledby="guild-title">
+        <h2 id="guild-title">Guild</h2>
+        <p>Treasury: <span id="treasury">0 coins</span></p>
+        <p>In store: <span id="stock">nothing</span></p>
+        <h3>Dungeons</h3>
+        <ul id="dungeons"></ul>
+        <h3>Bounties</h3>
+        <p id="bounties-none">None posted. People decide for themselves whether a reward is worth it.</p>
+        <ul id="bounties"></ul>
+        <form id="bounty-form">
+          <label>Dungeon <select id="bounty-dungeon"></select></label>
+          <label>
+            Reward
+            <input id="bounty-reward" type="number" min="1" max="999999" step="1" value="20" required />
+          </label>
+          <label>
+            Party size
+            <select id="bounty-party">
+              <option>1</option>
+              <option>2</option>
+              <option>3</option>
+              <option>4</option>
+            </select>
+          </label>
+          <div><button id="bounty-submit" type="submit" disabled>Post bounty</button></div>
+        </form>
       </section>
       <section aria-labelledby="orders-title">
         <h2 id="orders-title">Orders</h2>

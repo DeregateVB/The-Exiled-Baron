@@ -1,5 +1,7 @@
 import type { ContentPack } from '@exiled-baron/content';
 import { applyCommand, checkCommand, type Command, type LoggedCommand } from './commands.ts';
+import { runExpeditions } from './expedition-system.ts';
+import type { ExpeditionReport } from './guild.ts';
 import { hashState } from './hash.ts';
 import { runMindSystem } from './mind-system.ts';
 import { runNeedsSystem } from './needs-system.ts';
@@ -28,6 +30,7 @@ export class Simulation {
   readonly #world: WorldState;
   readonly #content: SimContent;
   readonly #log: LoggedCommand[] = [];
+  readonly #reports: ExpeditionReport[] = [];
   #pending: Command[];
   #paused: boolean;
   #leftoverMs = 0;
@@ -67,6 +70,11 @@ export class Simulation {
   /** Every command taken since this simulation started or was loaded, with its tick. */
   get commandLog(): readonly LoggedCommand[] {
     return this.#log;
+  }
+
+  /** Every departure and return since this simulation started or was loaded. For the host only. */
+  get expeditionReports(): readonly ExpeditionReport[] {
+    return this.#reports;
   }
 
   pause(): void {
@@ -127,9 +135,13 @@ export class Simulation {
       const rejected = applyCommand(world, this.#content, command);
       this.#log.push({ tick: world.tick, command, ...(rejected && { rejected }) });
     }
+    const report = (entry: ExpeditionReport): void => {
+      this.#reports.push(entry);
+    };
     runPayday(world, this.#content);
     runNeedsSystem(world, this.#content);
-    runMindSystem(world, this.#content);
+    runExpeditions(world, this.#content, report);
+    runMindSystem(world, this.#content, report);
     world.tick += 1;
   }
 }

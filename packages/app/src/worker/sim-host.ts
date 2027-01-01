@@ -6,8 +6,9 @@ import {
   type Simulation,
   type SkippedBackup,
   TICKS_PER_SECOND,
+  type WorldState,
 } from '@exiled-baron/sim';
-import type { Request, Response, SimEvent, Snapshot, WorldOrigin } from '../protocol.ts';
+import type { BountySnapshot, Request, Response, SimEvent, Snapshot, WorldOrigin } from '../protocol.ts';
 import { inspectPerson } from './inspect.ts';
 
 /** What the running world itself answers. */
@@ -32,6 +33,7 @@ export class SimHost {
   #simulation: Simulation | null = null;
   #lastMs = 0;
   #announcedCommands = 0;
+  #announcedReports = 0;
   #inspectedId: number | null = null;
 
   constructor({ now, send }: SimHostOptions) {
@@ -44,6 +46,7 @@ export class SimHost {
     this.#simulation = simulation;
     this.#lastMs = Math.floor(this.#now());
     this.#announcedCommands = 0;
+    this.#announcedReports = 0;
     this.#inspectedId = null;
     const { seed } = simulation.world;
     this.#sendEvent({ type: 'ready', seed, ticksPerSecond: TICKS_PER_SECOND, origin, skipped });
@@ -110,6 +113,7 @@ export class SimHost {
     }
     this.#announceCommands(simulation);
     this.#announceActivities(simulation, before);
+    this.#announceExpeditions(simulation);
     this.#sendSnapshot(simulation);
   }
 
@@ -138,6 +142,14 @@ export class SimHost {
     }
   }
 
+  #announceExpeditions(simulation: Simulation): void {
+    const news = simulation.expeditionReports.slice(this.#announcedReports);
+    this.#announcedReports += news.length;
+    for (const report of news) {
+      this.#sendEvent({ type: 'expedition', report });
+    }
+  }
+
   /** Compares before and after the wake-up, so two changes within one wake-up count as one. */
   #announceActivities(simulation: Simulation, before: readonly (ActivityId | null)[]): void {
     const { tick, people } = simulation.world;
@@ -152,18 +164,24 @@ export class SimHost {
 
   #sendSnapshot(simulation: Simulation): void {
     const { world } = simulation;
-    const { tick, workPriority, people, appointments } = world;
+    const { tick, workPriority, people, appointments, treasury, stock, dungeonPressure } = world;
     const snapshot: Snapshot = {
       tick,
       paused: simulation.paused,
       workPriority,
       pendingCommandCount: simulation.pendingCommandCount,
-      people: people.map(({ id, name, activityId }) => ({
+      people: people.map(({ id, name, alive, injuredTicks, activityId }) => ({
         id,
         name,
+        alive,
+        injured: injuredTicks > 0,
         activityId,
         jobId: appointmentOf(appointments, id)?.jobId ?? null,
       })),
+      treasury,
+      stock: { ...stock },
+      dungeonPressure: { ...dungeonPressure },
+      bounties: listBounties(world),
       inspected: this.#inspectedId === null ? null : inspectPerson(world, this.#inspectedId),
     };
     this.#send({ type: 'snapshot', snapshot });
@@ -172,4 +190,20 @@ export class SimHost {
   #sendEvent(event: SimEvent): void {
     this.#send({ type: 'event', event });
   }
+}
+
+function listBounties({ bounties, expeditions }: Readonly<WorldState>): BountySnapshot[] {
+  return bounties.map(({ id, dungeonId, reward, minPartySize, volunteerIds }) => {
+    const expedition = expeditions.find(({ bountyId }) => bountyId === id);
+    return {
+      id,
+      dungeonId,
+      reward,
+      minPartySize,
+      partyIds: [...(expedition?.partyIds ?? volunteerIds)],
+      expedition: expedition
+        ? { phase: expedition.phase, ticksRemaining: expedition.ticksRemaining }
+        : null,
+    };
+  });
 }

@@ -21,7 +21,10 @@ const stock = Object.fromEntries(content.items.map(({ id }) => [id, 100]));
 let failures = 0;
 for (let seed = 1; seed <= seeds; seed++) {
   const result = checkRun({ seed, population, content, treasury: 1000, stock }, ticks);
-  const summary = `seed=${seed} population=${population} tick=${result.ticks} commands=${result.commands}`;
+  const expeditions = Object.entries(result.outcomes)
+    .map(([outcome, count]) => `${outcome}:${count}`)
+    .join(',');
+  const summary = `seed=${seed} population=${population} tick=${result.ticks} commands=${result.commands} living=${result.living} expeditions=${expeditions}`;
   if (result.problems.length === 0) {
     console.log(`PASS ${summary} hash=${result.hash}`);
   } else {

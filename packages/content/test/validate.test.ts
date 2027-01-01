@@ -11,17 +11,58 @@ const valid = {
       maxTicks: 2,
       baseScore: 1,
       workPriorityScore: 0,
+      injuredScore: -1,
       relief: { 'need.test': 1 },
       needsCompany: false,
       allowsCompany: true,
       effect: null,
     },
+    {
+      id: 'activity.wait',
+      label: 'Wait',
+      minTicks: 1,
+      maxTicks: 1,
+      baseScore: 0,
+      workPriorityScore: 0,
+      injuredScore: 0,
+      relief: {},
+      needsCompany: false,
+      allowsCompany: false,
+      effect: { id: 'join_party' },
+    },
+    {
+      id: 'activity.away',
+      label: 'Away',
+      minTicks: 1,
+      maxTicks: 1,
+      baseScore: 0,
+      workPriorityScore: 0,
+      injuredScore: 0,
+      relief: {},
+      needsCompany: false,
+      allowsCompany: false,
+      effect: { id: 'be_away' },
+    },
   ],
   items: [{ id: 'item.turnip', label: 'Turnip' }],
   needs: [{ id: 'need.test', label: 'Test', risePerTick: 1 }],
   traits: [{ id: 'trait.test', label: 'Test', activityScores: { 'activity.test': -5 }, warmth: -1 }],
-  jobs: [{ id: 'job.test', label: 'Test', activityScores: {}, dailyWage: 1, appoints: 'job.test' }],
+  jobs: [{ id: 'job.test', label: 'Test', activityScores: {}, readiness: 1, dailyWage: 1, appoints: 'job.test' }],
   routines: [{ id: 'routine.test', label: 'Test', blocks: [{ startTick: 0, activityScores: {} }] }],
+  dungeons: [
+    {
+      id: 'dungeon.test',
+      label: 'Test',
+      dangerRating: 1,
+      maxPressure: 1,
+      pressureRiseTicks: 1,
+      pressureRelief: 0,
+      travelTicks: 1,
+      minDelveTicks: 1,
+      maxDelveTicks: 2,
+      lootTable: [{ itemId: 'item.turnip', minQty: 1, maxQty: 2, weight: 1 }],
+    },
+  ],
   cast: [
     {
       id: 'cast.ann',
@@ -53,12 +94,14 @@ const valid = {
   ticksPerDay: 10,
 } as const satisfies ContentPack;
 
-const [activity] = valid.activities;
+const [activity, wait, away] = valid.activities;
 const [item] = valid.items;
 const [need] = valid.needs;
 const [trait] = valid.traits;
 const [job] = valid.jobs;
 const [routine] = valid.routines;
+const [dungeon] = valid.dungeons;
+const [loot] = dungeon.lootTable;
 const [ann, ben] = valid.cast;
 
 describe('content validation', () => {
@@ -106,6 +149,37 @@ describe('content validation', () => {
       { routines: [{ ...routine, blocks: [...routine.blocks, { startTick: 10, activityScores: {} }] }] },
       'block at 10 is out of order or outside the day',
     ],
+    ['a harmless dungeon', { dungeons: [{ ...dungeon, dangerRating: 0 }] }, 'dangerRating must be'],
+    ['a dungeon off the scale', { dungeons: [{ ...dungeon, dangerRating: 1000 }] }, 'dangerRating is above 999'],
+    ['a dungeon without pressure', { dungeons: [{ ...dungeon, maxPressure: 0 }] }, 'maxPressure must be'],
+    ['a reversed delve', { dungeons: [{ ...dungeon, minDelveTicks: 3 }] }, 'maxDelveTicks is below minDelveTicks'],
+    ['a dungeon without loot', { dungeons: [{ ...dungeon, lootTable: [] }] }, 'the loot table is empty'],
+    [
+      'loot of an unknown item',
+      { dungeons: [{ ...dungeon, lootTable: [{ ...loot, itemId: 'item.gone' }] }] },
+      'dungeon.test: refers to unknown item.gone',
+    ],
+    [
+      'reversed amounts of loot',
+      { dungeons: [{ ...dungeon, lootTable: [{ ...loot, minQty: 3 }] }] },
+      'maxQty of item.turnip is below minQty',
+    ],
+    [
+      'loot that is never drawn',
+      { dungeons: [{ ...dungeon, lootTable: [{ ...loot, weight: 0 }] }] },
+      'weight of item.turnip must be an integer of at least 1',
+    ],
+    [
+      'a dungeon nobody can volunteer for',
+      { activities: [activity, away] },
+      'dungeons need exactly one activity with the effect join_party',
+    ],
+    [
+      'two ways to be away',
+      { activities: [activity, wait, away, { ...away, id: 'activity.gone' }] },
+      'dungeons need exactly one activity with the effect be_away',
+    ],
+    ['a negative readiness', { jobs: [{ ...job, readiness: -1 }] }, 'readiness must be an integer of at least 0'],
     ['a nameless cast member', { cast: [{ ...ann, name: '' }] }, 'cast.ann: name is empty'],
     ['an unknown trait', { cast: [{ ...ann, traits: ['trait.gone'] }] }, 'unknown trait.gone'],
     [

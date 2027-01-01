@@ -15,14 +15,27 @@ export {
 } from './backups.ts';
 export {
   type AppointCommand,
+  type CancelBountyCommand,
   type Command,
   CommandError,
   type CommandRejection,
   type DismissCommand,
   type LoggedCommand,
+  type PostBountyCommand,
   type SetWorkPriorityCommand,
   type UpdateMandateCommand,
 } from './commands.ts';
+export { SAFE_VILLAGE_SIZE } from './expedition-system.ts';
+export {
+  type Bounty,
+  coinsInEscrow,
+  type Expedition,
+  type ExpeditionOutcome,
+  type ExpeditionPhase,
+  type ExpeditionReport,
+  findGuildProblems,
+  MAX_PARTY_SIZE,
+} from './guild.ts';
 export { SAVE_VERSION } from './migrations.ts';
 export {
   FEELING_MAX,
@@ -34,6 +47,7 @@ export {
   type Reason,
   type ReasonCode,
   REASONS_KEPT,
+  type Refusal,
   type Relationship,
 } from './minds.ts';
 export type { SaveRepair } from './save.ts';

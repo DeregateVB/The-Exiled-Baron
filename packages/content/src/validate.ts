@@ -1,4 +1,10 @@
-import { type ActivityScores, type ContentPack, MANDATE_SCOPES, RISK_TOLERANCES } from './types.ts';
+import {
+  type ActivityDef,
+  type ActivityScores,
+  type ContentPack,
+  MANDATE_SCOPES,
+  RISK_TOLERANCES,
+} from './types.ts';
 
 /** Returns every problem found; an empty list means the pack is valid. */
 export function validateContent(pack: ContentPack): string[] {
@@ -32,6 +38,7 @@ export function validateContent(pack: ContentPack): string[] {
   const traitIds = idsOf(pack.traits);
   const jobIds = idsOf(pack.jobs);
   const routineIds = idsOf(pack.routines);
+  const itemIds = idsOf(pack.items);
 
   const checkKnown = (owner: string, known: Set<string>, id: string): void => {
     if (!known.has(id)) {
@@ -45,8 +52,16 @@ export function validateContent(pack: ContentPack): string[] {
     }
   };
 
-  if (!pack.activities.some(({ needsCompany, effect }) => !needsCompany && effect?.id !== 'skim_coins')) {
+  const isAlwaysPossible = ({ needsCompany, effect }: ActivityDef): boolean =>
+    !needsCompany && (effect === null || effect.id === 'mint_coins');
+  if (!pack.activities.some(isAlwaysPossible)) {
     problems.push('activities: at least one activity must be possible alone');
+  }
+  for (const effectId of ['join_party', 'be_away'] as const) {
+    const count = pack.activities.filter(({ effect }) => effect?.id === effectId).length;
+    if (count > 1 || (count === 0 && pack.dungeons.length > 0)) {
+      problems.push(`activities: dungeons need exactly one activity with the effect ${effectId}`);
+    }
   }
   checkInteger('content', 'ticksPerDay', pack.ticksPerDay, 1);
 
@@ -57,6 +72,7 @@ export function validateContent(pack: ContentPack): string[] {
     checkInteger(id, 'maxTicks', activity.maxTicks, 1);
     checkInteger(id, 'baseScore', activity.baseScore);
     checkInteger(id, 'workPriorityScore', activity.workPriorityScore, 0);
+    checkInteger(id, 'injuredScore', activity.injuredScore);
     if (activity.maxTicks < activity.minTicks) {
       problems.push(`${id}: maxTicks is below minTicks`);
     }
@@ -64,7 +80,7 @@ export function validateContent(pack: ContentPack): string[] {
       checkKnown(id, needIds, needId);
       checkInteger(id, `relief of ${needId}`, relief, 1);
     }
-    if (activity.effect && activity.effect.id !== 'appoint_helper') {
+    if (activity.effect && 'coins' in activity.effect) {
       checkInteger(id, `coins of ${activity.effect.id}`, activity.effect.coins, 1);
     }
     if (activity.effect && activity.needsCompany !== (activity.effect.id === 'appoint_helper')) {
@@ -90,9 +106,10 @@ export function validateContent(pack: ContentPack): string[] {
     checkInteger(id, 'warmth', warmth);
   }
 
-  for (const { id, label, activityScores, dailyWage, appoints } of pack.jobs) {
+  for (const { id, label, activityScores, readiness, dailyWage, appoints } of pack.jobs) {
     checkEntry('job', id, label);
     checkScores(id, activityScores);
+    checkInteger(id, 'readiness', readiness, 0);
     checkInteger(id, 'dailyWage', dailyWage, 0);
     if (appoints !== null) {
       checkKnown(id, jobIds, appoints);
@@ -112,6 +129,35 @@ export function validateContent(pack: ContentPack): string[] {
       }
       previous = startTick;
       checkScores(id, activityScores);
+    }
+  }
+
+  for (const dungeon of pack.dungeons) {
+    const { id, lootTable } = dungeon;
+    checkEntry('dungeon', id, dungeon.label);
+    checkInteger(id, 'dangerRating', dungeon.dangerRating, 1);
+    if (dungeon.dangerRating > 999) {
+      problems.push(`${id}: dangerRating is above 999`);
+    }
+    for (const field of ['maxPressure', 'pressureRiseTicks', 'travelTicks', 'minDelveTicks'] as const) {
+      checkInteger(id, field, dungeon[field], 1);
+    }
+    checkInteger(id, 'pressureRelief', dungeon.pressureRelief, 0);
+    checkInteger(id, 'maxDelveTicks', dungeon.maxDelveTicks, 1);
+    if (dungeon.maxDelveTicks < dungeon.minDelveTicks) {
+      problems.push(`${id}: maxDelveTicks is below minDelveTicks`);
+    }
+    if (lootTable.length === 0) {
+      problems.push(`${id}: the loot table is empty`);
+    }
+    for (const { itemId, minQty, maxQty, weight } of lootTable) {
+      checkKnown(id, itemIds, itemId);
+      checkInteger(id, `minQty of ${itemId}`, minQty, 1);
+      checkInteger(id, `maxQty of ${itemId}`, maxQty, 1);
+      checkInteger(id, `weight of ${itemId}`, weight, 1);
+      if (maxQty < minQty) {
+        problems.push(`${id}: maxQty of ${itemId} is below minQty`);
+      }
     }
   }
 

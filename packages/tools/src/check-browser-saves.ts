@@ -5,7 +5,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Response } from '../../app/src/protocol.ts';
 import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
 
-/** Written by the merged code of Batch 4 (version 1) and Batch 5 (version 2). */
+/** Written by the merged code of Batch 4 (version 1), Batch 5 (version 2) and Batch 6 (version 3). */
 const oldSave = (version: number): URL =>
   new URL(`../../sim/test/fixtures/save-v${version}.json`, import.meta.url);
 
@@ -28,6 +28,7 @@ export async function checkSaves(browser: Browser, url: string, report: Report):
     checkBackups,
     checkVersion1Save,
     checkVersion2Save,
+    checkVersion3Save,
     checkHandOver,
     checkCrashedTab,
     checkHungTab,
@@ -145,6 +146,53 @@ async function checkVersion2Save(context: BrowserContext, url: string, report: R
   report(
     inspected?.appointment?.loyalty === 50 && inspected.relationships.length > 0,
     'saves: people from a version 2 save keep their relationships and get a mandate',
+  );
+}
+
+/** Also plays the guild through the page: that world has coins, and Runa, a guard, is about to finish her shift. */
+async function checkVersion3Save(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await continueOldSave(context, url, report, 3);
+  const start = await worldHash(page);
+  const guild = page.getByRole('region', { name: 'Guild' });
+  await guild.getByText('Treasury: 184 coins').waitFor();
+  const post = async (reward: string): Promise<void> => {
+    await guild.getByLabel('Reward').fill(reward);
+    await guild.getByRole('button', { name: 'Post bounty' }).click();
+  };
+  await post('1.5');
+  await post('60');
+  await post('500');
+  await post('25');
+  await page.getByText('Paused, 5 orders take effect when you press Play').waitFor();
+  report((await latestSnapshot(page)).treasury === 184, 'guild: a fractional reward is not sent, and bounties wait for Play');
+
+  await page.locator('#toggle').click();
+  await guild.getByText('Bounty 2, Thornwald Cellar: 25 coins in escrow.').waitFor();
+  await page.locator('#ticker').getByText('Order refused: the treasury does not hold that many coins').waitFor();
+  await guild.getByRole('button', { name: 'Cancel bounty 2' }).click();
+  await guild.getByText('Bounty 2,').waitFor({ state: 'detached' });
+  // The save has 15 ticks left of her shift.
+  await page.locator('#ticker').getByText('Runa set out for Thornwald Cellar').waitFor();
+  await guild.getByText('60 coins in escrow. Runa on the way').waitFor();
+  const isLocked = await guild.getByRole('button', { name: 'Cancel bounty 1' }).isDisabled();
+  await pause(page);
+  const { bounties, people } = await latestSnapshot(page);
+  report(
+    isLocked && bounties.length === 1 && people[5]?.activityId === 'activity.expedition',
+    'guild: one bounty is cancelled, and Runa sets out for the other, which then cannot be cancelled',
+  );
+
+  const end = await worldHash(page);
+  const log = (await responses(page)).flatMap((response) =>
+    response.type === 'event' && response.event.type === 'commandApplied'
+      ? [{ tick: response.event.tick, command: response.event.command }]
+      : [],
+  );
+  const save = await readFile(oldSave(3), 'utf8');
+  const inNode = replay({ save, content }, log, end.tick).hash();
+  report(
+    inNode === end.hash,
+    `guild: tick ${start.tick} to ${end.tick} node=${inNode} chromium=${end.hash}`,
   );
 }
 

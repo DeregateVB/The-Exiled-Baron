@@ -3,6 +3,7 @@ import { content as gameContent } from '@exiled-baron/content';
 import { describe, expect, it } from 'vitest';
 import { canonicalize, hashState } from '../src/hash.ts';
 import { replay, SAVE_VERSION, SaveError, Simulation } from '../src/index.ts';
+import { createRngStream } from '../src/rng.ts';
 import { fixtureContent, options, runTicks } from './fixture.ts';
 
 const content = fixtureContent;
@@ -264,24 +265,26 @@ describe('rejected saves', () => {
 describe('old saves', () => {
   // Real files, never edited: each was written by running the merged code of its batch.
   // Version 0 (commit d3c51f5) used this package's test activities and 8 people,
-  // versions 1 (commit bae7b00) and 2 (commit bfbfe22) the shipped game with 10 people.
+  // versions 1 (commit bae7b00), 2 (commit bfbfe22) and 3 (commit 9edc51b) the shipped game with 10 people.
   // All have 2 orders waiting.
   const v0 = readFixture('save-v0.json');
   const v1 = readFixture('save-v1.json');
   const v2 = readFixture('save-v2.json');
+  const v3 = readFixture('save-v3.json');
   const v0Content = { ...gameContent, activities: fixtureContent.activities };
   const cases = [
-    { version: 0, save: v0, content: v0Content, migratedHash: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
-    { version: 1, save: v1, content: gameContent, migratedHash: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
-    { version: 2, save: v2, content: gameContent, migratedHash: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
+    { version: 0, save: v0, content: v0Content, migratedHash: '2e28ab889eadc450', hashInVersion3: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
+    { version: 1, save: v1, content: gameContent, migratedHash: 'c791e844d6e8d8fa', hashInVersion3: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
+    { version: 2, save: v2, content: gameContent, migratedHash: 'd4b09ab72919881b', hashInVersion3: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
+    { version: 3, save: v3, content: gameContent, migratedHash: 'ebec0ba1f12bf003', hashInVersion3: 'a675b7e0cd9a7e4a', hashInVersion2: null },
   ];
 
   it('covers every version before the current one', () => {
     expect(cases.map(({ version }) => version)).toEqual([...Array(SAVE_VERSION).keys()]);
-    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2]);
+    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2, 3]);
   });
 
-  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion2 }) => {
+  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion3, hashInVersion2 }) => {
     const old = JSON.parse(save).data.world;
     const load = (): Simulation => new Simulation({ save, content: packed });
 
@@ -303,38 +306,69 @@ describe('old saves', () => {
       expect(simulation.pendingCommandCount).toBe(2);
     });
 
-    it('adds empty purses and a default mandate to what version 2 held, and nothing else', () => {
-      const world = structuredClone(load().world) as unknown as Envelope['data']['world'] & {
-        rng: Record<string, unknown>;
-      };
+    /** The migrated world without what version 4 added. */
+    const asVersion3 = (): Envelope['data']['world'] & { rng: Record<string, unknown> } => {
+      const world = structuredClone(load().world) as unknown as ReturnType<typeof asVersion3>;
       for (const person of world.people) {
-        expect(person.purse).toBe(0);
-        Reflect.deleteProperty(person, 'purse');
+        for (const field of ['alive', 'injuredTicks', 'lastRefusal']) {
+          Reflect.deleteProperty(person, field);
+        }
       }
-      const budgets = { village: 12, crew: 6, self: 0 };
-      for (const appointment of world.appointments) {
-        const { budgetCap, budgetSpent, riskTolerance, loyalty, ...rest } = appointment;
-        expect({ budgetCap, budgetSpent, riskTolerance, loyalty }).toEqual({
-          budgetCap: budgets[rest.mandateScope as keyof typeof budgets],
-          budgetSpent: 0,
-          riskTolerance: 1,
-          loyalty: 50,
-        });
+      for (const field of ['dungeonPressure', 'bounties', 'nextBountyId', 'expeditions']) {
+        Reflect.deleteProperty(world, field);
       }
-      world.appointments = world.appointments.map(
-        ({ personId, jobId, appointedById, appointmentDepth, mandateScope, appointedAtTick }) => ({
-          personId,
-          jobId,
-          appointedById,
-          appointmentDepth,
-          mandateScope,
-          appointedAtTick,
-        }),
-      );
-      Reflect.deleteProperty(world.rng, 'audit');
-      // The hash that the released version 2 code gave this world.
-      expect(hashState(world)).toBe(hashInVersion2);
+      Reflect.deleteProperty(world.rng, 'expedition');
+      return world;
+    };
+
+    it('adds a quiet dungeon, no bounties and everyone alive and well to what version 3 held, and nothing else', () => {
+      const { world } = load();
+      expect(world).toMatchObject({
+        dungeonPressure: { 'dungeon.thornwald_cellar': 0 },
+        bounties: [],
+        nextBountyId: 1,
+        expeditions: [],
+      });
+      for (const person of world.people) {
+        expect(person).toMatchObject({ alive: true, injuredTicks: 0, lastRefusal: null });
+      }
+      expect(world.rng.expedition).toEqual(createRngStream(old.seed, 'expedition'));
+      // The hash that the released version 3 code gave this world.
+      expect(hashState(asVersion3())).toBe(hashInVersion3);
     });
+
+    if (version < 3) {
+      it('adds empty purses and a default mandate to what version 2 held, and nothing else', () => {
+        const world = asVersion3();
+        for (const person of world.people) {
+          expect(person.purse).toBe(0);
+          Reflect.deleteProperty(person, 'purse');
+        }
+        const budgets = { village: 12, crew: 6, self: 0 };
+        for (const appointment of world.appointments) {
+          const { budgetCap, budgetSpent, riskTolerance, loyalty, ...rest } = appointment;
+          expect({ budgetCap, budgetSpent, riskTolerance, loyalty }).toEqual({
+            budgetCap: budgets[rest.mandateScope as keyof typeof budgets],
+            budgetSpent: 0,
+            riskTolerance: 1,
+            loyalty: 50,
+          });
+        }
+        world.appointments = world.appointments.map(
+          ({ personId, jobId, appointedById, appointmentDepth, mandateScope, appointedAtTick }) => ({
+            personId,
+            jobId,
+            appointedById,
+            appointmentDepth,
+            mandateScope,
+            appointedAtTick,
+          }),
+        );
+        Reflect.deleteProperty(world.rng, 'audit');
+        // The hash that the released version 2 code gave this world.
+        expect(hashState(world)).toBe(hashInVersion2);
+      });
+    }
 
     if (version < 2) {
       it('gives the people names, traits, routines and a chain of office', () => {
@@ -360,6 +394,20 @@ describe('old saves', () => {
           [6, 'job.guard', 5, 1, 'self'],
         ]);
         expect(appointments.every(({ appointedAtTick }) => appointedAtTick === old.tick)).toBe(true);
+      });
+    }
+
+    if (version === 3) {
+      it('keeps mandates, purses, memories and feelings from before', () => {
+        const { appointments, people } = load().world;
+        expect(appointments).toEqual(old.appointments);
+        expect(appointments.find(({ personId }) => personId === 7)).toMatchObject({
+          jobId: 'job.guard',
+          budgetCap: 3,
+          riskTolerance: 2,
+        });
+        expect(people.map(({ purse }) => purse)).toEqual([0, 8, 2, 4, 4, 6, 0, 0, 0, 0]);
+        expect(people.every(({ memories, relationships }) => memories.length * relationships.length > 0)).toBe(true);
       });
     }
 
@@ -441,7 +489,7 @@ describe('content removed since the save', () => {
 
   it('closes the gap in the chain of office when a job is gone, and forgets traits, needs and routines', () => {
     const jobs = [
-      { id: 'job.helper', label: 'Helper', activityScores: {}, dailyWage: 3, appoints: null },
+      { id: 'job.helper', label: 'Helper', activityScores: {}, readiness: 0, dailyWage: 3, appoints: null },
     ] as const;
     const loaded = new Simulation({ save, content: { ...content, jobs, needs: [], traits: [], routines: [] } });
     expect(new Set(loaded.repairs.map(({ type }) => type))).toEqual(

@@ -23,8 +23,8 @@ const CAUGHT_LOYALTY = -10;
 /** The patron takes being robbed worse than the robber takes being caught. */
 const ROBBED_FEELING = -20;
 const CAUGHT_FEELING = -5;
-/** From this feeling on, losing a patron costs the next one loyalty. */
-const FRIENDLY_FEELING = 15;
+/** From this feeling on, someone is a friend. Losing a friend as a patron costs the next one loyalty. */
+export const FRIENDLY_FEELING = 15;
 const PATRON_LOST_LOYALTY = -15;
 /** The dismissed blame a patron of their own, who did not stand up for them. */
 const DISMISSED_FEELING = -10;
@@ -54,13 +54,13 @@ export function appoint(
 }
 
 /**
- * Takes someone's job away. Whoever they appointed moves up to the next patron, and
+ * Takes someone's job away, also when they die. Whoever they appointed moves up to the next patron, and
  * everyone concerned remembers it. The chain of office is sound again afterwards.
  */
 export function endAppointment(
   world: WorldState,
   personId: number,
-  why: Extract<MemoryCode, 'dismissed' | 'role_ended'>,
+  why: Extract<MemoryCode, 'dismissed' | 'role_ended' | 'died'>,
 ): void {
   const { appointments, tick } = world;
   const removed = appointmentOf(appointments, personId);
@@ -72,14 +72,16 @@ export function endAppointment(
 
   const person = personOf(world, personId);
   const patronId = removed.appointedById;
-  // Only the player dismisses people so far.
-  remember(person, { tick, code: why, personId: why === 'dismissed' ? null : patronId });
+  if (why !== 'died') {
+    // Only the player dismisses people so far.
+    remember(person, { tick, code: why, personId: why === 'dismissed' ? null : patronId });
+  }
   if (why === 'dismissed' && patronId !== null) {
     changeFeeling(person, patronId, DISMISSED_FEELING);
   }
   for (const helper of helpers) {
     const affected = personOf(world, helper.personId);
-    remember(affected, { tick, code: 'patron_lost', personId });
+    remember(affected, { tick, code: why === 'died' ? 'patron_died' : 'patron_lost', personId });
     if (feelingFor(affected, personId) >= FRIENDLY_FEELING) {
       changeLoyalty(helper, PATRON_LOST_LOYALTY);
     }

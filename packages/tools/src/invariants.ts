@@ -1,16 +1,21 @@
-import type { ContentPack, ItemId, JobId } from '@exiled-baron/content';
+import type { ContentPack, DungeonId, ItemId, JobId } from '@exiled-baron/content';
 import {
+  coinsInEscrow,
   type Command,
+  type ExpeditionOutcome,
   FEELING_MAX,
+  findGuildProblems,
   findLineageProblems,
   LOYALTY_MAX,
   MAX_APPOINTMENT_DEPTH,
+  MAX_PARTY_SIZE,
   MEMORIES_KEPT,
   MS_PER_TICK,
   NEED_MAX,
   type Person,
   REASONS_KEPT,
   replay,
+  SAFE_VILLAGE_SIZE,
   type SavedGame,
   Simulation,
   type WorldOptions,
@@ -45,6 +50,8 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
     }
   }
   problems.push(...findMindProblems(world, content));
+  problems.push(...findGuildProblems(world, world.people, world.appointments));
+  problems.push(...findExpeditionProblems(world, content));
 
   problems.push(...findLineageProblems(world.appointments, new Set(world.people.map(({ id }) => id))));
   const jobIds = new Set(content.jobs.map(({ id }) => id));
@@ -80,7 +87,10 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
     }
   }
   // Add every new holder of coins to this sum.
-  const coinsHeld = world.people.reduce((sum, { purse }) => sum + purse, world.treasury);
+  const coinsHeld = world.people.reduce(
+    (sum, { purse }) => sum + purse,
+    world.treasury + coinsInEscrow(world),
+  );
   if (coinsHeld !== world.moneyIssued) {
     problems.push(`${coinsHeld} coins are held but ${world.moneyIssued} were issued`);
   }
@@ -88,11 +98,64 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
   return problems;
 }
 
+/** What people do fits the parties they belong to, and nothing is beyond its limits. */
+function findExpeditionProblems(world: Readonly<WorldState>, content: ContentPack): string[] {
+  const problems: string[] = [];
+  const dungeons = new Map(content.dungeons.map((dungeon) => [dungeon.id, dungeon]));
+  for (const [id, pressure] of Object.entries(world.dungeonPressure)) {
+    const maxPressure = dungeons.get(id as DungeonId)?.maxPressure;
+    if (maxPressure === undefined) {
+      problems.push(`pressure refers to unknown ${id}`);
+    } else if (!isCount(pressure) || pressure > maxPressure) {
+      problems.push(`the pressure of ${id} is ${pressure}`);
+    }
+  }
+  for (const { id, dungeonId, reward } of world.bounties) {
+    if (!dungeons.has(dungeonId)) {
+      problems.push(`bounty ${id} refers to unknown ${dungeonId}`);
+    }
+    if (!isCount(reward) || reward === 0) {
+      problems.push(`bounty ${id} holds ${reward} coins`);
+    }
+  }
+  const idsWithEffect = (effectId: string): Set<string> =>
+    new Set(content.activities.filter(({ effect }) => effect?.id === effectId).map(({ id }) => id));
+  const musterIds = idsWithEffect('join_party');
+  const awayIds = idsWithEffect('be_away');
+  const waiting = new Set(world.bounties.flatMap(({ volunteerIds }) => volunteerIds));
+  const away = new Set(world.expeditions.flatMap(({ partyIds }) => partyIds));
+  for (const { id, alive, activityId, injuredTicks } of world.people) {
+    if (!isCount(injuredTicks)) {
+      problems.push(`person ${id} is injured for ${injuredTicks} ticks`);
+    }
+    if (!alive && (activityId !== null || injuredTicks > 0)) {
+      problems.push(`person ${id} is dead but still does or suffers something`);
+    }
+    if (
+      activityId !== null &&
+      (musterIds.has(activityId) !== waiting.has(id) || awayIds.has(activityId) !== away.has(id))
+    ) {
+      problems.push(`person ${id} does ${activityId}, which does not fit their party`);
+    }
+  }
+  const living = world.people.filter(({ alive }) => alive).length;
+  if (living < Math.min(SAFE_VILLAGE_SIZE, world.people.length)) {
+    problems.push(`only ${living} people are left`);
+  }
+  return problems;
+}
+
 /** Limits, order and references of what people need, feel, remember and give as reasons. */
 function findMindProblems(world: Readonly<WorldState>, content: ContentPack): string[] {
   const problems: string[] = [];
   const contentIds = new Set<string>(
-    [...content.needs, ...content.traits, ...content.jobs, ...content.routines].map(({ id }) => id),
+    [
+      ...content.needs,
+      ...content.traits,
+      ...content.jobs,
+      ...content.routines,
+      ...content.dungeons,
+    ].map(({ id }) => id),
   );
   const companyIds = new Set(
     content.activities.filter(({ needsCompany }) => needsCompany).map(({ id }) => id),
@@ -108,11 +171,12 @@ function findMindProblems(world: Readonly<WorldState>, content: ContentPack): st
         report(`has ${id} at ${level}`);
       }
     }
+    const reasons = [...person.reasons, ...(person.lastRefusal?.reasons ?? [])];
     const references = [
       ...Object.keys(person.needs),
       ...person.traits,
       person.routineId,
-      ...person.reasons.map(({ contentId }) => contentId),
+      ...reasons.map(({ contentId }) => contentId),
     ];
     for (const id of references) {
       if (id !== null && !contentIds.has(id)) {
@@ -121,7 +185,7 @@ function findMindProblems(world: Readonly<WorldState>, content: ContentPack): st
     }
     const others = [
       person.companionId,
-      ...[...person.reasons, ...person.memories, ...person.relationships].map(
+      ...[...reasons, ...person.memories, ...person.relationships].map(
         ({ personId }) => personId,
       ),
     ];
@@ -133,7 +197,11 @@ function findMindProblems(world: Readonly<WorldState>, content: ContentPack): st
     if (person.activityId !== null && companyIds.has(person.activityId) !== (person.companionId !== null)) {
       report(`does ${person.activityId} with companion ${person.companionId}`);
     }
-    if (person.reasons.length > REASONS_KEPT || person.memories.length > MEMORIES_KEPT) {
+    if (
+      person.reasons.length > REASONS_KEPT ||
+      (person.lastRefusal?.reasons.length ?? 0) > REASONS_KEPT ||
+      person.memories.length > MEMORIES_KEPT
+    ) {
       report('keeps too many reasons or memories');
     }
     let previousTick = 0;
@@ -162,6 +230,10 @@ export interface RunResult {
   /** Tick reached: the full length, or the tick that broke a rule. */
   readonly ticks: number;
   readonly commands: number;
+  /** People alive at the end. */
+  readonly living: number;
+  /** How many expeditions ended in which way. */
+  readonly outcomes: Readonly<Record<ExpeditionOutcome, number>>;
   /** Null when a tick broke a rule, because broken state may not be hashable. */
   readonly hash: string | null;
   readonly problems: readonly string[];
@@ -175,7 +247,12 @@ const COMMAND_INTERVAL = 97;
  * A fixed script, so an uninterrupted run and a reloaded one receive the same orders.
  * Some are refused on purpose, such as dismissing someone who holds no job.
  */
-function scriptedCommand(tick: number, population: number, jobIds: readonly JobId[]): Command | null {
+function scriptedCommand(
+  tick: number,
+  population: number,
+  jobIds: readonly JobId[],
+  dungeonIds: readonly DungeonId[],
+): Command | null {
   if (tick % COMMAND_INTERVAL !== 0) {
     return null;
   }
@@ -195,17 +272,37 @@ function scriptedCommand(tick: number, population: number, jobIds: readonly JobI
   if ((kind === 3 || kind === 5) && jobId) {
     return { type: 'appoint', personId, jobId, ...mandate };
   }
+  const dungeonId = dungeonIds[turn % Math.max(dungeonIds.length, 1)];
+  if (kind === 1 && dungeonId) {
+    const minPartySize = ((turn >> 3) % MAX_PARTY_SIZE) + 1;
+    return { type: 'postBounty', dungeonId, reward: 20 + (turn % 50), minPartySize };
+  }
+  // Every other time. Some of these are away, done or cancelled already.
+  if (kind === 4 && (turn >> 3) % 2 === 1) {
+    return { type: 'cancelBounty', bountyId: (turn >> 3) + 1 };
+  }
   return kind === 7
     ? { type: 'dismiss', personId }
     : { type: 'setWorkPriority', value: (tick * 7) % 101 };
 }
 
+function countOutcomes({ expeditionReports }: Simulation): Record<ExpeditionOutcome, number> {
+  const outcomes = { success: 0, retreat: 0, injury: 0, death: 0 };
+  for (const report of expeditionReports) {
+    if (report.type === 'returned') {
+      outcomes[report.outcome] += 1;
+    }
+  }
+  return outcomes;
+}
+
 /** Runs to `endTick`, checking the rules after every tick. Returns the first ones broken. */
 function runChecked(simulation: Simulation, content: ContentPack, endTick: number): string[] {
   const jobIds = content.jobs.map(({ id }) => id).sort();
+  const dungeonIds = content.dungeons.map(({ id }) => id).sort();
   while (simulation.world.tick < endTick) {
     const { tick, people } = simulation.world;
-    const command = scriptedCommand(tick, people.length, jobIds);
+    const command = scriptedCommand(tick, people.length, jobIds, dungeonIds);
     if (command) {
       simulation.enqueue(command);
     }
@@ -238,6 +335,8 @@ export function checkRun(
   const result = (problems: readonly string[], hash: string | null): RunResult => ({
     ticks: original.world.tick,
     commands: original.commandLog.length,
+    living: original.world.people.filter(({ alive }) => alive).length,
+    outcomes: countOutcomes(original),
     hash,
     problems,
   });

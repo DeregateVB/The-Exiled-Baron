@@ -1,13 +1,16 @@
 import type { ContentPack, MandateScope, RiskTolerance } from '@exiled-baron/content';
-import type { Memory, Reason } from '@exiled-baron/sim';
+import type { Memory, Reason, Refusal } from '@exiled-baron/sim';
 import type { PersonDetail, PersonSnapshot } from '../protocol.ts';
 import type { Formatter } from './format.ts';
+import { coins, listNames } from './words.ts';
 
 /** Everything the inspector says about one person. Lists are ready to show line by line. */
 export interface InspectorText {
   readonly name: string;
   readonly activity: string;
   readonly reasons: readonly string[];
+  /** Empty if they refused no bounty. */
+  readonly refusal: readonly string[];
   readonly needs: readonly string[];
   readonly character: readonly string[];
   readonly office: readonly string[];
@@ -31,9 +34,13 @@ export function createInspectorText(
   format: Formatter,
 ): (detail: PersonDetail, person: PersonSnapshot) => InspectorText {
   const labels = new Map<string, string>(
-    [...content.needs, ...content.traits, ...content.jobs, ...content.routines].map(
-      ({ id, label }) => [id, label],
-    ),
+    [
+      ...content.needs,
+      ...content.traits,
+      ...content.jobs,
+      ...content.routines,
+      ...content.dungeons,
+    ].map(({ id, label }) => [id, label]),
   );
   // Content may have changed since; then the ID still says something.
   const label = (id: string | null): string => (id === null ? 'unknown' : (labels.get(id) ?? id));
@@ -42,24 +49,46 @@ export function createInspectorText(
   const reason = ({ code, contentId, personId, points }: Reason): string => {
     const other = personOrYou(personId);
     switch (code) {
+      case 'allegiance':
+        return points > 0 ? `Loyal to ${other}` : `Little loyalty to ${other}`;
       case 'base':
         return 'Always an option';
       case 'company':
         return points > 0 ? `Likes ${other}` : `Does not like ${other}`;
+      case 'danger':
+        return points > 0
+          ? `Feels up to ${label(contentId)}`
+          : `Afraid of ${label(contentId)}`;
       case 'duty':
         return `Duty as ${label(contentId)}`;
+      case 'injured':
+        return 'Is injured';
       case 'loyalty':
         return points > 0 ? `Little loyalty to ${other}` : `Loyal to ${other}`;
       case 'mandate':
         return points > 0 ? 'Bold mandate' : 'Cautious mandate';
       case 'need':
         return `Need: ${label(contentId)}`;
+      case 'recent_ally_death':
+        return `Mourns ${other}`;
+      case 'recent_ally_injury':
+        return `Saw ${other} come home injured`;
       case 'recent_caught':
         return 'Was caught skimming recently';
+      case 'recent_injury':
+        return 'Was injured recently';
+      case 'recent_no_party':
+        return 'Waited in vain for a party recently';
       case 'recent_quarrel':
         return `Quarrelled with ${other} recently`;
+      case 'recent_retreat':
+        return 'Had to retreat recently';
       case 'recent_talk':
         return `Talked with ${other} recently`;
+      case 'recent_win':
+        return 'Won an expedition recently';
+      case 'reward':
+        return 'Reward for their purse';
       case 'routine':
         return `Routine: ${label(contentId)}`;
       case 'trait':
@@ -69,13 +98,23 @@ export function createInspectorText(
     }
   };
 
+  const explain = (entry: Reason): string => `${signed(entry.points)} ${reason(entry)}`;
+
   const memory = ({ tick, code, personId }: Memory): string => {
     const other = personOrYou(personId);
     const text = {
+      ally_died: `Lost ${other} on an expedition`,
       appointed: `Appointed by ${other}`,
       caught_skimming: `Caught skimming by ${other}`,
+      died: 'Died on an expedition',
       dismissed: `Dismissed by ${other}`,
+      expedition_retreated: 'Retreated from an expedition',
+      expedition_won: 'Won an expedition',
+      friend_injured: `${other} was injured on an expedition`,
       good_talk: `Good talk with ${other}`,
+      injured: 'Was injured on an expedition',
+      party_not_formed: 'Volunteered, but no party formed',
+      patron_died: `${other} died and is no longer their patron`,
       patron_lost: `${other} lost their job and is no longer their patron`,
       quarrel: `Quarrel with ${other}`,
       role_ended: 'Their job no longer exists',
@@ -84,6 +123,11 @@ export function createInspectorText(
     }[code];
     return `${format.gameTime(tick)} ${text}`;
   };
+
+  const refusal = ({ tick, bountyId, points, chosenPoints, reasons }: Refusal): string[] => [
+    `${format.gameTime(tick)} Bounty ${bountyId} was worth ${plain(points)} points to them, what they did instead ${plain(chosenPoints)}`,
+    ...reasons.map(explain),
+  ];
 
   const office = ({ appointment, patrons, appointeeIds, purse }: PersonDetail): string[] => {
     const ownCoins = purse > 0 ? [`Purse: ${coins(purse)}`] : [];
@@ -104,21 +148,25 @@ export function createInspectorText(
       ...ownCoins,
     );
     if (appointeeIds.length > 0) {
-      lines.push(`Has appointed ${appointeeIds.map(format.person).join(' and ')}`);
+      lines.push(`Has appointed ${listNames(appointeeIds.map(format.person))}`);
     }
     return lines;
   };
 
   return (detail, person) => {
-    const activity = format.activity(person.activityId);
+    const activity = person.alive ? format.activity(person.activityId) : 'Dead';
+    const company =
+      detail.companionId === null ? '' : ` with ${format.person(detail.companionId)}`;
+    const health =
+      detail.injuredTicks > 0 ? `, injured for another ${format.gameTime(detail.injuredTicks)}` : '';
     return {
       name: format.person(person.id),
-      activity:
-        detail.companionId === null ? activity : `${activity} with ${format.person(detail.companionId)}`,
+      activity: `${activity}${company}${health}`,
       reasons: orNone(
-        detail.reasons.map((entry) => `${signed(entry.points)} ${reason(entry)}`),
-        'No reasons recorded before the next decision',
+        detail.reasons.map(explain),
+        person.alive ? 'No reasons recorded before the next decision' : 'None any more',
       ),
+      refusal: detail.lastRefusal ? refusal(detail.lastRefusal) : [],
       needs: orNone(
         content.needs.map(
           ({ id }) => `${label(id)}: ${Math.floor((detail.needs[id] ?? 0) / NEED_PER_PERCENT)}%`,
@@ -144,10 +192,6 @@ export function createInspectorText(
   };
 }
 
-function coins(amount: number): string {
-  return `${amount} ${amount === 1 ? 'coin' : 'coins'}`;
-}
-
 function orNone(lines: readonly string[], none: string): readonly string[] {
   return lines.length > 0 ? lines : [none];
 }
@@ -159,8 +203,13 @@ function stepsFromYou(depth: number): string {
   return `${depth} ${depth === 1 ? 'step' : 'steps'} below your own appointee`;
 }
 
+/** With a real minus sign, and no plus. */
+function plain(points: number): string {
+  return points < 0 ? `\u2212${-points}` : String(points);
+}
+
 function signed(points: number): string {
-  return points > 0 ? `+${points}` : points < 0 ? `\u2212${-points}` : '0';
+  return points > 0 ? `+${points}` : plain(points);
 }
 
 function feelingWord(feeling: number): string {

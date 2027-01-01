@@ -5,6 +5,9 @@ import type { WorldState } from './world.ts';
 /** Every need rises, except those that the current activity relieves. */
 export function runNeedsSystem(world: WorldState, content: SimContent): void {
   for (const person of world.people) {
+    if (!person.alive) {
+      continue;
+    }
     const activity = person.activityId === null ? null : content.activityById.get(person.activityId);
     for (const { id, risePerTick } of content.needs) {
       const relief = activity?.relief[id];

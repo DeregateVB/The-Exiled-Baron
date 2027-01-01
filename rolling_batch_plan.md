@@ -1,7 +1,7 @@
 # Batch Plan
 
 ## Active Batch
-None. Batch 6 is complete with its PR, and Batch 7 waits for its spec and approval.
+None. Batch 7 is complete with its PR, and Batch 8 waits for its spec and approval.
 - Manual, still unverified: Firefox, Safari, and a window that is really minimized for 1 minute.
 
 ## Done
@@ -10,7 +10,8 @@ None. Batch 6 is complete with its PR, and Batch 7 waits for its spec and approv
 - Batch 3 (Step 0): Web worker host, live people view (PR 3).
 - Batch 4 (Step 0): Browser backups, export/import, one running tab (PR 4). Checked in Chromium only; see the manual checks above.
 - Batch 5 (Step 1): Village minds, appointment lineage, inspector, save version 2 (PR 5).
-- Batch 6 (Step 1): Active appointments and patron drift, save version 3. Orders to appoint, dismiss and change mandates; income from work, wages, hiring, skimming and loyalty; controls in the inspector. Checked with `npm run verify` and `npm run check:browser` (Chromium only).
+- Batch 6 (Step 1): Active appointments and patron drift, save version 3. Orders to appoint, dismiss and change mandates; income from work, wages, hiring, skimming and loyalty; controls in the inspector (PR 6). Checked with `npm run verify` and `npm run check:browser` (Chromium only).
+- Batch 7 (Step 2, thin): Guild, bounties and expeditions, save version 4. One dungeon with rising pressure, bounties paid from escrow, parties that decide for themselves, injury, death and raw loot; a Guild section on the desk. Checked with `npm run verify` and `npm run check:browser` (Chromium only).
 
 ## Next Batches (Do Not Start Until Approved)
-- V1 Emphasis (after Step 1): thin Step 2 (supply/bounty bridge) -> Step 3 (craft chains/local prices) -> Step 4 (zoning, staff mandates, growth/perks).
+- V1 Emphasis (after the thin Step 2): Step 3 (Batch 8: dismantling, crafting, local prices) -> Step 4 (Batch 9: zoning and buildings; Batch 10: growth, perks and archiving).

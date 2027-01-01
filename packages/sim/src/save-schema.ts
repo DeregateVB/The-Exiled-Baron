@@ -8,11 +8,19 @@ import {
 } from './appointments.ts';
 import type {
   AppointCommand,
+  CancelBountyCommand,
   Command,
   DismissCommand,
+  PostBountyCommand,
   SetWorkPriorityCommand,
   UpdateMandateCommand,
 } from './commands.ts';
+import {
+  type Bounty,
+  type Expedition,
+  findGuildProblems,
+  MAX_PARTY_SIZE,
+} from './guild.ts';
 import {
   FEELING_MAX,
   type Memory,
@@ -23,6 +31,7 @@ import {
   type Reason,
   REASON_CODES,
   REASONS_KEPT,
+  type Refusal,
   type Relationship,
 } from './minds.ts';
 import { SaveError } from './save-error.ts';
@@ -67,6 +76,12 @@ const oneOf =
       fail(path, `one of ${values.join(', ')}`);
     }
   };
+
+const flag: Check = (value, path) => {
+  if (typeof value !== 'boolean') {
+    fail(path, 'true or false');
+  }
+};
 
 const nullable =
   (check: Check): Check =>
@@ -138,8 +153,24 @@ const ascending =
 
 const personId = integer(1, Number.MAX_SAFE_INTEGER);
 
+const atLeastOne = integer(1, Number.MAX_SAFE_INTEGER);
+const bountyId = atLeastOne;
+const points = integer(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
+const reasons = atMost(
+  REASONS_KEPT,
+  list(
+    object<Reason>({
+      code: oneOf(REASON_CODES),
+      contentId: nullable(text(/^(need|trait|job|routine|dungeon)\./)),
+      personId: nullable(personId),
+      points,
+    }),
+  ),
+);
+
 const person = object<Person>({
   id: personId,
+  alive: flag,
   name: nullable(text(/\S/)),
   activityId: nullable(text(/^activity\./)),
   ticksRemaining: count,
@@ -147,17 +178,7 @@ const person = object<Person>({
   needs: quantities(/^need\./, NEED_MAX),
   traits: list(text(/^trait\./)),
   routineId: nullable(text(/^routine\./)),
-  reasons: atMost(
-    REASONS_KEPT,
-    list(
-      object<Reason>({
-        code: oneOf(REASON_CODES),
-        contentId: nullable(text(/^(need|trait|job|routine)\./)),
-        personId: nullable(personId),
-        points: integer(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
-      }),
-    ),
-  ),
+  reasons,
   memories: atMost(
     MEMORIES_KEPT,
     list(
@@ -169,6 +190,30 @@ const person = object<Person>({
     list(object<Relationship>({ personId, feeling: integer(-FEELING_MAX, FEELING_MAX) })),
   ),
   purse: count,
+  injuredTicks: count,
+  lastRefusal: nullable(
+    object<Refusal>({ tick: count, bountyId, points, chosenPoints: points, reasons }),
+  ),
+});
+
+const dungeonId = text(/^dungeon\./);
+const minPartySize = integer(1, MAX_PARTY_SIZE);
+
+const bounty = object<Bounty>({
+  id: bountyId,
+  dungeonId,
+  reward: atLeastOne,
+  minPartySize,
+  postedAtTick: count,
+  volunteerIds: list(personId),
+});
+
+const expedition = object<Expedition>({
+  bountyId,
+  dungeonId,
+  partyIds: list(personId),
+  phase: oneOf(['travel', 'delve']),
+  ticksRemaining: atLeastOne,
 });
 
 const jobId = text(/^job\./);
@@ -198,23 +243,33 @@ const worldFields = object<WorldState>({
   rng: object<Record<RngStreamName, unknown>>({
     activity: list(uint32, 4),
     audit: list(uint32, 4),
+    expedition: list(uint32, 4),
     mind: list(uint32, 4),
     talk: list(uint32, 4),
   }),
   treasury: count,
   moneyIssued: count,
   stock: quantities(/^item\./),
+  dungeonPressure: quantities(/^dungeon\./),
+  bounties: list(bounty),
+  nextBountyId: bountyId,
+  expeditions: list(expedition),
 });
 
 /** Also checks that everyone people refer to exists, and that the chain of office holds together. */
 const world: Check = (value, path) => {
   worldFields(value, path);
-  const { people, appointments } = value as WorldState;
+  const { people, appointments, ...guild } = value as WorldState;
   const personIds = new Set(people.map(({ id }) => id));
   people.forEach((owner, index) => {
     const others = [
       owner.companionId,
-      ...[...owner.reasons, ...owner.memories, ...owner.relationships].map((entry) => entry.personId),
+      ...[
+        ...owner.reasons,
+        ...(owner.lastRefusal?.reasons ?? []),
+        ...owner.memories,
+        ...owner.relationships,
+      ].map((entry) => entry.personId),
     ];
     if (others.some((id) => id !== null && (id === owner.id || !personIds.has(id)))) {
       fail(`${path}.people[${index}]`, 'free of references to themselves or to unknown people');
@@ -223,6 +278,10 @@ const world: Check = (value, path) => {
   const [problem] = findLineageProblems(appointments, personIds);
   if (problem !== undefined) {
     fail(`${path}.appointments`, `a sound chain of office, but ${problem}`);
+  }
+  const [guildProblem] = findGuildProblems(guild, people, appointments);
+  if (guildProblem !== undefined) {
+    fail(`${path}.bounties`, `consistent with parties and people, but ${guildProblem}`);
   }
 };
 
@@ -238,6 +297,13 @@ const commands: Record<Command['type'], Check> = {
     personId,
     ...mandate,
   }),
+  postBounty: object<PostBountyCommand>({
+    type: oneOf(['postBounty']),
+    dungeonId,
+    reward: atLeastOne,
+    minPartySize,
+  }),
+  cancelBounty: object<CancelBountyCommand>({ type: oneOf(['cancelBounty']), bountyId }),
 };
 
 const command: Check = (value, path) => {

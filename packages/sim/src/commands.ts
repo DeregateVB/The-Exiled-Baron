@@ -1,5 +1,6 @@
-import type { JobId } from '@exiled-baron/content';
+import type { DungeonId, JobId } from '@exiled-baron/content';
 import { appointmentOf, type Mandate, MANDATE_SCOPES, RISK_TOLERANCES } from './appointments.ts';
+import { expeditionFor, MAX_PARTY_SIZE, postBounty, withdrawBounty } from './guild.ts';
 import { appoint, endAppointment } from './office.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
@@ -29,11 +30,29 @@ export interface UpdateMandateCommand extends Mandate {
   readonly personId: number;
 }
 
+/** Moves coins from the treasury into escrow, for whoever goes to a dungeon and succeeds. */
+export interface PostBountyCommand {
+  readonly type: 'postBounty';
+  readonly dungeonId: DungeonId;
+  /** Coins for the whole party. */
+  readonly reward: number;
+  /** From 1 to MAX_PARTY_SIZE. */
+  readonly minPartySize: number;
+}
+
+/** Refunds a bounty, unless a party is already away for it. */
+export interface CancelBountyCommand {
+  readonly type: 'cancelBounty';
+  readonly bountyId: number;
+}
+
 export type Command =
   | SetWorkPriorityCommand
   | AppointCommand
   | DismissCommand
-  | UpdateMandateCommand;
+  | UpdateMandateCommand
+  | PostBountyCommand
+  | CancelBountyCommand;
 
 /** Permanent codes. Turning them into words is the host's job. */
 export type CommandRejection =
@@ -42,7 +61,15 @@ export type CommandRejection =
   | 'unknown_person'
   | 'unknown_job'
   | 'already_in_office'
-  | 'no_office';
+  | 'no_office'
+  | 'person_dead'
+  | 'unknown_dungeon'
+  /** The treasury does not hold the reward when the order takes effect. */
+  | 'insufficient_treasury'
+  /** There never was such a bounty, or it is paid or cancelled. */
+  | 'unknown_bounty'
+  /** A party is away for it. */
+  | 'bounty_active';
 
 /** A command together with the tick that took it. A list of these replays a run. */
 export interface LoggedCommand {
@@ -63,8 +90,8 @@ export class CommandError extends RangeError {
 }
 
 /**
- * Checks what no other command can change: the values, and that the person and the
- * job exist. Returns a copy with only the known fields, so that it can be saved.
+ * Checks what no other command can change: the values, and that the person, job or
+ * dungeon exists. Coins are counted only on the tick, because waiting orders may move them. Returns a copy with only the known fields, so that it can be saved.
  */
 export function checkCommand(world: WorldState, content: SimContent, command: Command): Command {
   switch (command.type) {
@@ -95,6 +122,32 @@ export function checkCommand(world: WorldState, content: SimContent, command: Co
       const { type, personId } = command;
       assertPersonExists(world, personId);
       return { type, personId, ...checkMandate(command) };
+    }
+    case 'postBounty': {
+      const { type, dungeonId, reward, minPartySize } = command;
+      if (
+        !Number.isSafeInteger(reward) ||
+        reward < 1 ||
+        !Number.isSafeInteger(minPartySize) ||
+        minPartySize < 1 ||
+        minPartySize > MAX_PARTY_SIZE
+      ) {
+        throw new CommandError(
+          'invalid_command',
+          `Not a bounty: reward ${reward}, party of ${minPartySize}`,
+        );
+      }
+      if (!content.dungeonById.has(dungeonId)) {
+        throw new CommandError('unknown_dungeon', `There is no ${dungeonId}`);
+      }
+      return { type, dungeonId, reward, minPartySize };
+    }
+    case 'cancelBounty': {
+      const { type, bountyId } = command;
+      if (!Number.isSafeInteger(bountyId) || bountyId < 1) {
+        throw new CommandError('invalid_command', `Not the number of a bounty: ${bountyId}`);
+      }
+      return { type, bountyId };
     }
     default:
       throw new CommandError('invalid_command', 'Unknown type of command');
@@ -135,9 +188,34 @@ export function applyCommand(
     world.workPriority = command.value;
     return null;
   }
+  if (command.type === 'postBounty') {
+    if (!content.dungeonById.has(command.dungeonId)) {
+      return 'unknown_dungeon';
+    }
+    if (command.reward > world.treasury) {
+      return 'insufficient_treasury';
+    }
+    postBounty(world, command);
+    return null;
+  }
+  if (command.type === 'cancelBounty') {
+    const bounty = world.bounties.find(({ id }) => id === command.bountyId);
+    if (!bounty) {
+      return 'unknown_bounty';
+    }
+    if (expeditionFor(world, bounty.id)) {
+      return 'bounty_active';
+    }
+    withdrawBounty(world, bounty);
+    return null;
+  }
   const { personId } = command;
-  if (!world.people.some(({ id }) => id === personId)) {
+  const person = world.people.find(({ id }) => id === personId);
+  if (!person) {
     return 'unknown_person';
+  }
+  if (!person.alive) {
+    return 'person_dead';
   }
   const appointment = appointmentOf(world.appointments, personId);
   if (command.type === 'appoint') {
