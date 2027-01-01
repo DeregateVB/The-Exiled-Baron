@@ -1,6 +1,6 @@
 import { content } from '@exiled-baron/content';
 import { describe, expect, it } from 'vitest';
-import { createFormatter } from '../src/ui/format.ts';
+import { blocked, createFormatter, importRejected, worldStarted } from '../src/ui/format.ts';
 
 const format = createFormatter(content, 10);
 
@@ -36,5 +36,31 @@ describe('desk text', () => {
     ],
   ] as const)('describes %o', (event, text) => {
     expect(format.event(event)).toBe(text);
+  });
+});
+
+describe('saves text', () => {
+  const skipped = [{ key: 'backup-7', reason: 'checksum-mismatch' }] as const;
+
+  it('says when the last backup was made, or why there is none', () => {
+    expect(format.saving({ state: 'saved', tick: 754 })).toBe('Backed up at 1:15.');
+    expect(format.saving({ state: 'failed', message: 'Disk full' })).toContain('failed: Disk full.');
+    expect(format.saving({ state: 'unavailable', message: 'No database' })).toContain(
+      'Nothing is saved during this visit: No database.',
+    );
+  });
+
+  it('names the backups it had to skip', () => {
+    expect(worldStarted('new', [])).toBeNull();
+    expect(worldStarted('backup', [])).toContain('the newest backup');
+    expect(worldStarted('backup', skipped)).toContain('an older backup');
+    expect(worldStarted('backup', skipped)).toContain('backup-7 (it is damaged)');
+    expect(blocked({ type: 'noLoadableBackup', skipped }).text).toContain('backup-7 (it is damaged)');
+  });
+
+  it('says why a file was not imported', () => {
+    expect(importRejected('newer-version')).toBe(
+      'The file was not imported: it comes from a newer version of the game.',
+    );
   });
 });

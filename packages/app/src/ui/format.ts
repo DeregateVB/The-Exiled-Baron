@@ -1,5 +1,13 @@
 import type { ActivityId, ContentPack } from '@exiled-baron/content';
-import type { SimEvent } from '../protocol.ts';
+import type { SkippedBackup } from '@exiled-baron/sim';
+import type { Persistence } from '../platform/persistent-storage.ts';
+import type {
+  BlockedReason,
+  ImportRejection,
+  SavingStatus,
+  SimEvent,
+  WorldOrigin,
+} from '../protocol.ts';
 
 /** Turns simulation data into the words on the desk. No DOM, so it can be tested anywhere. */
 export interface Formatter {
@@ -7,6 +15,7 @@ export interface Formatter {
   person(id: number): string;
   activity(id: ActivityId | null): string;
   event(event: TickerEvent): string;
+  saving(status: SavingStatus): string;
 }
 
 export type TickerEvent = Exclude<SimEvent, { type: 'ready' }>;
@@ -39,6 +48,70 @@ export function createFormatter(content: ContentPack, ticksPerSecond: number): F
           return `Order refused: ${event.reason}`;
       }
     },
+    saving(status) {
+      switch (status.state) {
+        case 'saved':
+          return `Backed up at ${formatter.gameTime(status.tick)}.`;
+        case 'failed':
+          return `The last backup failed: ${status.message}. Earlier backups are kept, and the game tries again. Export a copy to be safe.`;
+        case 'unavailable':
+          return `Nothing is saved during this visit: ${status.message}. Export a copy to keep this world.`;
+      }
+    },
   };
   return formatter;
+}
+
+const REJECTIONS: Record<ImportRejection, string> = {
+  'not-a-save': 'it is not an Exiled Baron save',
+  'newer-version': 'it comes from a newer version of the game',
+  'checksum-mismatch': 'it is damaged',
+  'invalid-data': 'its contents are not valid',
+  'backup-failed': 'the current world could not be backed up first',
+};
+
+export function importRejected(reason: ImportRejection): string {
+  return `The file was not imported: ${REJECTIONS[reason]}.`;
+}
+
+/** Said once when a world starts. Null if there is nothing to say. */
+export function worldStarted(
+  origin: WorldOrigin,
+  skipped: readonly SkippedBackup[],
+): string | null {
+  switch (origin) {
+    case 'new':
+      return null;
+    case 'import':
+      return 'The file was imported. Press Play to go on.';
+    case 'backup':
+      return skipped.length === 0
+        ? 'Continued from the newest backup. Press Play to go on.'
+        : `Continued from an older backup, because newer ones could not be loaded: ${listSkipped(skipped)}. Press Play to go on.`;
+  }
+}
+
+export function blocked(reason: BlockedReason): { readonly text: string; readonly action: string } {
+  switch (reason.type) {
+    case 'openElsewhere':
+      return {
+        text: 'The game is open in another tab. It continues here when that tab closes. If that tab is gone or no longer responds, play here instead.',
+        action: 'Play here instead',
+      };
+    case 'noLoadableBackup':
+      return {
+        text: `None of your backups can be loaded: ${listSkipped(reason.skipped)}. Nothing has been changed. Import an exported save, or start a new world, which replaces these backups over time.`,
+        action: 'Start a new world',
+      };
+  }
+}
+
+export function persistence(result: Persistence): string {
+  return result === 'granted'
+    ? 'The browser keeps your backups until you delete them.'
+    : 'The browser may delete your backups, for example when space runs low. Export a copy to be safe.';
+}
+
+function listSkipped(skipped: readonly SkippedBackup[]): string {
+  return skipped.map(({ key, reason }) => `${key} (${REJECTIONS[reason]})`).join(', ');
 }

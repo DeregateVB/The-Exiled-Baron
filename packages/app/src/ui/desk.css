@@ -28,10 +28,24 @@ body {
   font-size: 1rem;
 }
 
-#toggle {
-  min-width: 5rem;
+button {
   padding: 0.25rem 0.75rem;
   font: inherit;
+}
+
+#toggle {
+  min-width: 5rem;
+}
+
+#blocked,
+#notice {
+  margin: 1rem 1rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--line);
+}
+
+#blocked p {
+  margin: 0 0 0.5rem;
 }
 
 #time,

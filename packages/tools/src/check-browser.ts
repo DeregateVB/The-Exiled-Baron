@@ -3,8 +3,8 @@ import { content } from '@exiled-baron/content';
 import { type LoggedCommand, replay, type WorldOptions } from '@exiled-baron/sim';
 import { type Browser, chromium, type Page } from 'playwright';
 import { build, preview } from 'vite';
-// Types only: tools reads the messages the page receives, never the app's code.
-import type { Response, Snapshot } from '../../app/src/protocol.ts';
+import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
+import { checkSaves } from './check-browser-saves.ts';
 import { checkRun, type RunResult } from './invariants.ts';
 
 // Usage: npm run check:browser (builds the page first).
@@ -59,18 +59,6 @@ async function bundleForBrowser(entry: string): Promise<string> {
   }
   return bundle.output[0].code;
 }
-
-/** Keeps the worker and everything it sends within reach of this check. */
-const SPY = `
-  globalThis.responses = [];
-  globalThis.Worker = class extends Worker {
-    constructor(...args) {
-      super(...args);
-      globalThis.simWorker = this;
-      this.addEventListener('message', ({ data }) => globalThis.responses.push(data));
-    }
-  };
-`;
 
 /** Plays the built page for a few seconds like a player, then replays the same orders in Node. */
 async function playBuiltPage(browser: Browser, url: string): Promise<void> {
@@ -136,9 +124,7 @@ async function playBuiltPage(browser: Browser, url: string): Promise<void> {
 }
 
 async function compareWithReplay(page: Page): Promise<void> {
-  await page.evaluate(`simWorker.postMessage({ type: 'requestWorldHash' })`);
-  await page.waitForFunction(`responses.at(-1)?.type === 'worldHash'`);
-
+  const answer = await worldHash(page);
   const all = await responses(page);
   const log: LoggedCommand[] = [];
   let seed: number | null = null;
@@ -149,9 +135,8 @@ async function compareWithReplay(page: Page): Promise<void> {
       log.push({ tick: response.event.tick, command: response.event.command });
     }
   }
-  const answer = all.at(-1);
-  if (seed === null || answer?.type !== 'worldHash') {
-    throw new Error('The worker did not report its seed and hash');
+  if (seed === null) {
+    throw new Error('The worker did not report its seed');
   }
   const { people } = await latestSnapshot(page);
   const inNode = replay({ seed, population: people.length, content }, log, answer.tick).hash();
@@ -159,26 +144,6 @@ async function compareWithReplay(page: Page): Promise<void> {
     log.length === 3 && answer.hash === inNode,
     `page: seed=${seed} tick=${answer.tick} commands=${log.length} node=${inNode} chromium=${answer.hash}`,
   );
-}
-
-const responses = (page: Page): Promise<Response[]> => page.evaluate<Response[]>('responses');
-
-async function latestSnapshot(page: Page): Promise<Snapshot> {
-  const latest = (await responses(page)).findLast((response) => response.type === 'snapshot');
-  if (!latest) {
-    throw new Error('The worker sent no snapshot');
-  }
-  return latest.snapshot;
-}
-
-async function waitForTick(page: Page, tick: number): Promise<void> {
-  await page.waitForFunction(
-    `responses.findLast(({ type }) => type === 'snapshot')?.snapshot.tick >= ${tick}`,
-  );
-}
-
-async function setPriority(page: Page, value: number): Promise<void> {
-  await page.locator('#priority').fill(String(value));
 }
 
 const browser = await chromium.launch();
@@ -190,7 +155,7 @@ try {
   }
   console.log(`Node ${process.versions.node}, Chromium ${browser.version()}`);
   await compareScriptedRuns(browser);
-  await playBuiltPage(browser, url);
+  await Promise.all([playBuiltPage(browser, url), checkSaves(browser, url, report)]);
 } finally {
   await browser.close();
   await server.close();
