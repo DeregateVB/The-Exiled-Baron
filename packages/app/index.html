@@ -6,8 +6,31 @@
     <title>The Exiled Baron</title>
   </head>
   <body>
-    <h1>The Exiled Baron</h1>
-    <p id="status"></p>
+    <header class="bar">
+      <h1>The Exiled Baron</h1>
+      <button id="toggle" type="button" disabled>Pause</button>
+      <span id="time">0:00</span>
+      <span id="status" role="status">Starting</span>
+      <span id="seed"></span>
+    </header>
+    <main>
+      <section aria-labelledby="people-title">
+        <h2 id="people-title">People</h2>
+        <table aria-labelledby="people-title">
+          <tbody id="people"></tbody>
+        </table>
+      </section>
+      <section aria-labelledby="ticker-title">
+        <h2 id="ticker-title">Latest</h2>
+        <ol id="ticker"></ol>
+      </section>
+      <section aria-labelledby="orders-title">
+        <h2 id="orders-title">Orders</h2>
+        <label for="priority">Work priority: <span id="priority-chosen">50</span></label>
+        <input id="priority" type="range" min="0" max="100" value="50" disabled />
+        <p>In force: <span id="priority-in-force">50</span></p>
+      </section>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

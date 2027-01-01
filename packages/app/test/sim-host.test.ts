@@ -1,0 +1,236 @@
+import { content } from '@exiled-baron/content';
+import { replay, Simulation } from '@exiled-baron/sim';
+import { beforeEach, describe, expect, it } from 'vitest';
+import type { Request, Response, SimEvent, Snapshot } from '../src/protocol.ts';
+import { SimHost } from '../src/worker/sim-host.ts';
+
+const SEED = 20270101;
+const POPULATION = 10;
+
+let clock: number;
+let sent: Response[];
+let host: SimHost;
+
+beforeEach(() => {
+  // Like performance.now(): starts anywhere and has fractions.
+  clock = 1234.56;
+  sent = [];
+  host = new SimHost({ content, now: () => clock, send: (response) => sent.push(response) });
+});
+
+const start = (): void => host.receive({ type: 'start', seed: SEED, population: POPULATION });
+const priority = (value: number): Request => ({
+  type: 'command',
+  command: { type: 'setWorkPriority', value },
+});
+
+function wakeAfter(ms: number, times = 1): void {
+  for (let i = 0; i < times; i++) {
+    clock += ms;
+    host.wake();
+  }
+}
+
+function snapshots(): Snapshot[] {
+  return sent.flatMap((response) => (response.type === 'snapshot' ? [response.snapshot] : []));
+}
+
+function latest(): Snapshot {
+  const snapshot = snapshots().at(-1);
+  if (!snapshot) {
+    throw new Error('No snapshot was sent');
+  }
+  return snapshot;
+}
+
+function events<T extends SimEvent['type']>(type: T): Extract<SimEvent, { type: T }>[] {
+  return sent.flatMap((response) =>
+    response.type === 'event' && response.event.type === type
+      ? [response.event as Extract<SimEvent, { type: T }>]
+      : [],
+  );
+}
+
+function worldHash(): { tick: number; hash: string } {
+  host.receive({ type: 'requestWorldHash' });
+  const response = sent.at(-1);
+  if (response?.type !== 'worldHash') {
+    throw new Error('No world hash was sent');
+  }
+  return { tick: response.tick, hash: response.hash };
+}
+
+describe('starting', () => {
+  it('announces the world and sends a first snapshot', () => {
+    start();
+    expect(events('ready')).toEqual([{ type: 'ready', seed: SEED, ticksPerSecond: 10 }]);
+    expect(latest()).toMatchObject({ tick: 0, paused: false, workPriority: 50 });
+    expect(latest().people.map(({ id }) => id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it('does nothing when woken before the start, and does not count that time', () => {
+    wakeAfter(5000);
+    expect(sent).toEqual([]);
+    start();
+    wakeAfter(100);
+    expect(latest().tick).toBe(1);
+  });
+
+  it('refuses other requests before the start, and a second start', () => {
+    expect(() => host.receive({ type: 'pause' })).toThrow('not started');
+    start();
+    expect(start).toThrow('already started');
+  });
+});
+
+describe('time', () => {
+  it('follows elapsed time, however uneven the wake-ups are', () => {
+    start();
+    for (let i = 0; i < 100; i++) {
+      wakeAfter(i % 2 === 0 ? 16.7 : 83.4);
+    }
+    // 50 * 16.7 + 50 * 83.4 = 5005 ms
+    expect(latest().tick).toBe(50);
+  });
+
+  it('sends nothing when no tick was due', () => {
+    start();
+    const before = sent.length;
+    wakeAfter(40);
+    expect(sent).toHaveLength(before);
+  });
+
+  it('keeps up when a background tab is woken only once per second', () => {
+    start();
+    wakeAfter(1000, 60);
+    expect(latest().tick).toBe(600);
+  });
+
+  it('runs slower, never in a burst, when wake-ups are more than a second apart', () => {
+    start();
+    wakeAfter(1500, 60);
+    // 90 seconds passed; each wake-up may run one second at most.
+    expect(latest().tick).toBe(600);
+  });
+
+  it('drops the time a tab was frozen or the computer slept', () => {
+    start();
+    wakeAfter(8 * 60 * 60 * 1000);
+    expect(latest().tick).toBe(10);
+    wakeAfter(100);
+    expect(latest().tick).toBe(11);
+  });
+});
+
+describe('pause', () => {
+  it('runs no ticks while paused and does not owe them afterwards', () => {
+    start();
+    wakeAfter(100, 5);
+    host.receive({ type: 'pause' });
+    expect(latest().paused).toBe(true);
+    wakeAfter(100, 50);
+    clock += 90;
+    host.receive({ type: 'play' });
+    expect(latest()).toMatchObject({ paused: false, tick: 5 });
+    wakeAfter(100);
+    expect(latest().tick).toBe(6);
+  });
+
+  it('still counts the time between the last wake-up and the pause', () => {
+    start();
+    clock += 200;
+    host.receive({ type: 'pause' });
+    expect(latest()).toMatchObject({ paused: true, tick: 2 });
+  });
+
+  it('holds commands given while paused, then applies them in order on the first tick', () => {
+    start();
+    wakeAfter(100, 3);
+    host.receive({ type: 'pause' });
+    host.receive(priority(80));
+    host.receive(priority(20));
+    wakeAfter(100, 10);
+    expect(latest()).toMatchObject({ workPriority: 50, pendingCommandCount: 2 });
+    expect(events('commandApplied')).toEqual([]);
+
+    host.receive({ type: 'play' });
+    wakeAfter(100);
+    expect(latest()).toMatchObject({ tick: 4, workPriority: 20, pendingCommandCount: 0 });
+    expect(events('commandApplied')).toEqual([
+      { type: 'commandApplied', tick: 3, command: { type: 'setWorkPriority', value: 80 } },
+      { type: 'commandApplied', tick: 3, command: { type: 'setWorkPriority', value: 20 } },
+    ]);
+  });
+});
+
+describe('protocol', () => {
+  it('reports an invalid command and keeps running', () => {
+    start();
+    host.receive(priority(101));
+    expect(events('commandRejected')).toMatchObject([
+      { command: { value: 101 }, reason: expect.stringContaining('0 to 100') },
+    ]);
+    wakeAfter(100);
+    expect(latest()).toMatchObject({ tick: 1, workPriority: 50, pendingCommandCount: 0 });
+  });
+
+  it('sends only data that postMessage can copy', () => {
+    start();
+    host.receive(priority(70));
+    wakeAfter(1000, 60);
+    worldHash();
+    expect(structuredClone(sent)).toEqual(sent);
+  });
+
+  it('cannot be changed through a snapshot', () => {
+    start();
+    wakeAfter(100);
+    const { hash } = worldHash();
+    const { people } = latest();
+    Object.assign(latest(), { workPriority: 99 });
+    for (const person of people) {
+      Object.assign(person, { activityId: null });
+    }
+    Object.assign(people, { length: 0 });
+    expect(worldHash().hash).toBe(hash);
+  });
+
+  it('reports activity changes that match the snapshots', () => {
+    start();
+    wakeAfter(100);
+    const shown = new Map(latest().people.map(({ id, activityId }) => [id, activityId]));
+    wakeAfter(100, 1000);
+    const changes = events('activityChanged');
+    expect(changes.length).toBeGreaterThan(20);
+    for (const { personId, from, to } of changes) {
+      expect(shown.get(personId)).toBe(from);
+      expect(to).not.toBe(from);
+      shown.set(personId, to);
+    }
+    expect([...shown]).toEqual(latest().people.map(({ id, activityId }) => [id, activityId]));
+  });
+});
+
+describe('determinism', () => {
+  it('ends in the same world as a headless replay, whatever the wake-up pattern', () => {
+    start();
+    wakeAfter(50, 101);
+    host.receive(priority(90));
+    wakeAfter(1000, 30);
+    host.receive({ type: 'pause' });
+    host.receive(priority(5));
+    wakeAfter(50, 40);
+    host.receive({ type: 'play' });
+    wakeAfter(16.7, 2000);
+
+    const { tick, hash } = worldHash();
+    const log = events('commandApplied').map((event) => ({
+      tick: event.tick,
+      command: event.command,
+    }));
+    expect(log).toHaveLength(2);
+    const options = { seed: SEED, population: POPULATION, content };
+    expect(replay(options, log, tick).hash()).toBe(hash);
+    expect(new Simulation(options).hash()).not.toBe(hash);
+  });
+});
