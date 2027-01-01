@@ -1,0 +1,14 @@
+{
+  "name": "@exiled-baron/app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "@exiled-baron/content": "0.0.0",
+    "@exiled-baron/sim": "0.0.0"
+  }
+}

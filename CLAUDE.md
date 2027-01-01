@@ -1,7 +1,7 @@
 # The Exiled Baron — Lead Engineer Guide
 
 ## Working Rules
-- One batch per fresh thread. Implement only the active batch in `docs/BATCH_PLAN.md`; stop when done.
+- One batch per fresh thread. Implement only the active batch in `rolling_batch_plan.md`; stop when done.
 - Propose a short plan before writing code on a new milestone; wait for approval.
 - Prefer repo paths over re-pasting files. Report concise evidence (files, commands, results).
 - Never claim speed or correctness without running tests/benchmarks.

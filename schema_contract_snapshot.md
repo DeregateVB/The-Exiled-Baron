@@ -8,7 +8,7 @@ High-level data contracts and invariants. Keep updated whenever a PR changes sav
 - Removing content IDs must never break an old save.
 
 ## Entity & ID Rules
-- Permanent string IDs for content entries (`item`, `skill`, `trait`, `job`, `building`, `zone`).
+- Permanent string IDs for content entries (`item`, `skill`, `trait`, `job`, `building`, `zone`, `activity`).
 - Numeric runtime IDs for entities in simulation tables.
 - Appointment lineage fields (Step 1+): `appointedById`, `appointmentDepth`, `mandateScope`.
 
