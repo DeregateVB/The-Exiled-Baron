@@ -1,6 +1,9 @@
 /** Permanent content ID. Never rename or reuse one: saves will refer to it. */
 export type ActivityId = `activity.${string}`;
 
+/** Permanent content ID, under the same rules as ActivityId. */
+export type ItemId = `item.${string}`;
+
 /** All numbers are integers. Durations are in simulation ticks. */
 export interface ActivityDef {
   readonly id: ActivityId;
@@ -13,6 +16,12 @@ export interface ActivityDef {
   readonly workPriorityWeight: number;
 }
 
+export interface ItemDef {
+  readonly id: ItemId;
+  readonly label: string;
+}
+
 export interface ContentPack {
   readonly activities: readonly ActivityDef[];
+  readonly items: readonly ItemDef[];
 }

@@ -17,9 +17,10 @@
     "test": "vitest run",
     "validate:content": "node packages/tools/src/validate-content.ts",
     "sim:headless": "node packages/tools/src/run-headless.ts",
+    "sim:check": "node packages/tools/src/run-check.ts",
     "dev": "npm run dev --workspace @exiled-baron/app",
     "build": "npm run validate:content && npm run build --workspace @exiled-baron/app",
-    "verify": "npm run typecheck && npm run lint && npm run test && npm run build"
+    "verify": "npm run typecheck && npm run lint && npm run test && npm run build && npm run sim:check"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

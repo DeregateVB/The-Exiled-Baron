@@ -1,13 +1,20 @@
-import type { ActivityDef } from '@exiled-baron/content';
+import type { ActivityDef, ContentPack } from '@exiled-baron/content';
 import { runActivitySystem } from './activity-system.ts';
 import { applyCommand, assertValidCommand, type Command, type LoggedCommand } from './commands.ts';
 import { hashState } from './hash.ts';
+import { decodeSave, dropRemovedContent, encodeSave, type SaveRepair } from './save.ts';
 import { createWorld, type WorldOptions, type WorldState } from './world.ts';
 
 export const TICKS_PER_SECOND = 10;
 export const MS_PER_TICK = 1000 / TICKS_PER_SECOND;
 /** Most ticks one advance() call may run. Any further backlog is dropped, never caught up. */
 export const MAX_TICKS_PER_ADVANCE = 10;
+
+/** Save text, together with the content to run it against. */
+export interface SavedGame {
+  readonly save: string;
+  readonly content: ContentPack;
+}
 
 /**
  * Runs the world at a fixed timestep. The host passes elapsed time in; nothing
@@ -18,14 +25,29 @@ export class Simulation {
   readonly #world: WorldState;
   readonly #activities: readonly ActivityDef[];
   readonly #log: LoggedCommand[] = [];
-  #pending: Command[] = [];
-  #paused = false;
+  #pending: Command[];
+  #paused: boolean;
   #leftoverMs = 0;
 
-  constructor(options: WorldOptions) {
-    this.#world = createWorld(options);
+  /** What loading had to drop because content no longer has it. Empty for a new world. */
+  readonly repairs: readonly SaveRepair[];
+
+  /** Starts a new world, or continues a save. A loaded game starts paused. */
+  constructor(source: WorldOptions | SavedGame) {
+    if ('save' in source) {
+      const { world, pendingCommands } = decodeSave(source.save);
+      this.repairs = dropRemovedContent(world, source.content);
+      this.#world = world;
+      this.#pending = [...pendingCommands];
+      this.#paused = true;
+    } else {
+      this.repairs = [];
+      this.#world = createWorld(source);
+      this.#pending = [];
+      this.#paused = false;
+    }
     // Sorted by permanent ID so the order of entries in content files is irrelevant.
-    this.#activities = [...options.content.activities].sort((a, b) =>
+    this.#activities = [...source.content.activities].sort((a, b) =>
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
     );
   }
@@ -42,7 +64,7 @@ export class Simulation {
     return this.#pending.length;
   }
 
-  /** Every applied command with the tick that applied it. */
+  /** Every command applied since this simulation started or was loaded, with its tick. */
   get commandLog(): readonly LoggedCommand[] {
     return this.#log;
   }
@@ -82,6 +104,14 @@ export class Simulation {
     return ticks;
   }
 
+  /**
+   * Canonical JSON text holding the world and its waiting commands. Load it with
+   * `new Simulation({ save, content })`. Leftover milliseconds are not saved.
+   */
+  exportSave(): string {
+    return encodeSave({ world: this.#world, pendingCommands: this.#pending });
+  }
+
   hash(): string {
     return hashState(this.#world);
   }
@@ -99,15 +129,18 @@ export class Simulation {
   }
 }
 
-/** Rebuilds a run from its options and command log, without pauses. */
+/** Rebuilds a run up to `endTick` from where it started and its command log, without pauses. */
 export function replay(
-  options: WorldOptions,
+  source: WorldOptions | SavedGame,
   log: readonly LoggedCommand[],
-  ticks: number,
+  endTick: number,
 ): Simulation {
-  const simulation = new Simulation(options);
-  let next = 0;
-  for (let tick = 0; tick < ticks; tick++) {
+  const simulation = new Simulation(source);
+  simulation.resume();
+  const startTick = simulation.world.tick;
+  // Commands waiting in a save are also the first entries of the log that followed it.
+  let next = startTick < endTick ? simulation.pendingCommandCount : 0;
+  for (let tick = startTick; tick < endTick; tick++) {
     for (let entry = log[next]; entry?.tick === tick; entry = log[next]) {
       simulation.enqueue(entry.command);
       next += 1;
@@ -115,7 +148,7 @@ export function replay(
     simulation.advance(MS_PER_TICK);
   }
   if (next !== log.length) {
-    throw new Error(`Replay of ${ticks} ticks used only ${next} of ${log.length} logged commands`);
+    throw new Error(`Replay to tick ${endTick} used ${next} of ${log.length} logged commands`);
   }
   return simulation;
 }

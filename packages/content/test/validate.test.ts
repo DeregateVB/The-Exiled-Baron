@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { type ActivityDef, content, validateContent } from '../src/index.ts';
+import { type ActivityDef, content, type ItemDef, validateContent } from '../src/index.ts';
 
 const valid: ActivityDef = {
   id: 'activity.test',
@@ -9,6 +9,8 @@ const valid: ActivityDef = {
   weight: 1,
   workPriorityWeight: 0,
 };
+
+const turnip: ItemDef = { id: 'item.turnip', label: 'Turnip' };
 
 describe('content validation', () => {
   it('accepts the shipped content', () => {
@@ -24,6 +26,14 @@ describe('content validation', () => {
     ['reversed durations', [{ ...valid, minTicks: 3 }], 'maxTicks is below minTicks'],
     ['no selectable activity', [], 'at least one activity'],
   ])('rejects %s', (_, activities, message) => {
-    expect(validateContent({ activities }).join('\n')).toContain(message);
+    expect(validateContent({ activities, items: [] }).join('\n')).toContain(message);
+  });
+
+  it.each<[string, ItemDef[], string]>([
+    ['duplicate item IDs', [turnip, turnip], 'item.turnip: duplicate ID'],
+    ['malformed item IDs', [{ ...turnip, id: 'item.Bad Id' }], '"item.lower_snake_case"'],
+    ['an empty item label', [{ ...turnip, label: ' ' }], 'item.turnip: label is empty'],
+  ])('rejects %s', (_, items, message) => {
+    expect(validateContent({ activities: [valid], items }).join('\n')).toContain(message);
   });
 });

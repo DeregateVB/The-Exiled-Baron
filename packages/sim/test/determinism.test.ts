@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { hashState } from '../src/hash.ts';
 import { MS_PER_TICK, replay, Simulation } from '../src/index.ts';
-import { fixtureContent, options } from './fixture.ts';
+import { fixtureContent, options, runTicks } from './fixture.ts';
 
 const TOTAL_TICKS = 2000;
 
@@ -8,13 +9,10 @@ const TOTAL_TICKS = 2000;
  * Reference for the scripted run below. It must only change when simulation
  * behaviour or the state shape changes on purpose; update it in that same commit.
  */
-const REFERENCE_HASH = '33e74d067d548f87';
+const REFERENCE_HASH = 'cf9c6546cf32edce';
 
-function runTicks(simulation: Simulation, ticks: number): void {
-  for (let i = 0; i < ticks; i++) {
-    simulation.advance(MS_PER_TICK);
-  }
-}
+/** The reference before money and stock joined the state (Batch 1). */
+const BATCH_1_REFERENCE_HASH = '33e74d067d548f87';
 
 /** Two commands are queued while running and three while paused, two of those in one pause. */
 function scriptedRun(overrides: Partial<typeof options> = {}): Simulation {
@@ -50,6 +48,12 @@ describe('determinism', () => {
     expect(simulation.hash()).toBe(REFERENCE_HASH);
   });
 
+  it('behaves exactly as it did before money and stock were added', () => {
+    const { treasury, moneyIssued, stock, ...batch1State } = scriptedRun().world;
+    expect({ treasury, moneyIssued, stock }).toEqual({ treasury: 0, moneyIssued: 0, stock: {} });
+    expect(hashState(batch1State)).toBe(BATCH_1_REFERENCE_HASH);
+  });
+
   it('gives a different hash for a different seed', () => {
     const other = scriptedRun({ seed: options.seed + 1 });
     // The seed is part of the state, so compare what people actually did as well.
@@ -75,7 +79,7 @@ describe('determinism', () => {
   });
 
   it('does not depend on the order of entries in content', () => {
-    const shuffled = { activities: [...fixtureContent.activities].reverse() };
+    const shuffled = { ...fixtureContent, activities: [...fixtureContent.activities].reverse() };
     expect(scriptedRun({ content: shuffled }).hash()).toBe(scriptedRun().hash());
   });
 

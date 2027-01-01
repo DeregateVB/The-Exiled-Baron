@@ -1,6 +1,11 @@
 # Development State
-- Milestone: Step 0 / Batch 1 (implemented, in review)
-- Verified commands (Node 22.24, after `npm ci`): `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`; `npm run verify` runs all four. Headless run: `npm run sim:headless -- --seed 1 --ticks 10000`.
+- Milestone: Step 0 / Batch 2 (implemented, in review). Batch 1 is merged (PR 1).
+- Verified commands (Node 22.24, after `npm ci`): `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run sim:check`; `npm run verify` runs all five.
+- Headless tools:
+  - `npm run sim:headless -- --seed 1 --ticks 10000` prints the final state hash.
+  - `npm run sim:check -- --seeds 5 --ticks 10000 --population 5` checks the state rules after every tick, then replay and save/reload hashes. It exits with 1 if anything fails. The rules are listed in `schema_contract_snapshot.md`.
+- Saves: `simulation.exportSave()` returns the text and `new Simulation({ save, content })` loads it. `BackupRotation` keeps the newest 5 through a `SaveStorage` that the host implements; no host implementation exists yet.
+- Money and stock are placeholders: nothing earns, spends, makes or uses them yet, and `item.grain` is the only item.
 - Version pin: TypeScript stays at 6.0.x until typescript-eslint supports 7.x.
 - Open design decisions:
   - Starting scenario (village size, starter cast, initial roles).
