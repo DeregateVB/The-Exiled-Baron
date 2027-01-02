@@ -60,4 +60,31 @@ Conditions for `when`: `in_dungeon` (`dungeonId`), `ally_harmed` (`ticks`: a fri
 
 Traits, jobs and mandates steer hiring and skimming through the points of `activity_scores`. `trait.greedy` is nothing but scores for `activity.skim` and `activity.muster`. The points for loyalty and risk tolerance are constants in `packages/sim/src/mind-system.ts`.
 
-Modules that are not `active` and planned entries have no primitives yet: their `effect` and `tradeOff` are words. Whoever makes one playable gives it primitives from this registry.
+## Status Hooks (data only, Batch 14)
+What entries of List 2 may put on people (`packages/content/src/list-2/statuses.ts`). Nothing applies them yet: numbers, durations and the one shared resolver are planned for Batch B of List 2. That resolver must not ask for a certain ID either.
+
+| ID | Meaning | Trigger |
+| :--- | :--- | :--- |
+| `status.bleed` | An open wound that costs health until someone closes it. | `each_tick` |
+| `status.blind` | Sees little, so attacks miss and dangers go unnoticed. | `on_attack` |
+| `status.burn` | Fire that keeps hurting until it is put out. | `each_tick` |
+| `status.charm` | Takes the side of whoever cast it. | `before_action` |
+| `status.chilled` | Stiff with cold, so everything takes longer. | `before_action` |
+| `status.confusion` | Mistakes friends for foes and the wrong way for the right one. | `before_action` |
+| `status.corrode` | Eats into armor, so it protects less with every hit. | `on_hit_taken` |
+| `status.curse` | A hex that weakens blessings and other help. | `on_aid` |
+| `status.disease` | An illness that spreads to people nearby. | `on_contact` |
+| `status.exhaust` | Drains stamina, so strength gives out early. | `each_tick` |
+| `status.fear` | Loses nerve and may run instead of acting. | `before_action` |
+| `status.immobilize` | Held in place: can act, but neither move nor retreat. | `on_move` |
+| `status.paralyze` | Muscles lock up, so an action may fail. | `before_action` |
+| `status.petrify` | Turns to stone and can do nothing until freed. | `before_action` |
+| `status.poison` | Venom that costs health until it is treated. | `each_tick` |
+| `status.rot` | Decaying flesh, so healing does less. | `on_heal` |
+| `status.silence` | Can neither cast spells nor call out orders. | `on_cast` |
+| `status.sleep` | Does nothing until something wakes them. | `before_action` |
+| `status.slow` | Moves slowly and falls behind the others. | `on_move` |
+| `status.stun` | Dazed, and loses an action. | `before_action` |
+
+## Entries Without Primitives
+Modules that are not `active` and planned entries have no primitives yet: their `effect` and `tradeOff` are words. Whoever makes one playable gives it primitives from this registry. The same goes for everything in List 2.
