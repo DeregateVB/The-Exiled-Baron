@@ -1,6 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { type ContentPack, content, validateContent } from '../src/index.ts';
 
+const flat = { landValue: 0, noise: 0, hazard: 0 } as const;
+const later = {
+  label: 'Later',
+  branch: 'Test',
+  minRank: 1,
+  status: 'planned',
+  effect: 'Some.',
+  tradeOff: 'Some.',
+  notes: 'Some.',
+} as const;
+
 /** The smallest pack that uses every kind of entry. */
 const valid = {
   activities: [
@@ -159,10 +170,33 @@ const valid = {
       coinCost: 1,
       stockCost: [{ itemId: 'item.turnip', quantity: 1 }],
       workTicks: 1,
-      beds: 0,
-      heat: { landValue: 0, noise: 0, hazard: 0 },
+      levelTable: {
+        beds: [0, 0, 0, 0, 1],
+        moduleSlots: [0, 1, 1, 1, 1],
+        upkeep: [0, 0, 0, 0, 0],
+        heat: [flat, flat, flat, flat, flat],
+      },
     },
   ],
+  modules: [
+    {
+      id: 'module.test',
+      label: 'Test',
+      attachesTo: ['building.test', 'zone.later'],
+      installedBy: ['job.later'],
+      otherInstallers: ['Owner'],
+      status: 'planned',
+      effect: 'Helps `job.test`.',
+      tradeOff: 'Costs.',
+      notes: 'See `craft.later`.',
+    },
+  ],
+  planned: {
+    jobs: [{ id: 'job.later', ...later }],
+    zones: [{ id: 'zone.later', ...later }],
+    buildings: [{ id: 'building.later', ...later, status: 'deferred' }],
+    crafts: [{ id: 'craft.later', ...later, status: 'deferred' }],
+  },
   tiers: [
     { id: 'tier.test', label: 'Test', minPopulation: 0, minBuildings: 0, maxHazard: 100, populationLimit: 5 },
     { id: 'tier.larger', label: 'Larger', minPopulation: 5, minBuildings: 1, maxHazard: 9, populationLimit: 9 },
@@ -284,6 +318,9 @@ const [dungeon] = valid.dungeons;
 const [loot] = dungeon.lootTable;
 const [ann, ben] = valid.cast;
 const [building] = valid.buildings;
+const { levelTable } = building;
+const [part] = valid.modules;
+const { planned } = valid;
 const [tier, largerTier] = valid.tiers;
 const [event] = valid.events;
 const { village, newcomers, progression } = valid;
@@ -426,6 +463,23 @@ describe('content validation', () => {
     ['a craft tier off the scale', { jobs: [{ ...job, craftTier: 1000 }] }, 'craftTier is above 999'],
     ['a fractional zone', { zones: [{ ...valid.zones[0], heat: { landValue: 0.5, noise: 0, hazard: 0 } }] }, 'zone.test: landValue must be'],
     ['a building in an unknown zone', { buildings: [{ ...building, zoneId: 'zone.gone' }] }, 'unknown zone.gone'],
+    ['a level table that is too short', { buildings: [{ ...building, levelTable: { ...levelTable, beds: [0, 0, 0, 0] as never } }] }, 'building.test: beds must have a value for each level from 1 to 5'],
+    ['heat for too many levels', { buildings: [{ ...building, levelTable: { ...levelTable, heat: [flat, flat, flat, flat, flat, flat] as never } }] }, 'building.test: heat must have a value for each level'],
+    ['a fractional bed at a higher level', { buildings: [{ ...building, levelTable: { ...levelTable, beds: [0, 0, 0.5, 0, 0] } }] }, 'beds at level 3 must be an integer'],
+    ['fractional heat at a higher level', { buildings: [{ ...building, levelTable: { ...levelTable, heat: [flat, flat, flat, flat, { ...flat, noise: 0.5 }] } }] }, 'building.test: noise must be an integer'],
+    ['a negative upkeep', { buildings: [{ ...building, levelTable: { ...levelTable, upkeep: [0, -1, 0, 0, 0] } }] }, 'upkeep at level 2 must be'],
+    ['a planned entry with the ID of a playable one', { planned: { ...planned, buildings: [{ ...planned.buildings[0], id: 'building.test' }] } }, 'building.test: duplicate ID'],
+    ['two modules with one ID', { modules: [part, part] }, 'module.test: duplicate ID'],
+    ['a module that fits nowhere known', { modules: [{ ...part, attachesTo: ['building.gone'] }] }, 'module.test: refers to unknown building.gone'],
+    ['a module for an unknown installer', { modules: [{ ...part, installedBy: ['job.gone'] }] }, 'module.test: refers to unknown job.gone'],
+    ['a module nobody installs', { modules: [{ ...part, installedBy: [], otherInstallers: [] }] }, 'someone to install it'],
+    ['a module that names a place twice', { modules: [{ ...part, attachesTo: ['building.test', 'building.test'] }] }, 'names a place or installer twice'],
+    ['a module that is playable before its building', { modules: [{ ...part, attachesTo: ['building.later'] }] }, 'module.test: is deferred exactly if'],
+    ['a deferred module for a playable building', { modules: [{ ...part, status: 'deferred' }] }, 'module.test: is deferred exactly if'],
+    ['an unknown status', { modules: [{ ...part, status: 'active' as never }] }, 'module.test: unknown status active'],
+    ['notes about something unknown', { planned: { ...planned, jobs: [{ ...planned.jobs[0], notes: 'See `building.gone`.' }] } }, 'job.later: refers to unknown building.gone'],
+    ['a planned entry without a trade-off', { planned: { ...planned, crafts: [{ ...planned.crafts[0], tradeOff: ' ' }] } }, 'craft.later: tradeOff is empty'],
+    ['a planned entry off the scale', { planned: { ...planned, zones: [{ ...planned.zones[0], minRank: 1000 }] } }, 'zone.later: minRank is above 999'],
     ['a free building', { buildings: [{ ...building, coinCost: 0 }] }, 'coinCost must be an integer of at least 1'],
     ['an instant building', { buildings: [{ ...building, workTicks: 0 }] }, 'workTicks must be an integer of at least 1'],
     [
@@ -496,5 +550,41 @@ describe('content validation', () => {
     ],
   ])('rejects %s', (_, change, message) => {
     expect(validateContent({ ...valid, ...change }).join('\n')).toContain(message);
+  });
+});
+
+describe('the catalogue from List 1', () => {
+  const { jobs, zones, buildings, crafts } = content.planned;
+
+  it('has every entry that is not playable yet, and hovercraft only as deferred', () => {
+    expect([jobs, zones, buildings, crafts, content.modules].map((list) => list.length)).toEqual([24, 5, 73, 5, 102]);
+    const deferred = [...jobs, ...zones, ...buildings, ...crafts].filter(({ status }) => status === 'deferred');
+    expect(deferred.map(({ id }) => id).sort()).toEqual([
+      'building.beacon_pylon', 'building.courier_roost', 'building.fuel_depot', 'building.hover_dock_ramp',
+      'building.hover_hangar', 'building.hover_pad', 'building.hover_yard', 'building.quarantine_pad',
+      'building.salvage_crane', 'building.wind_vane_tower', 'craft.escort_hover', 'craft.hauler_hover',
+      'craft.rescue_hover', 'craft.skiff_hover', 'craft.survey_hover',
+    ]);
+  });
+
+  it('leads the herb basin to the bathhouse that exists', () => {
+    const basin = content.modules.find(({ id }) => id === 'module.bath_herb_steep');
+    expect(basin?.attachesTo).toEqual(['building.hot_springs_bath', 'building.infirmary']);
+  });
+
+  it('leaves the playable buildings as they were at level 1', () => {
+    // Beds and heat from before there were levels (Batch 9).
+    expect(
+      content.buildings.map(({ id, levelTable: { beds, heat, upkeep } }) => [id, beds[0], ...Object.values(heat[0]), upkeep[0]]),
+    ).toEqual([
+      ['building.cottage', 4, 4, 2, -2, 0],
+      ['building.farmstead', 2, 4, 2, -4, 0],
+      ['building.guild_hall', 0, 8, 8, -6, 0],
+      ['building.longhouse', 12, 6, 6, -4, 0],
+      ['building.market_square', 0, 12, 12, 0, 0],
+      ['building.smithy', 0, 4, 16, 4, 0],
+      ['building.watchtower', 0, 2, 0, -16, 0],
+      ['building.well', 0, 8, 2, -2, 0],
+    ]);
   });
 });

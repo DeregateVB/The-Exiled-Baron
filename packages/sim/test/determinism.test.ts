@@ -8,7 +8,7 @@ const TOTAL_TICKS = 2000;
  * Reference for the scripted run below. It must only change when simulation
  * behaviour or the state shape changes on purpose; update it in that same commit.
  */
-const REFERENCE_HASH = 'c2cddbdb3f5be43d';
+const REFERENCE_HASH = '640d8951ff530443';
 
 /** Two commands are queued while running and three while paused, two of those in one pause. */
 function scriptedRun(overrides: Partial<typeof options> = {}): Simulation {

@@ -294,6 +294,8 @@ const plot = object<Plot>({
   y: count,
   zoneId: nullable(zoneId),
   buildingId: nullable(buildingId),
+  level: atLeastOne,
+  moduleIds: list(text(/^module\./)),
   roadTo: list(plotId),
   riverTo: list(plotId),
 });

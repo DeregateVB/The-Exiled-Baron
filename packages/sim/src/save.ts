@@ -6,6 +6,7 @@ import type {
   GiftId,
   ItemId,
   JobId,
+  ModuleId,
   NeedId,
   PerkId,
   RecipeId,
@@ -101,6 +102,8 @@ export type SaveRepair =
   | { readonly type: 'dungeonRemoved'; readonly dungeonId: DungeonId }
   /** It is gone from every plot, and projects for it were refunded in full. */
   | { readonly type: 'buildingRemoved'; readonly buildingId: BuildingId }
+  /** It is gone from the building that had it. */
+  | { readonly type: 'moduleRemoved'; readonly plotId: number; readonly moduleId: ModuleId }
   /** Its plots have no zone now, or that of the building on them. */
   | { readonly type: 'zoneRemoved'; readonly zoneId: ZoneId }
   /** The settlement starts again from the smallest tier and rises on the next day. */
@@ -274,8 +277,20 @@ function dropRemovedDistricts(world: WorldState, content: ContentPack, repairs: 
       }
       for (const plot of plots.filter((entry) => entry.buildingId === buildingId)) {
         plot.buildingId = null;
+        plot.level = 1;
+        plot.moduleIds = [];
       }
     }
+  }
+  const moduleIds = new Set<string>(content.modules.map(({ id }) => id));
+  for (const plot of plots) {
+    plot.moduleIds = plot.moduleIds.filter((moduleId) => {
+      const known = moduleIds.has(moduleId);
+      if (!known) {
+        repairs.push({ type: 'moduleRemoved', plotId: plot.id, moduleId });
+      }
+      return known;
+    });
   }
   const zoneIds = new Set(plots.flatMap(({ zoneId }) => (zoneId === null ? [] : [zoneId])));
   for (const zoneId of [...zoneIds].sort()) {

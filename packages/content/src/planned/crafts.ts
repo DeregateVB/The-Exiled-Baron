@@ -1,0 +1,55 @@
+import type { CraftId, PlannedDef } from '../types.ts';
+
+/** Hovercraft. All of them belong to the late era, so they are deferred. */
+export const plannedCrafts: readonly PlannedDef<CraftId>[] = [
+  {
+    id: 'craft.skiff_hover',
+    label: 'Courier Hover-Skiff',
+    branch: 'Transit / Hover',
+    minRank: 90,
+    status: 'deferred',
+    effect: 'Light repulsor craft skimming roadless marshes and river flats for urgent dispatches and samples.',
+    tradeOff: 'Tiny cargo bay; crosswinds or rough scree flip light hulls and lose courier pouches.',
+    notes: 'Late-era Step 6–7+ hook.',
+  },
+  {
+    id: 'craft.hauler_hover',
+    label: 'Bulk Hover-Barge',
+    branch: 'Transit / Hover',
+    minRank: 150,
+    status: 'deferred',
+    effect: 'Heavy lift-skirt barge carrying ore, timber, and grain over mud, snow, and broken roads.',
+    tradeOff: 'Guzzles fuel/crystal cells; skirt tears strand massive loads far from rescue range.',
+    notes: 'Late-era Step 6–7+ hook.',
+  },
+  {
+    id: 'craft.escort_hover',
+    label: 'Skirmish Hover-Cutter',
+    branch: 'Transit / Hover',
+    minRank: 140,
+    status: 'deferred',
+    effect: 'Armed patrol craft shadowing caravans and clearing small bandit or beast packs from flanks.',
+    tradeOff: 'Loud whine alerts deep-forest predators; fragile power core explodes on heavy hits.',
+    notes: 'Late-era Step 6–7+ hook.',
+  },
+  {
+    id: 'craft.rescue_hover',
+    label: 'Med-Evac Hover-Sled',
+    branch: 'Transit / Hover',
+    minRank: 120,
+    status: 'deferred',
+    effect: 'Rapidly extracts wounded parties from dungeon mouths and frontier ridges before death ticks.',
+    tradeOff: 'Minimal armor and strict weight cap; leaving gear behind breeds resentment and loss.',
+    notes: 'Late-era Step 6–7+ hook.',
+  },
+  {
+    id: 'craft.survey_hover',
+    label: 'Survey Hover-Pod',
+    branch: 'Transit / Hover',
+    minRank: 100,
+    status: 'deferred',
+    effect: 'Maps elevation, monster heat, and hidden ruins above canopy without tripping ground traps.',
+    tradeOff: 'Fog, ash, or canopy cover blinds sensors; misread readings send expeditions into ambushes.',
+    notes: 'Late-era Step 6–7+ hook.',
+  },
+];

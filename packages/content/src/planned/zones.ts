@@ -1,0 +1,55 @@
+import type { ZoneId, PlannedDef } from '../types.ts';
+
+/** Zones that plots cannot have yet. */
+export const plannedZones: readonly PlannedDef<ZoneId>[] = [
+  {
+    id: 'zone.residential',
+    label: 'Residential District',
+    branch: 'District / Housing',
+    minRank: 1,
+    status: 'planned',
+    effect: 'Designates plots for cottages and longhouses; converts free beds into anchored residents and families.',
+    tradeOff: 'Sensitive to noise and hazard heat; placing near forges or gates tanks morale and land value.',
+    notes: 'Core V1 zoning intent alongside build queues.',
+  },
+  {
+    id: 'zone.guild_craft',
+    label: 'Guild & Craft Quarter',
+    branch: 'District / Economy',
+    minRank: 1,
+    status: 'planned',
+    effect: 'Clusters workshops, dismantlers, and guild counters to speed input/output handoffs and commerce.',
+    tradeOff: 'Generates heavy noise and soot heat; drags down adjacent housing value without buffers.',
+    notes: 'Anchors `building.smithy`, `building.guild_hall`, and market stalls.',
+  },
+  {
+    id: 'zone.agrarian',
+    label: 'Agrarian Flats',
+    branch: 'District / Supply',
+    minRank: 1,
+    status: 'planned',
+    effect: 'Supports farms, pastures, and drying sheds to stabilize local rations and raw hide/fiber flow.',
+    tradeOff: 'Requires open ground and low hazard; vulnerable to raids, weather, and monster overflow.',
+    notes: 'Feeds `job.farmhand` and buffers caravan food reliance.',
+  },
+  {
+    id: 'zone.fortification',
+    label: 'Fortification Belt',
+    branch: 'District / Defense',
+    minRank: 50,
+    status: 'planned',
+    effect: 'Reserves corridors for palisades, watchtowers, gatehouses, and choke points against frontier threats.',
+    tradeOff: 'Eats stone, timber, and prime expansion space; under-maintained seams fail during tides.',
+    notes: 'Pairs with `job.wall_engineer` and `job.marshal`.',
+  },
+  {
+    id: 'zone.quarantine',
+    label: 'Restricted / Quarantine',
+    branch: 'District / Hazard',
+    minRank: 80,
+    status: 'planned',
+    effect: 'Seals off cursed plots, infected wards, monster-blighted ground, or dangerous Undercroft seams.',
+    tradeOff: 'Deadens land value and blocks shortest travel paths; reduces contagion or breach spread.',
+    notes: 'Used for high-stakes omens, plagues, and dungeon overflow.',
+  },
+];

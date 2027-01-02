@@ -1,4 +1,12 @@
-import { content as gameContent, type ContentPack, type EventDef, HEAT_MAX as CONTENT_HEAT_MAX } from '@exiled-baron/content';
+import {
+  type BuildingDef,
+  content as gameContent,
+  type ContentPack,
+  type EventDef,
+  HEAT_MAX as CONTENT_HEAT_MAX,
+  type LevelTable,
+  MAX_BUILDING_LEVEL as CONTENT_MAX_BUILDING_LEVEL,
+} from '@exiled-baron/content';
 import { describe, expect, it } from 'vitest';
 import {
   coinsInProjects,
@@ -6,12 +14,18 @@ import {
   CommandError,
   HEAT_MAX,
   MAX_BUILDERS,
+  MAX_BUILDING_LEVEL,
   MAX_PEOPLE,
   replay,
   Simulation,
   type WorldState,
 } from '../src/index.ts';
-import { districtContent, marketContent, runTicks } from './fixture.ts';
+import { districtContent, marketContent, runTicks, sameAtEveryLevel } from './fixture.ts';
+
+const withBeds = (building: BuildingDef, beds: number): BuildingDef => ({
+  ...building,
+  levelTable: sameAtEveryLevel(beds, building.levelTable.heat[0]),
+});
 
 const start = (content: ContentPack = districtContent, population = 4, treasury = 100): Simulation =>
   new Simulation({ seed: 5, population, content, treasury, stock: { 'item.turnip': 10 } });
@@ -56,10 +70,10 @@ const buildersIn = ({ world }: Simulation): number[] =>
 
 describe('the land', () => {
   it('has places and links as numbers, and the buildings that stand from the start', () => {
-    const plot = { zoneId: null, buildingId: null, roadTo: [], riverTo: [] };
+    const plot = { zoneId: null, buildingId: null, level: 1, moduleIds: [], roadTo: [], riverTo: [] };
     expect(start().world.plots).toEqual([
       { ...plot, id: 1, x: 0, y: 0, roadTo: [2] },
-      { id: 2, x: 1, y: 0, zoneId: 'zone.home', buildingId: 'building.hut', roadTo: [1, 3], riverTo: [] },
+      { id: 2, x: 1, y: 0, zoneId: 'zone.home', buildingId: 'building.hut', level: 1, moduleIds: [], roadTo: [1, 3], riverTo: [] },
       { ...plot, id: 3, x: 2, y: 0, roadTo: [2], riverTo: [6] },
       { ...plot, id: 4, x: 0, y: 1 },
       { ...plot, id: 5, x: 1, y: 1 },
@@ -85,11 +99,105 @@ describe('the land', () => {
       ...districtContent,
       buildings: districtContent.buildings.map((building) => ({
         ...building,
-        heat: { landValue: 500, noise: 0, hazard: -500 },
+        levelTable: sameAtEveryLevel(0, { landValue: 500, noise: 0, hazard: -500 }),
       })),
     };
     expect(HEAT_MAX).toBe(CONTENT_HEAT_MAX);
     expect(start(extreme).plotHeat()[0]).toEqual({ landValue: HEAT_MAX, noise: 6, hazard: 0 });
+  });
+});
+
+describe('building levels and modules', () => {
+  const grades = {
+    beds: [4, 5, 6, 7, 9],
+    moduleSlots: [1, 2, 3, 4, 5],
+    upkeep: [0, 1, 2, 3, 4],
+    heat: [1, 2, 3, 4, 5].map((level) => ({ landValue: 6 * level, noise: 3, hazard: -5 })),
+  } as unknown as LevelTable;
+  const graded: ContentPack = {
+    ...idle,
+    buildings: idle.buildings.map((building) => ({ ...building, levelTable: grades })),
+    modules: [
+      {
+        id: 'module.oven',
+        label: 'Oven',
+        attachesTo: ['building.hut'],
+        installedBy: ['job.chief'],
+        otherInstallers: [],
+        status: 'planned',
+        effect: 'Warm.',
+        tradeOff: 'Smoky.',
+        notes: 'None.',
+      },
+    ],
+  };
+  /** Nothing in the game raises a level yet, so the test does. */
+  const raised = (level: number): Simulation => {
+    const simulation = start(graded);
+    Object.assign((simulation.world as WorldState).plots[1] ?? {}, { level, moduleIds: ['module.oven'] });
+    return simulation;
+  };
+
+  it('beds and heat follow the level through the table', () => {
+    expect(MAX_BUILDING_LEVEL).toBe(CONTENT_MAX_BUILDING_LEVEL);
+    expect([1, 2, 3, 4, 5].map((level) => raised(level).villageStats().beds)).toEqual([4, 5, 6, 7, 9]);
+    const landValue = (level: number): (number | undefined)[] =>
+      raised(level).plotHeat().slice(0, 2).map((heat) => heat.landValue);
+    expect(landValue(1)).toEqual([21, 28]);
+    expect(landValue(5)).toEqual([33, 52]);
+  });
+
+  it('survive saving, and the hash covers both', () => {
+    const simulation = raised(3);
+    const loaded = new Simulation({ save: simulation.exportSave(), content: graded });
+    expect(loaded.repairs).toEqual([]);
+    expect(loaded.world.plots[1]).toMatchObject({ level: 3, moduleIds: ['module.oven'] });
+    expect(loaded.hash()).toBe(simulation.hash());
+    expect(new Set([start(graded), raised(1), raised(3)].map((run) => run.hash())).size).toBe(3);
+  });
+
+  it('do not depend on the words of a module, a building or a planned entry', () => {
+    const reworded: ContentPack = {
+      ...graded,
+      buildings: graded.buildings.map((building) => ({ ...building, label: 'Other' })),
+      modules: graded.modules.map((entry) => ({ ...entry, label: 'Other', effect: 'Other.', notes: 'Other.' })),
+      planned: gameContent.planned,
+    };
+    const [one, other] = [graded, reworded].map((content) => {
+      const simulation = start(content);
+      runTicks(simulation, 300);
+      return simulation.hash();
+    });
+    expect(one).toBe(other);
+  });
+
+  it('go with a building or module that content no longer has', () => {
+    const save = raised(3).exportSave();
+    const bare = new Simulation({ save, content: { ...graded, modules: [] } });
+    expect(bare.repairs).toEqual([{ type: 'moduleRemoved', plotId: 2, moduleId: 'module.oven' }]);
+    expect(bare.world.plots[1]).toMatchObject({ buildingId: 'building.hut', level: 3, moduleIds: [] });
+    const gone = new Simulation({ save, content: { ...graded, buildings: [] } });
+    expect(gone.world.plots[1]).toMatchObject({ buildingId: null, level: 1, moduleIds: [] });
+    expect(() => gone.exportSave()).not.toThrow();
+  });
+
+  it('planned zones, buildings and jobs cannot be used in orders', () => {
+    const simulation = new Simulation({ seed: 1, population: 10, content: gameContent, treasury: 999 });
+    const before = structuredClone(simulation.world.plots);
+    for (const [command, code] of [
+      [{ type: 'setZone', plotId: 1, zoneId: 'zone.agrarian' }, 'unknown_zone'],
+      [{ type: 'queueBuild', plotId: 1, buildingId: 'building.tavern' }, 'unknown_building'],
+      [{ type: 'appoint', personId: 9, jobId: 'job.treasurer', mandateScope: 'self', budgetCap: 0, riskTolerance: 1 }, 'unknown_job'],
+    ] as const) {
+      let refused: unknown = null;
+      try {
+        simulation.enqueue(command);
+      } catch (error) {
+        refused = (error as CommandError).code;
+      }
+      expect(refused).toBe(code);
+    }
+    expect(simulation.world.plots).toEqual(before);
   });
 });
 
@@ -274,7 +382,7 @@ describe('living events', () => {
     const simulation = start(
       {
         ...withEvent({ id: 'welcome_newcomer' }),
-        buildings: quiet.buildings.map((building) => ({ ...building, beds: 6 })),
+        buildings: quiet.buildings.map((building) => withBeds(building, 6)),
       },
       4,
     );
@@ -295,7 +403,7 @@ describe('living events', () => {
   it('bring nobody beyond the limit of the tier or of the world', () => {
     const roomy: ContentPack = {
       ...withEvent({ id: 'welcome_newcomer' }),
-      buildings: quiet.buildings.map((building) => ({ ...building, beds: 500 })),
+      buildings: quiet.buildings.map((building) => withBeds(building, 500)),
     };
     const camp = start(roomy, 6);
     runTicks(camp, 300);
@@ -376,7 +484,7 @@ describe('living events', () => {
 describe('determinism and saves', () => {
   const eventful: ContentPack = {
     ...districtContent,
-    buildings: districtContent.buildings.map((building) => ({ ...building, beds: building.beds * 2 })),
+    buildings: districtContent.buildings.map((building) => withBeds(building, building.levelTable.beds[0] * 2)),
     tiers: districtContent.tiers.map((tier) => ({ ...tier, maxHazard: 100 })),
     events: [
       { id: 'event.guest', label: 'Guest', chance: 30, chancePerHazard: 0, minTierId: null, effect: { id: 'welcome_newcomer' } },
@@ -407,7 +515,7 @@ describe('determinism and saves', () => {
     expect(new Set(run.districtReports.map((entry) => (entry.type === 'event' ? entry.eventId : entry.type))).size).toBe(6);
     expect(coinsHeld(run)).toBe(run.world.moneyIssued);
     /** As in determinism.test.ts: changes only together with behaviour or the state shape, on purpose. */
-    expect(run.hash()).toBe('1eaadbce7918f137');
+    expect(run.hash()).toBe('f31aa4139fcf7852');
 
     const shuffled = start({
       ...eventful,

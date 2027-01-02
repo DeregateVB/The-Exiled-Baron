@@ -225,6 +225,21 @@ describe('state rules', () => {
       ({ plots }) => Object.assign(plots[0] ?? {}, { roadTo: [2] }),
       'plot 1 has a broken link to plot 2',
     ],
+    [
+      'a module that does not fit',
+      ({ plots }) => Object.assign(plots[7] ?? {}, { moduleIds: ['module.well_winch'] }),
+      'plot 8 has module.well_winch, which is unknown or does not fit there',
+    ],
+    [
+      'more modules than slots',
+      ({ plots }) => Object.assign(plots[7] ?? {}, { moduleIds: ['module.fire_bucket_rack', 'module.hearth_stone', 'module.patron_shrine'] }),
+      'plot 8 has more modules than slots',
+    ],
+    [
+      'a level that does not exist',
+      ({ plots }) => Object.assign(plots[7] ?? {}, { level: 6 }),
+      'plot 8 has a building of level 6',
+    ],
     ['an unknown tier', (w) => (w.tierId = 'tier.gone'), 'the settlement has the unknown tier.gone'],
     [
       'building without a project',

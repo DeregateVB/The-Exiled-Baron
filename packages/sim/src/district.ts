@@ -2,6 +2,8 @@ import type {
   BuildingId,
   Heat,
   ItemId,
+  ModuleId,
+  PerLevel,
   PlotLink,
   TierId,
   VillageDef,
@@ -13,6 +15,8 @@ import type { WorldState } from './world.ts';
 
 /** Land value, noise and hazard of a plot run from 0 to this. */
 export const HEAT_MAX = 100;
+/** Buildings have a level from 1 to this. */
+export const MAX_BUILDING_LEVEL = 5;
 
 /** A piece of land. Plots never come or go, and the layout belongs to the world, not to content. */
 export interface Plot {
@@ -24,6 +28,10 @@ export interface Plot {
   zoneId: ZoneId | null;
   /** What stands there. Null while it is empty, also while something is being built. */
   buildingId: BuildingId | null;
+  /** Of the building, from 1 to MAX_BUILDING_LEVEL. Always 1 while there is none. */
+  level: number;
+  /** Installed in the building, in ascending ID order, each at most once. */
+  moduleIds: ModuleId[];
   /** The plots that a road or river leads to from here, in ascending ID order. */
   readonly roadTo: readonly number[];
   readonly riverTo: readonly number[];
@@ -80,6 +88,8 @@ export function layOutPlots(
       y: Math.floor(index / columns),
       zoneId: buildingId === null ? null : zoneOf(buildingId),
       buildingId,
+      level: 1,
+      moduleIds: [],
       roadTo: linkedTo(id, roads),
       riverTo: linkedTo(id, rivers),
     };
@@ -90,6 +100,11 @@ function linkedTo(id: number, links: readonly PlotLink[]): number[] {
   return links
     .flatMap(([a, b]) => (a === id ? [b] : b === id ? [a] : []))
     .sort((a, b) => a - b);
+}
+
+/** The value for the level of a building. */
+export function atLevel<T>(table: PerLevel<T>, level: number): T {
+  return table[level - 1] ?? table[0];
 }
 
 function touches(a: Plot, b: Plot): boolean {
@@ -103,8 +118,10 @@ function touches(a: Plot, b: Plot): boolean {
 export function heatOfPlots({ plots }: Pick<WorldState, 'plots'>, content: SimContent): Heat[] {
   const { baseHeat, roadHeat, riverHeat } = content.village;
   return plots.map((plot) => {
-    const buildingHeat = ({ buildingId }: Plot): Heat | undefined =>
-      buildingId === null ? undefined : content.buildingById.get(buildingId)?.heat;
+    const buildingHeat = ({ buildingId, level: reached }: Plot): Heat | undefined => {
+      const building = buildingId === null ? undefined : content.buildingById.get(buildingId);
+      return building && atLevel(building.levelTable.heat, reached);
+    };
     const here = [
       baseHeat,
       plot.roadTo.length > 0 ? roadHeat : undefined,
@@ -123,11 +140,16 @@ export function heatOfPlots({ plots }: Pick<WorldState, 'plots'>, content: SimCo
 }
 
 export function villageStats(world: Readonly<WorldState>, content: SimContent): VillageStats {
-  const standing = world.plots.flatMap(({ buildingId }) => (buildingId === null ? [] : [buildingId]));
+  const standing = world.plots.flatMap(({ buildingId, level }) =>
+    buildingId === null ? [] : [{ building: content.buildingById.get(buildingId), level }],
+  );
   const hazard = heatOfPlots(world, content).reduce((sum, heat) => sum + heat.hazard, 0);
   return {
     population: world.people.filter(({ alive }) => alive).length,
-    beds: standing.reduce((sum, id) => sum + (content.buildingById.get(id)?.beds ?? 0), 0),
+    beds: standing.reduce(
+      (sum, { building, level }) => sum + (building ? atLevel(building.levelTable.beds, level) : 0),
+      0,
+    ),
     buildings: standing.length,
     averageHazard: Math.floor(hazard / Math.max(world.plots.length, 1)),
   };
@@ -148,7 +170,7 @@ export function findDistrictProblems({
   const places = new Set<string>();
   let previousId = 0;
   for (const plot of plots) {
-    const { id, x, y, zoneId, buildingId } = plot;
+    const { id, x, y, zoneId, buildingId, level, moduleIds } = plot;
     if (id <= previousId || places.has(`${x},${y}`)) {
       problems.push(`plot ${id} is out of order or in the place of another`);
     }
@@ -156,6 +178,15 @@ export function findDistrictProblems({
     places.add(`${x},${y}`);
     if (buildingId !== null && zoneId === null) {
       problems.push(`plot ${id} has ${buildingId} but no zone`);
+    }
+    if (level < 1 || level > MAX_BUILDING_LEVEL) {
+      problems.push(`plot ${id} has a building of level ${level}`);
+    }
+    if (buildingId === null && (level !== 1 || moduleIds.length > 0)) {
+      problems.push(`plot ${id} has a level or modules but no building`);
+    }
+    if (moduleIds.some((moduleId, index) => index > 0 && moduleId <= (moduleIds[index - 1] ?? ''))) {
+      problems.push(`plot ${id} lists its modules out of order or twice`);
     }
     for (const field of ['roadTo', 'riverTo'] as const) {
       plot[field].forEach((otherId, index) => {

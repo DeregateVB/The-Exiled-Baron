@@ -9,6 +9,8 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 | `consume_on_use` | Decrement integer stock/charge on activation | `amount` | Planned |
 | `cooldown` | Gate repeat activation by tick count | `ticks` | Planned |
 | `cost` | Require integer currency/item payment | `resourceId`, `amount` | Planned |
+| `module_slots` | How many modules fit into a building. For each level in the `levelTable` of buildings; checked by `sim:check`, but nothing installs modules yet | count | Data only (Batch 11) |
+| `upkeep` | Coins per day that a building costs. For each level in the `levelTable` of buildings; nothing collects it yet | coins | Data only (Batch 11) |
 
 ## Active Primitives
 | ID | Description | Parameters | Status |
@@ -22,8 +24,8 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 | `be_away` | Marks the activity of a party that is away. Nobody can choose it, and the expedition decides how long it lasts. The field `effect` of activities | none | Active (Batch 7) |
 | `run_recipe` | Finishing the activity turns goods from the village stock into others, as one of the recipes of this kind says. Offered once per recipe that the person can do; the recipe decides how long it takes. The field `effect` of activities | `kind` (`craft` or `dismantle`) | Active (Batch 8) |
 | `build_project` | Adds a tick of work to the oldest building project in every tick. Only offered while there is one and fewer than 3 people build. The field `effect` of activities | none | Active (Batch 9) |
-| `heat` | Changes the land value, noise and hazard of a plot. Zones count on their own plot, buildings also with half on the plots next to it. A field of zones and buildings | `landValue`, `noise`, `hazard` (may be negative) | Active (Batch 9) |
-| `beds` | How many people can live in a building. A field of buildings | count | Active (Batch 9) |
+| `heat` | Changes the land value, noise and hazard of a plot. Zones count on their own plot, buildings also with half on the plots next to it. A field of zones, and for each level in the `levelTable` of buildings | `landValue`, `noise`, `hazard` (may be negative) | Active (Batch 9) |
+| `beds` | How many people can live in a building. For each level in the `levelTable` of buildings | count | Active (Batch 9) |
 | `welcome_newcomer` | Someone new arrives, if there is a free bed and the tier allows it. The field `effect` of events | none | Active (Batch 9) |
 | `tax_purses` | Moves a share of every living person's purse to the treasury. The field `effect` of events | `percent` | Active (Batch 9) |
 | `mint_toll` | Creates coins in the treasury, more with a higher land value along the roads, and raises `moneyIssued`. The field `effect` of events | `coins`, `landValuePerCoin` | Active (Batch 9) |
@@ -45,3 +47,5 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 Conditions for `when`: `in_dungeon` (`dungeonId`), `ally_harmed` (`ticks`: a friend or someone of their party was injured or died that recently) and `towards_stranger` (the other person is not a friend). New perks, gifts and traits need only an entry in content, as long as these effects and conditions are enough.
 
 Traits, jobs and mandates steer hiring and skimming through the points of `activity_scores`. `trait.greedy` is nothing but scores for `activity.skim` and `activity.muster`. The points for loyalty and risk tolerance are constants in `packages/sim/src/mind-system.ts`.
+
+Modules and planned entries have no primitives yet: their `effect` and `tradeOff` are words. Whoever makes one playable gives it primitives from this registry.

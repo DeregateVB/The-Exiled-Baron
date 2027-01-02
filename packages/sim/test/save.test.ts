@@ -197,7 +197,7 @@ describe('rejected saves', () => {
     budgetCap: 0,
     riskTolerance: 1,
   };
-  const plot = { id: 1, x: 0, y: 0, zoneId: null, buildingId: null, roadTo: [], riverTo: [] };
+  const plot = { id: 1, x: 0, y: 0, zoneId: null, buildingId: null, level: 1, moduleIds: [], roadTo: [], riverTo: [] };
   const project = { plotId: 1, buildingId: 'building.hut', coins: 5, goods: {}, workDone: 0, workTicks: 9 };
   const firstRole = ({ data }: Envelope): Record<string, unknown> => data.world.appointments[0] ?? {};
 
@@ -268,6 +268,11 @@ describe('rejected saves', () => {
     ['a visit without a tick', ({ data }) => (data.world.lastCaravanVisit = { bought: {}, sold: {} })],
     ['an unknown kind of zone', ({ data }) => (data.world.plots = [{ ...plot, zoneId: 'meadow' }])],
     ['a building without a zone', ({ data }) => (data.world.plots = [{ ...plot, buildingId: 'building.hut' }])],
+    ['a building of level 0', ({ data }) => (data.world.plots = [{ ...plot, level: 0 }])],
+    ['a building above the highest level', ({ data }) => (data.world.plots = [{ ...plot, zoneId: 'zone.home', buildingId: 'building.hut', level: 6 }])],
+    ['a level without a building', ({ data }) => (data.world.plots = [{ ...plot, level: 2 }])],
+    ['a module without a building', ({ data }) => (data.world.plots = [{ ...plot, moduleIds: ['module.oven'] }])],
+    ['the same module twice', ({ data }) => (data.world.plots = [{ ...plot, zoneId: 'zone.home', buildingId: 'building.hut', moduleIds: ['module.oven', 'module.oven'] }])],
     ['a road to nowhere', ({ data }) => (data.world.plots = [{ ...plot, roadTo: [2] }])],
     ['a project nowhere', ({ data }) => (data.world.projects = [{ ...project, plotId: 2 }])],
     ['a project on a plot without a zone', ({ data }) => (data.world.projects = [project])],
@@ -292,7 +297,7 @@ describe('old saves', () => {
   // Real files, never edited: each was written by running the merged code of its batch.
   // Version 0 (commit d3c51f5) used this package's test activities and 8 people,
   // versions 1 (commit bae7b00), 2 (commit bfbfe22), 3 (commit 9edc51b), 4 (commit ea75d83)
-  // 5 (commit 6a5629b) and 6 (commit e5ae8e7) the shipped game with 10 people.
+  // 5 (commit 6a5629b), 6 (commit e5ae8e7) and 7 (commit 43e87fe) the shipped game with 10 people.
   // All have 2 orders waiting.
   const v0 = readFixture('save-v0.json');
   const v1 = readFixture('save-v1.json');
@@ -301,23 +306,25 @@ describe('old saves', () => {
   const v4 = readFixture('save-v4.json');
   const v5 = readFixture('save-v5.json');
   const v6 = readFixture('save-v6.json');
+  const v7 = readFixture('save-v7.json');
   const v0Content = { ...gameContent, activities: fixtureContent.activities };
   const cases = [
-    { version: 0, save: v0, content: v0Content, migratedHash: '63e0c816ae833098', hashInVersion6: 'd78a77999479dca8', hashInVersion5: '9904f0c30ee91b83', hashInVersion4: '2e28ab889eadc450', hashInVersion3: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
-    { version: 1, save: v1, content: gameContent, migratedHash: '1793f0ceb022a4ca', hashInVersion6: '8d3ebfee5d9f95d2', hashInVersion5: 'ca3738760a93128a', hashInVersion4: 'c791e844d6e8d8fa', hashInVersion3: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
-    { version: 2, save: v2, content: gameContent, migratedHash: 'e86efb84bb6ac314', hashInVersion6: 'cfc386164272f37c', hashInVersion5: 'd914d09f33b8e7c8', hashInVersion4: 'd4b09ab72919881b', hashInVersion3: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
-    { version: 3, save: v3, content: gameContent, migratedHash: '06e82b320c7b4d44', hashInVersion6: '0e68382655ddf013', hashInVersion5: 'fec3570cd953e4d8', hashInVersion4: 'ebec0ba1f12bf003', hashInVersion3: 'a675b7e0cd9a7e4a', hashInVersion2: null },
-    { version: 4, save: v4, content: gameContent, migratedHash: '3b7ee0f7b81c2edb', hashInVersion6: '2dd711d1160055be', hashInVersion5: '0a5ac18412d0b7fb', hashInVersion4: 'fd4dd4d48986019b', hashInVersion3: null, hashInVersion2: null },
-    { version: 5, save: v5, content: gameContent, migratedHash: 'cb2b06eb38348dec', hashInVersion6: '709df51b3712ebcb', hashInVersion5: 'cfa9e337e7f07c9d', hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
-    { version: 6, save: v6, content: gameContent, migratedHash: '59309ee2eeb6f5a8', hashInVersion6: '5184cb5507e12542', hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
+    { version: 0, save: v0, content: v0Content, migratedHash: '1275acb20f8d8f7e', hashInVersion7: '63e0c816ae833098', hashInVersion6: 'd78a77999479dca8', hashInVersion5: '9904f0c30ee91b83', hashInVersion4: '2e28ab889eadc450', hashInVersion3: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
+    { version: 1, save: v1, content: gameContent, migratedHash: '472e99bb1b0761d8', hashInVersion7: '1793f0ceb022a4ca', hashInVersion6: '8d3ebfee5d9f95d2', hashInVersion5: 'ca3738760a93128a', hashInVersion4: 'c791e844d6e8d8fa', hashInVersion3: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
+    { version: 2, save: v2, content: gameContent, migratedHash: 'e439c5d0c500f92a', hashInVersion7: 'e86efb84bb6ac314', hashInVersion6: 'cfc386164272f37c', hashInVersion5: 'd914d09f33b8e7c8', hashInVersion4: 'd4b09ab72919881b', hashInVersion3: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
+    { version: 3, save: v3, content: gameContent, migratedHash: 'a253e39970b7c4b1', hashInVersion7: '06e82b320c7b4d44', hashInVersion6: '0e68382655ddf013', hashInVersion5: 'fec3570cd953e4d8', hashInVersion4: 'ebec0ba1f12bf003', hashInVersion3: 'a675b7e0cd9a7e4a', hashInVersion2: null },
+    { version: 4, save: v4, content: gameContent, migratedHash: '75feccb87bbe9def', hashInVersion7: '3b7ee0f7b81c2edb', hashInVersion6: '2dd711d1160055be', hashInVersion5: '0a5ac18412d0b7fb', hashInVersion4: 'fd4dd4d48986019b', hashInVersion3: null, hashInVersion2: null },
+    { version: 5, save: v5, content: gameContent, migratedHash: 'c30ab27ab3714e74', hashInVersion7: 'cb2b06eb38348dec', hashInVersion6: '709df51b3712ebcb', hashInVersion5: 'cfa9e337e7f07c9d', hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
+    { version: 6, save: v6, content: gameContent, migratedHash: '3b0e210acf68fa17', hashInVersion7: '59309ee2eeb6f5a8', hashInVersion6: '5184cb5507e12542', hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
+    { version: 7, save: v7, content: gameContent, migratedHash: '6f5a8d60bfcc699c', hashInVersion7: '3c32a219d67b89d5', hashInVersion6: null, hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
   ];
 
   it('covers every version before the current one', () => {
     expect(cases.map(({ version }) => version)).toEqual([...Array(SAVE_VERSION).keys()]);
-    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
   });
 
-  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion6, hashInVersion5, hashInVersion4, hashInVersion3, hashInVersion2 }) => {
+  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion7, hashInVersion6, hashInVersion5, hashInVersion4, hashInVersion3, hashInVersion2 }) => {
     const old = JSON.parse(save).data.world;
     const load = (): Simulation => new Simulation({ save, content: packed });
 
@@ -334,15 +341,33 @@ describe('old saves', () => {
         treasury: old.treasury ?? 0,
         moneyIssued: old.moneyIssued ?? 0,
         stock: old.stock ?? {},
-        ...(version === 6 && { plots: old.plots, projects: old.projects, tierId: old.tierId, bounties: old.bounties }),
+        ...(version >= 6 && { plots: old.plots, projects: old.projects, tierId: old.tierId, bounties: old.bounties }),
       });
       expect(simulation.repairs).toEqual([]);
       expect(simulation.pendingCommandCount).toBe(2);
     });
 
+    /** A world without what version 8 added. */
+    const withoutLevels = (from: Simulation): Envelope['data']['world'] & { rng: Record<string, unknown> } => {
+      const world = structuredClone(from.world) as unknown as ReturnType<typeof withoutLevels>;
+      for (const plot of world.plots as object[]) {
+        Reflect.deleteProperty(plot, 'level');
+        Reflect.deleteProperty(plot, 'moduleIds');
+      }
+      return world;
+    };
+
+    it('adds level 1 and no modules to every plot that version 7 held, and nothing else', () => {
+      const { plots } = load().world;
+      expect(plots.length).toBe(20);
+      expect(plots.every(({ level, moduleIds }) => level === 1 && moduleIds.length === 0)).toBe(true);
+      // The hash that the released version 7 code gave this world.
+      expect(hashState(withoutLevels(load()))).toBe(hashInVersion7);
+    });
+
     /** The migrated world without what version 7 added. */
-    const asVersion6 = (): Envelope['data']['world'] & { rng: Record<string, unknown> } => {
-      const world = structuredClone(load().world) as unknown as ReturnType<typeof asVersion6>;
+    const asVersion6 = (): ReturnType<typeof withoutLevels> => {
+      const world = withoutLevels(load());
       for (const person of world.people) {
         for (const field of VERSION_7_PERSON_FIELDS) {
           Reflect.deleteProperty(person, field);
@@ -358,28 +383,30 @@ describe('old saves', () => {
       return world;
     };
 
-    it('adds stats, skills, ceilings and gifts from the seed to what version 6 held, and nothing else', () => {
-      const { world } = load();
-      expect(world).toMatchObject({ nextPersonId: old.people.length + 1, archive: [], chronicle: [] });
-      const ids = (entries: readonly { id: string }[]): string[] => entries.map(({ id }) => id);
-      for (const person of world.people) {
-        expect(Object.keys(person.stats)).toEqual(ids(gameContent.stats));
-        expect(Object.keys(person.skills)).toEqual(ids(gameContent.skills));
-        expect(person).toMatchObject({ level: { value: 1, xp: 0 }, perkIds: [], deeds: {}, giftRevealed: false, lastJobId: null });
-        for (const { value } of [...Object.values(person.stats), ...Object.values(person.skills)]) {
-          expect(value).toBeGreaterThanOrEqual(3);
-          expect(value).toBeLessThan(30);
+    if (version < 7) {
+      it('adds stats, skills, ceilings and gifts from the seed to what version 6 held, and nothing else', () => {
+        const { world } = load();
+        expect(world).toMatchObject({ nextPersonId: old.people.length + 1, archive: [], chronicle: [] });
+        const ids = (entries: readonly { id: string }[]): string[] => entries.map(({ id }) => id);
+        for (const person of world.people) {
+          expect(Object.keys(person.stats)).toEqual(ids(gameContent.stats));
+          expect(Object.keys(person.skills)).toEqual(ids(gameContent.skills));
+          expect(person).toMatchObject({ level: { value: 1, xp: 0 }, perkIds: [], deeds: {}, giftRevealed: false, lastJobId: null });
+          for (const { value } of [...Object.values(person.stats), ...Object.values(person.skills)]) {
+            expect(value).toBeGreaterThanOrEqual(3);
+            expect(value).toBeLessThan(30);
+          }
+          expect(person.diedTick === null).toBe(person.alive);
         }
-        expect(person.diedTick === null).toBe(person.alive);
-      }
-      // People are good at what their job is about.
-      const [steward] = world.people;
-      if (steward && version < 6) {
-        expect(steward.skills['skill.stewardship']?.value).toBeGreaterThanOrEqual(18);
-      }
-      // The hash that the released version 6 code gave this world.
-      expect(hashState(asVersion6())).toBe(hashInVersion6);
-    });
+        // People are good at what their job is about.
+        const [steward] = world.people;
+        if (steward && version < 6) {
+          expect(steward.skills['skill.stewardship']?.value).toBeGreaterThanOrEqual(18);
+        }
+        // The hash that the released version 6 code gave this world.
+        expect(hashState(asVersion6())).toBe(hashInVersion6);
+      });
+    }
 
     /** The migrated world without what version 6 added. */
     const asVersion5 = (): ReturnType<typeof asVersion6> => {
@@ -607,6 +634,29 @@ describe('old saves', () => {
           world.people.reduce((sum, { purse }) => sum + purse, 0);
         expect(held).toBe(world.moneyIssued);
         expect(() => simulation.exportSave()).not.toThrow();
+      });
+    }
+
+    if (version === 7) {
+      it('keeps the buildings, the one in progress, the archive, the party, and every coin', () => {
+        const { world } = load();
+        expect(world).toMatchObject({ archive: old.archive, chronicle: old.chronicle, expeditions: old.expeditions, treasury: 36 });
+        expect(world.plots.flatMap(({ id, buildingId }) => (buildingId ? [[id, buildingId]] : []))).toEqual([
+          [7, 'building.well'], [8, 'building.longhouse'], [9, 'building.cottage'], [12, 'building.watchtower'],
+        ]);
+        expect(world.projects).toMatchObject([{ plotId: 14, buildingId: 'building.cottage', coins: 30, workDone: 1 }]);
+        expect(world.archive).toMatchObject([{ name: 'Runa' }]);
+        const held =
+          world.treasury + world.caravanReserve + coinsInEscrow(world) + coinsInProjects(world) +
+          world.people.reduce((sum, { purse }) => sum + purse, 0);
+        expect(held).toBe(world.moneyIssued);
+      });
+
+      it('plays a day exactly as the released version 7 code did', () => {
+        const simulation = load();
+        simulation.resume();
+        runTicks(simulation, 2400);
+        expect(hashState(withoutLevels(simulation))).toBe('f040c57782aa2ef1');
       });
     }
 

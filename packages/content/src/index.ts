@@ -6,6 +6,11 @@ import { eventIntervalTicks, events } from './events.ts';
 import { items } from './items.ts';
 import { jobs, needs, routines, ticksPerDay, traits } from './minds.ts';
 import { derivedStats, gifts, perks, progression, ranks, skills, stats } from './progression.ts';
+import { modules } from './modules.ts';
+import { plannedBuildings } from './planned/buildings.ts';
+import { plannedCrafts } from './planned/crafts.ts';
+import { plannedJobs } from './planned/jobs.ts';
+import { plannedZones } from './planned/zones.ts';
 import { recipes } from './recipes.ts';
 import type { ContentPack } from './types.ts';
 import { buildings, newcomers, tiers, village, zones } from './village.ts';
@@ -22,9 +27,11 @@ export type {
   CastMember,
   CastRole,
   ContentPack,
+  CraftId,
   DeedCount,
   DeedId,
   DerivedStatDef,
+  DesignStatus,
   DungeonDef,
   DungeonId,
   EffectCondition,
@@ -39,14 +46,20 @@ export type {
   ItemQuantity,
   JobDef,
   JobId,
+  LevelTable,
   LootEntry,
   MandateScope,
+  ModuleDef,
+  ModuleId,
   NeedDef,
   NeedId,
   NewcomersDef,
   PerkDef,
   PerkId,
+  PerLevel,
   PersonEffect,
+  PlannedContent,
+  PlannedDef,
   PlotLink,
   ProgressionDef,
   RankDef,
@@ -71,7 +84,7 @@ export type {
   ZoneDef,
   ZoneId,
 } from './types.ts';
-export { DEED_IDS } from './types.ts';
+export { DEED_IDS, MAX_BUILDING_LEVEL } from './types.ts';
 export { HEAT_MAX, validateContent } from './validate.ts';
 
 export const content: ContentPack = {
@@ -86,6 +99,13 @@ export const content: ContentPack = {
   caravan,
   zones,
   buildings,
+  modules,
+  planned: {
+    jobs: plannedJobs,
+    zones: plannedZones,
+    buildings: plannedBuildings,
+    crafts: plannedCrafts,
+  },
   tiers,
   village,
   newcomers,

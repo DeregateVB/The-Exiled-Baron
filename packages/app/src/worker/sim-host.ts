@@ -250,10 +250,14 @@ function describeVillage(simulation: Simulation): VillageSnapshot {
   return {
     tierId,
     ...simulation.villageStats(),
-    plots: plots.map((plot, index) => ({
-      ...plot,
-      roadTo: [...plot.roadTo],
-      riverTo: [...plot.riverTo],
+    plots: plots.map(({ id, x, y, zoneId, buildingId, roadTo, riverTo }, index) => ({
+      id,
+      x,
+      y,
+      zoneId,
+      buildingId,
+      roadTo: [...roadTo],
+      riverTo: [...riverTo],
       landValue: heat[index]?.landValue ?? 0,
       noise: heat[index]?.noise ?? 0,
       hazard: heat[index]?.hazard ?? 0,
