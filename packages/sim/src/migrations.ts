@@ -1,7 +1,7 @@
 import { createRngStream } from './rng.ts';
 
 /** Increase by one, with a migration below and an old-save test, whenever saved data changes shape. */
-export const SAVE_VERSION = 5;
+export const SAVE_VERSION = 6;
 
 interface LooseSaveData {
   readonly world?: object;
@@ -46,6 +46,8 @@ const MIGRATIONS: readonly ((data: LooseSaveData) => LooseSaveData)[] = [
   (data) => ({ ...data, world: addGuild(Object(data.world)) }),
   // 4 to 5 (Batch 8): goods got prices, people can craft, and a caravan comes by.
   (data) => ({ ...data, world: addMarket(Object(data.world)) }),
+  // 5 to 6 (Batch 9): the village got land, buildings, a tier, and events.
+  (data) => ({ ...data, world: addDistricts(Object(data.world)) }),
 ];
 
 function addMinds(world: Record<string, unknown>): object {
@@ -154,6 +156,41 @@ function addMarket(world: Record<string, unknown>): object {
     nextCaravanTick: (tick as number) + VERSION_5_CARAVAN_TICKS,
     lastCaravanVisit: null,
     rng: { ...Object(rng), caravan: createRngStream(seed as number, 'caravan') },
+  };
+}
+
+/** The land as it was when version 6 was released: pairs of plots that a road or river links. */
+const VERSION_6_COLUMNS = 5;
+const VERSION_6_PLOTS = 20;
+const VERSION_6_ROADS = [[6, 7], [7, 8], [8, 9], [9, 10], [8, 13], [13, 18]] as const;
+const VERSION_6_RIVERS = [[5, 10], [10, 15], [15, 20]] as const;
+const VERSION_6_LONGHOUSE_PLOT = 8;
+
+function addDistricts(world: Record<string, unknown>): object {
+  const { seed, rng } = world;
+  const linkedTo = (id: number, links: readonly (readonly [number, number])[]): number[] =>
+    links
+      .filter((link) => link.includes(id))
+      .map(([a, b]) => (a === id ? b : a))
+      .sort((a, b) => a - b);
+  return {
+    ...world,
+    plots: Array.from({ length: VERSION_6_PLOTS }, (_, index) => {
+      const id = index + 1;
+      const hasLonghouse = id === VERSION_6_LONGHOUSE_PLOT;
+      return {
+        id,
+        x: index % VERSION_6_COLUMNS,
+        y: Math.floor(index / VERSION_6_COLUMNS),
+        zoneId: hasLonghouse ? 'zone.housing' : null,
+        buildingId: hasLonghouse ? 'building.longhouse' : null,
+        roadTo: linkedTo(id, VERSION_6_ROADS),
+        riverTo: linkedTo(id, VERSION_6_RIVERS),
+      };
+    }),
+    projects: [],
+    tierId: 'tier.hamlet',
+    rng: { ...Object(rng), events: createRngStream(seed as number, 'events') },
   };
 }
 

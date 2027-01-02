@@ -28,6 +28,19 @@ export const activities: readonly ActivityDef[] = [
     effect: null,
   },
   {
+    id: 'activity.construct',
+    label: 'Building',
+    minTicks: 100,
+    maxTicks: 200,
+    baseScore: 150,
+    workPriorityScore: 400,
+    injuredScore: -300,
+    relief: {},
+    needsCompany: false,
+    allowsCompany: false,
+    effect: { id: 'build_project' },
+  },
+  {
     id: 'activity.craft',
     label: 'Crafting',
     // Never used: the recipe says how long it takes.

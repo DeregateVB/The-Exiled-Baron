@@ -9,12 +9,16 @@ import {
 import type {
   AppointCommand,
   CancelBountyCommand,
+  CancelBuildCommand,
   Command,
   DismissCommand,
   PostBountyCommand,
+  QueueBuildCommand,
   SetWorkPriorityCommand,
+  SetZoneCommand,
   UpdateMandateCommand,
 } from './commands.ts';
+import { findDistrictProblems, type Plot, type Project } from './district.ts';
 import {
   type Bounty,
   type Expedition,
@@ -255,6 +259,29 @@ const caravanVisit = object<CaravanVisit>({
   coinsEarned: count,
 });
 
+const plotId = atLeastOne;
+const zoneId = text(/^zone\./);
+const buildingId = text(/^building\./);
+
+const plot = object<Plot>({
+  id: plotId,
+  x: count,
+  y: count,
+  zoneId: nullable(zoneId),
+  buildingId: nullable(buildingId),
+  roadTo: list(plotId),
+  riverTo: list(plotId),
+});
+
+const project = object<Project>({
+  plotId,
+  buildingId,
+  coins: count,
+  goods: byItem(atLeastOne),
+  workDone: count,
+  workTicks: atLeastOne,
+});
+
 const worldFields = object<WorldState>({
   seed: integer(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
   tick: count,
@@ -265,6 +292,7 @@ const worldFields = object<WorldState>({
     activity: list(uint32, 4),
     audit: list(uint32, 4),
     caravan: list(uint32, 4),
+    events: list(uint32, 4),
     expedition: list(uint32, 4),
     mind: list(uint32, 4),
     talk: list(uint32, 4),
@@ -281,12 +309,15 @@ const worldFields = object<WorldState>({
   caravanReserve: count,
   nextCaravanTick: count,
   lastCaravanVisit: nullable(caravanVisit),
+  plots: list(plot),
+  projects: list(project),
+  tierId: text(/^tier\./),
 });
 
 /** Also checks that everyone people refer to exists, and that the chain of office holds together. */
 const world: Check = (value, path) => {
   worldFields(value, path);
-  const { people, appointments, ...guild } = value as WorldState;
+  const { people, appointments, ...rest } = value as WorldState;
   const personIds = new Set(people.map(({ id }) => id));
   people.forEach((owner, index) => {
     const others = [
@@ -306,9 +337,13 @@ const world: Check = (value, path) => {
   if (problem !== undefined) {
     fail(`${path}.appointments`, `a sound chain of office, but ${problem}`);
   }
-  const [guildProblem] = findGuildProblems(guild, people, appointments);
+  const [guildProblem] = findGuildProblems(rest, people, appointments);
   if (guildProblem !== undefined) {
     fail(`${path}.bounties`, `consistent with parties and people, but ${guildProblem}`);
+  }
+  const [districtProblem] = findDistrictProblems(rest);
+  if (districtProblem !== undefined) {
+    fail(`${path}.plots`, `a sound village, but ${districtProblem}`);
   }
 };
 
@@ -331,6 +366,9 @@ const commands: Record<Command['type'], Check> = {
     minPartySize,
   }),
   cancelBounty: object<CancelBountyCommand>({ type: oneOf(['cancelBounty']), bountyId }),
+  setZone: object<SetZoneCommand>({ type: oneOf(['setZone']), plotId, zoneId }),
+  queueBuild: object<QueueBuildCommand>({ type: oneOf(['queueBuild']), plotId, buildingId }),
+  cancelBuild: object<CancelBuildCommand>({ type: oneOf(['cancelBuild']), plotId }),
 };
 
 const command: Check = (value, path) => {

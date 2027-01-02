@@ -69,6 +69,19 @@ const valid = {
       allowsCompany: false,
       effect: { id: 'run_recipe', kind: 'dismantle' },
     },
+    {
+      id: 'activity.raise',
+      label: 'Raise',
+      minTicks: 1,
+      maxTicks: 1,
+      baseScore: 0,
+      workPriorityScore: 0,
+      injuredScore: 0,
+      relief: {},
+      needsCompany: false,
+      allowsCompany: false,
+      effect: { id: 'build_project' },
+    },
   ],
   items: [
     { id: 'item.soup', label: 'Soup', basePrice: 9, tier: 5, targetStock: 1 },
@@ -125,6 +138,45 @@ const valid = {
       lootTable: [{ itemId: 'item.turnip', minQty: 1, maxQty: 2, weight: 1 }],
     },
   ],
+  zones: [{ id: 'zone.test', label: 'Test', heat: { landValue: 1, noise: 0, hazard: -1 } }],
+  buildings: [
+    {
+      id: 'building.test',
+      label: 'Test',
+      zoneId: 'zone.test',
+      coinCost: 1,
+      stockCost: [{ itemId: 'item.turnip', quantity: 1 }],
+      workTicks: 1,
+      beds: 0,
+      heat: { landValue: 0, noise: 0, hazard: 0 },
+    },
+  ],
+  tiers: [
+    { id: 'tier.test', label: 'Test', minPopulation: 0, minBuildings: 0, maxHazard: 100, populationLimit: 5 },
+    { id: 'tier.larger', label: 'Larger', minPopulation: 5, minBuildings: 1, maxHazard: 9, populationLimit: 9 },
+  ],
+  village: {
+    columns: 2,
+    rows: 2,
+    roads: [[1, 2], [2, 4]],
+    rivers: [[3, 4]],
+    start: [{ plotId: 1, buildingId: 'building.test' }],
+    baseHeat: { landValue: 1, noise: 0, hazard: 1 },
+    roadHeat: { landValue: 1, noise: 1, hazard: 0 },
+    riverHeat: { landValue: 1, noise: 0, hazard: 1 },
+  },
+  newcomers: { names: ['Cat'], traitIds: ['trait.test'], maxTraits: 1, routineIds: ['routine.test'] },
+  events: [
+    {
+      id: 'event.test',
+      label: 'Test',
+      chance: 60,
+      chancePerHazard: 1,
+      minTierId: 'tier.larger',
+      effect: { id: 'welcome_newcomer' },
+    },
+  ],
+  eventIntervalTicks: 5,
   cast: [
     {
       id: 'cast.ann',
@@ -167,6 +219,10 @@ const [routine] = valid.routines;
 const [dungeon] = valid.dungeons;
 const [loot] = dungeon.lootTable;
 const [ann, ben] = valid.cast;
+const [building] = valid.buildings;
+const [tier, largerTier] = valid.tiers;
+const [event] = valid.events;
+const { village, newcomers } = valid;
 
 describe('content validation', () => {
   it('accepts the shipped content and the pack used below', () => {
@@ -283,6 +339,34 @@ describe('content validation', () => {
     ['a caravan that empties more than the treasury', { caravan: { ...caravan, maxTreasuryPercent: 101 } }, 'above 100'],
     ['a caravan with unknown goods', { caravan: { ...caravan, buys: ['item.gone'] } }, 'caravan: refers to unknown item.gone'],
     ['a craft tier off the scale', { jobs: [{ ...job, craftTier: 1000 }] }, 'craftTier is above 999'],
+    ['a fractional zone', { zones: [{ ...valid.zones[0], heat: { landValue: 0.5, noise: 0, hazard: 0 } }] }, 'zone.test: landValue must be'],
+    ['a building in an unknown zone', { buildings: [{ ...building, zoneId: 'zone.gone' }] }, 'unknown zone.gone'],
+    ['a free building', { buildings: [{ ...building, coinCost: 0 }] }, 'coinCost must be an integer of at least 1'],
+    ['an instant building', { buildings: [{ ...building, workTicks: 0 }] }, 'workTicks must be an integer of at least 1'],
+    [
+      'a building of unknown goods',
+      { buildings: [{ ...building, stockCost: [{ itemId: 'item.gone', quantity: 1 }] }] },
+      'building.test: refers to unknown item.gone',
+    ],
+    ['buildings that nobody can build', { activities: [activity, wait, away] }, 'buildings need exactly one activity'],
+    ['no tier for a small village', { tiers: [largerTier] }, 'tiers: the first must fit any settlement'],
+    ['tiers in the wrong order', { tiers: [tier, { ...largerTier, maxHazard: 9 }, { ...largerTier, id: 'tier.odd', maxHazard: 10 }] }, 'tier.odd: asks for less'],
+    ['a tier out of reach', { tiers: [tier, { ...largerTier, minPopulation: 6 }] }, 'tier.larger: cannot be reached'],
+    ['a road across the map', { village: { ...village, roads: [[1, 4]] } }, 'the road from 1 to 4 must lead'],
+    ['a river around the edge', { village: { ...village, rivers: [[2, 3]] } }, 'the river from 2 to 3 must lead'],
+    ['a building off the map', { village: { ...village, start: [{ plotId: 5, buildingId: 'building.test' }] } }, 'there is no plot 5'],
+    ['a newcomer with a name from the cast', { newcomers: { ...newcomers, names: ['Ann'] } }, 'names must be unique'],
+    ['newcomers with too many traits', { newcomers: { ...newcomers, maxTraits: 2 } }, 'maxTraits is above'],
+    ['an event that never happens', { events: [{ ...event, chance: 0 }] }, 'chance must be an integer of at least 1'],
+    ['too many events', { events: [event, { ...event, id: 'event.other' }] }, 'the chances are above 100'],
+    ['an event of an unknown tier', { events: [{ ...event, minTierId: 'tier.gone' }] }, 'unknown tier.gone'],
+    ['a tax of more than everything', { events: [{ ...event, effect: { id: 'tax_purses', percent: 101 } }] }, 'percent is above 100'],
+    [
+      'an event in an unknown dungeon',
+      { events: [{ ...event, effect: { id: 'raise_pressure', dungeonId: 'dungeon.gone', points: 1 } }] },
+      'event.test: refers to unknown dungeon.gone',
+    ],
+    ['events without an interval', { eventIntervalTicks: 0 }, 'eventIntervalTicks must be'],
     ['a nameless cast member', { cast: [{ ...ann, name: '' }] }, 'cast.ann: name is empty'],
     ['an unknown trait', { cast: [{ ...ann, traits: ['trait.gone'] }] }, 'unknown trait.gone'],
     [

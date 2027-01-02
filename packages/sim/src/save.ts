@@ -1,5 +1,6 @@
 import type {
   ActivityId,
+  BuildingId,
   ContentPack,
   DungeonId,
   ItemId,
@@ -7,8 +8,11 @@ import type {
   NeedId,
   RecipeId,
   RoutineId,
+  TierId,
   TraitId,
+  ZoneId,
 } from '@exiled-baron/content';
+import { withdrawProject } from './construction.ts';
 import { callOff, withdrawBounty } from './guild.ts';
 import { canonicalize, hashState } from './hash.ts';
 import { migrate, SAVE_VERSION } from './migrations.ts';
@@ -87,6 +91,12 @@ export type SaveRepair =
   | { readonly type: 'jobRemoved'; readonly personId: number; readonly jobId: JobId }
   /** Its bounties were refunded, and everyone who was there came home. */
   | { readonly type: 'dungeonRemoved'; readonly dungeonId: DungeonId }
+  /** It is gone from every plot, and projects for it were refunded in full. */
+  | { readonly type: 'buildingRemoved'; readonly buildingId: BuildingId }
+  /** Its plots have no zone now, or that of the building on them. */
+  | { readonly type: 'zoneRemoved'; readonly zoneId: ZoneId }
+  /** The settlement starts again from the smallest tier and rises on the next day. */
+  | { readonly type: 'tierRemoved'; readonly tierId: TierId }
   | { readonly type: 'itemRemoved'; readonly itemId: ItemId; readonly quantity: number };
 
 /**
@@ -179,6 +189,7 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
       endAppointment(world, personId, 'role_ended');
     }
   }
+  dropRemovedDistricts(world, content, repairs);
   for (const itemId of Object.keys(world.stock).sort() as ItemId[]) {
     if (!itemIds.has(itemId)) {
       repairs.push({ type: 'itemRemoved', itemId, quantity: world.stock[itemId] ?? 0 });
@@ -191,6 +202,7 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
     priceHistory,
     lastCaravanVisit?.bought ?? {},
     lastCaravanVisit?.sold ?? {},
+    ...world.projects.map(({ goods }) => goods),
   ]) {
     for (const itemId of Object.keys(byItem)) {
       if (!itemIds.has(itemId)) {
@@ -199,6 +211,41 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
     }
   }
   return repairs;
+}
+
+function dropRemovedDistricts(world: WorldState, content: ContentPack, repairs: SaveRepair[]): void {
+  const { plots, projects } = world;
+  const zoneOfBuilding = new Map(content.buildings.map(({ id, zoneId }) => [id, zoneId]));
+  const buildingIds = new Set(
+    [...plots, ...projects].flatMap(({ buildingId }) => (buildingId === null ? [] : [buildingId])),
+  );
+  for (const buildingId of [...buildingIds].sort()) {
+    if (!zoneOfBuilding.has(buildingId)) {
+      repairs.push({ type: 'buildingRemoved', buildingId });
+      for (const project of projects.filter((entry) => entry.buildingId === buildingId)) {
+        withdrawProject(world, project);
+      }
+      for (const plot of plots.filter((entry) => entry.buildingId === buildingId)) {
+        plot.buildingId = null;
+      }
+    }
+  }
+  const zoneIds = new Set(plots.flatMap(({ zoneId }) => (zoneId === null ? [] : [zoneId])));
+  for (const zoneId of [...zoneIds].sort()) {
+    if (!content.zones.some(({ id }) => id === zoneId)) {
+      repairs.push({ type: 'zoneRemoved', zoneId });
+      for (const plot of plots.filter((entry) => entry.zoneId === zoneId)) {
+        const buildingId =
+          plot.buildingId ?? projects.find(({ plotId }) => plotId === plot.id)?.buildingId;
+        plot.zoneId = (buildingId && zoneOfBuilding.get(buildingId)) ?? null;
+      }
+    }
+  }
+  const [firstTier] = content.tiers;
+  if (firstTier && !content.tiers.some(({ id }) => id === world.tierId)) {
+    repairs.push({ type: 'tierRemoved', tierId: world.tierId });
+    world.tierId = firstTier.id;
+  }
 }
 
 /** They pick something new on the next tick. */

@@ -1,12 +1,15 @@
 import type {
   ActivityId,
+  BuildingId,
   DungeonId,
   ItemId,
   JobId,
   NeedId,
   RecipeId,
   RoutineId,
+  TierId,
   TraitId,
+  ZoneId,
 } from '@exiled-baron/content';
 import type {
   Appointment,
@@ -14,7 +17,9 @@ import type {
   Command,
   CommandRejection,
   CraftOption,
+  DistrictReport,
   EconomyReport,
+  EventReport,
   ExpeditionPhase,
   ExpeditionReport,
   Memory,
@@ -92,6 +97,7 @@ export interface Snapshot {
   /** Open and active ones, oldest first. */
   readonly bounties: readonly BountySnapshot[];
   readonly market: MarketSnapshot;
+  readonly village: VillageSnapshot;
   /** The person chosen with `inspect`. */
   readonly inspected: PersonDetail | null;
 }
@@ -104,6 +110,42 @@ export interface MarketSnapshot {
   readonly nextCaravanTick: number;
   /** Null before the first one. */
   readonly lastVisit: CaravanVisit | null;
+}
+
+export interface VillageSnapshot {
+  readonly tierId: TierId;
+  /** People alive. */
+  readonly population: number;
+  readonly beds: number;
+  /** Finished ones. */
+  readonly buildings: number;
+  readonly averageHazard: number;
+  readonly plots: readonly PlotSnapshot[];
+  /** In the order in which they are built. */
+  readonly projects: readonly ProjectSnapshot[];
+}
+
+export interface PlotSnapshot {
+  readonly id: number;
+  /** Column and row, from 0. */
+  readonly x: number;
+  readonly y: number;
+  readonly zoneId: ZoneId | null;
+  readonly buildingId: BuildingId | null;
+  /** The plots that a road or river leads to. */
+  readonly roadTo: readonly number[];
+  readonly riverTo: readonly number[];
+  /** From 0 to 100. */
+  readonly landValue: number;
+  readonly noise: number;
+  readonly hazard: number;
+}
+
+export interface ProjectSnapshot {
+  readonly plotId: number;
+  readonly buildingId: BuildingId;
+  readonly workDone: number;
+  readonly workTicks: number;
 }
 
 export interface BountySnapshot {
@@ -120,7 +162,7 @@ export interface BountySnapshot {
 
 export interface PersonSnapshot {
   readonly id: number;
-  /** Null for people beyond the starting cast. */
+  /** Null for people beyond the starting cast who were there from the start. */
   readonly name: string | null;
   readonly alive: boolean;
   readonly injured: boolean;
@@ -174,6 +216,8 @@ export type SimEvent =
   | { readonly type: 'expedition'; readonly report: ExpeditionReport }
   /** Someone finished or failed a recipe, or the caravan came. */
   | { readonly type: 'economy'; readonly report: EconomyReport }
+  /** A building is finished, the tier changed, or something happened to the village. */
+  | { readonly type: 'district'; readonly report: DistrictReport | EventReport }
   | {
       readonly type: 'activityChanged';
       readonly tick: number;

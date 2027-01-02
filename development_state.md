@@ -1,7 +1,7 @@
 # Development State
-- Milestone: thin Step 3. Batch 8 (Craft Chains & Local Market) is complete with its PR. Step 0 (Batches 1 to 4), Step 1 (Batches 5 and 6) and the thin Step 2 (Batch 7) are merged as PRs 1 to 7.
+- Milestone: first half of Step 4. Batch 9 (Zoning, District Growth & Events) is complete with its PR. Step 0 (Batches 1 to 4), Step 1 (Batches 5 and 6), the thin Step 2 (Batch 7) and the thin Step 3 (Batch 8) are merged as PRs 1 to 8.
 - Verified commands (Node 22.24, after `npm ci`): `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run sim:check`; `npm run verify` runs all five.
-- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It also opens the inspector, gives orders about jobs through its form, continues saves of versions 1 to 4, posts and cancels bounties until a party sets out, and plays through a caravan visit while someone finishes a piece of work. It needs `npx playwright install chromium` once.
+- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It also opens the inspector, gives orders about jobs through its form, continues saves of versions 1 to 5, posts and cancels bounties until a party sets out, and plays through a caravan visit while someone finishes a piece of work, and orders and cancels buildings, sees one finished and someone new arrive. It needs `npx playwright install chromium` once.
 - Manual and still unverified: Firefox, Safari, and a window that is really minimized for 1 minute. Nobody has checked these yet; the automated checks cover Chromium only.
 - Notes from PRs 4 and 5 that still hold:
   - Closing or reloading a visible tab can lose up to 2 minutes, and the desk opens only the newest backup (see below).
@@ -32,7 +32,7 @@
   - When someone loses their job, those they appointed move up to the next patron. All of them remember it, and those who liked the lost patron lose 15 loyalty.
 - Hiring: whoever holds a job that may give another (`appoints` in content) can hire someone without a job, as one of the activities they choose between. The mandate must reach beyond `self`, the budget must cover all helpers' wages, and nobody is hired more than 2 steps below the player's own appointee. Nobody asks the player first. A helper's mandate is one scope narrower, with half the budget.
   - Someone the player dismissed can be hired again by another holder. Holders do not dismiss anyone themselves yet.
-- Money (`payday-system.ts`): every finished work activity mints 1 coin into the treasury, about 70 per day for the starting village. At the start of each day after the first, budgets reset and helpers get their wage from the treasury, counted against their patron's budget. The player's own appointees draw no wage. Purses fill up, because people cannot buy anything yet. Only the caravan takes coins out of the world, and only as many as the village spends on it.
+- Money (`payday-system.ts`): every finished work activity mints 1 coin into the treasury, about 70 per day for the starting village. At the start of each day after the first, budgets reset and helpers get their wage from the treasury, counted against their patron's budget. The player's own appointees draw no wage. Purses fill up, because people cannot buy anything yet. Coins leave the world through the caravan, as many as the village spends on it, and through finished buildings. Tax day moves coins from purses back to the treasury.
 - Skimming is an activity as well. It is open to anyone with budget left and takes up to 2 coins. Greed, little loyalty and a bold mandate speak for it. It is noticed in 45, 30 or 15% of cases (cautious, balanced, bold). Then the coins stay, loyalty drops by 10, and the patron and the skimmer like each other less.
 - Loyalty (0 to 100, starts at 50) moves by at most 5 per day towards a level made up of days in office, pay, feelings for the patron and for fellow helpers, and how fair the mandate is. Nobody has feelings about the player yet, so for the player's own appointees only the other parts count. Changing a mandate shows from the next day on.
 - Guild (`packages/sim/src/guild.ts`, `expedition-system.ts`, `bounty-reasons.ts`): the player posts a bounty for a dungeon, and people decide for themselves whether to take it.
@@ -44,10 +44,10 @@
   - Every expedition has exactly one outcome. Only a success pays, brings loot (one draw per member) and lowers the pressure. After a retreat, injury or death the others come home with nothing, and the bounty is open again with its escrow.
   - Injuries last half a day to one and a half days, and make work and expeditions less attractive.
   - The dead stay in the list and keep their purse, so those coins are out of reach for now. Their job ends as in a dismissal, and those they appointed move up.
-  - No soft-lock: with 5 or fewer people alive, an injury takes the place of a death. Nobody new can arrive yet, so the village can shrink to 5 but never below.
-  - Pressure rises by 10 per day up to 100, where the dungeon is twice as dangerous. It does nothing else yet.
+  - No soft-lock: with 5 or fewer people alive, an injury takes the place of a death. So the village can shrink to 5 but never below, and newcomers can fill it up again.
+  - Pressure rises by 10 per day up to 100, where the dungeon is twice as dangerous. A monster omen adds 15 at once.
   - Tuning runs (20 seeds, 5 days each, always one bounty open): 0 to 4% of expeditions ended in a death, and at least 8 of 10 people were alive at the end. Guards and their captain go most often.
-- News of expeditions, finished work and the caravan stays in Latest longer than everyday news, which would otherwise push it out within seconds.
+- News of expeditions, finished work, the caravan and the village stays in Latest longer than everyday news, which would otherwise push it out within seconds.
 - All these numbers are first guesses and not play-tested. They are in `packages/content/src` (scores, wages, budgets, coins, dungeons, readiness) and as constants in `mind-system.ts`, `office.ts`, `payday-system.ts`, `expedition-system.ts` and `bounty-reasons.ts`.
 - Gerold is greedy in new worlds only; in older saves he keeps his traits.
 - Crafting (`packages/sim/src/crafting.ts`, recipes in `packages/content/src/recipes.ts`): hide becomes leather, rough ore becomes iron ingots, and ingots with leather become an iron blade. A blade can be dismantled for one ingot.
@@ -63,8 +63,20 @@
   - It never pays more than 80% of the base price nor asks less than 125% of it, so goods can never be sold back to it at a profit.
   - It arrives with exactly 120 coins each time. `schema_contract_snapshot.md` says how this fits `moneyIssued`.
   - Tuning runs (6 seeds, 10 days each, bounties whenever there were coins): 15 to 29 pieces of work without an artisan and 27 to 38 with one, and 3 to 7 blades. In those runs the treasury was nearly empty, so the caravan sold nothing.
+- Land (`packages/sim/src/district.ts`, content in `packages/content/src/village.ts`): 5 by 4 plots with fixed roads and a river. A new world and a migrated save start with one longhouse (12 beds) on plot 8.
+  - Zoning is free, but a plot with a building or a project cannot be rezoned, and there is no demolition yet. Every building belongs in one zone.
+  - Guild, market and crafting work without their buildings. Buildings count for beds, heat and the tier, nothing else yet.
+  - Land value, noise and hazard are worked out from the plots whenever they are needed: what is on the plot, plus half of the buildings next to it. They are not saved. Land value raises the road toll and hazard makes poaching likelier and holds the tier back; noise does nothing yet.
+  - The layout belongs to the world, so changing it in content affects new worlds only.
+- Building (`packages/sim/src/construction.ts`): only the player orders buildings; the steward does not do it yet. Costs leave the treasury and the stock at once.
+  - Helping is an activity like any other, for at most 3 people at a time, and each one already there makes it less attractive. Everyone works on the oldest project.
+  - Coins leave the world when the building is finished. Cancelling gives back coins and goods for the work that is left, rounded down.
+- Tiers and events (`packages/sim/src/settlement-system.ts`, `packages/content/src/events.ts`): Hamlet, Village, Town and March depend on living people, finished buildings and average hazard. They are compared at the start of each day and can fall again. Each tier allows more people, up to 30.
+  - Twice per day one roll decides whether something happens: a newcomer, tax day, a road toll (from Village on), poaching or a monster omen. An event that could not change anything is left out of the roll.
+  - Newcomers need a free bed, have a name of their own and arrive without a job. A world holds at most 60 people including the dead, until Batch 10 archives them.
+  - Tuning runs (6 seeds, 20 days each, always building and posting bounties): Village after 2 to 9 days, Town after 10 to 19 in five of six runs, March in one; 17 to 25 people at the end. Once everything is built the treasury grows without an end (300 to 1000 coins).
 - App: `npm run dev` starts the page. `packages/app/src/worker` runs the simulation in a Web Worker; `packages/app/src/ui` is the Alpha Desk. They share only `packages/app/src/protocol.ts`, and lint keeps the page from running sim code. Plain TypeScript and DOM, no UI framework.
-- Inspector: choosing a person on the desk shows their activity, reasons, needs, traits, routine, chain of office, relationships, memories, mandate, loyalty and purse. A form below the chain of office appoints them, changes their mandate or dismisses them; it only sends orders to the worker. People beyond the cast are shown as "Person 11" and so on.
+- Inspector: choosing a person on the desk shows their activity, reasons, needs, traits, routine, chain of office, relationships, memories, mandate, loyalty and purse. A form below the chain of office appoints them, changes their mandate or dismisses them; it only sends orders to the worker. People who were there from the start beyond the cast are shown as "Person 11" and so on.
 - Minimized or background tab: the game keeps running. The worker wakes about every 50 ms and passes in the real elapsed time; one wake-up runs at most 1 second of game time (`MAX_TICKS_PER_ADVANCE`).
   - Woken once per second, as browsers may do to background workers: full speed, or slightly slower if wake-ups come late.
   - Woken less often, frozen, or computer asleep: the time beyond 1 second per wake-up is dropped, never caught up.
@@ -76,4 +88,5 @@
   - Boss respawn rules (cooldowns, escalation/mutation caps, fame decay).
   - V1 trade scope (local village market & guild bounties only vs. player-run shops/caravans).
   - Sub-appointee authority: since Batch 6 they hire quietly within budget. Still open is whether they may also dismiss or replace people, and whether the player is told.
+  - Whether the steward may order buildings, and whether plots can be cleared again.
 - Known risks: background-tab throttling (see above; the 1-minute minimized-window check is manual and still unverified), save migration drift, scope creep before 10-person fun test.

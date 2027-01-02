@@ -192,6 +192,8 @@ describe('rejected saves', () => {
     budgetCap: 0,
     riskTolerance: 1,
   };
+  const plot = { id: 1, x: 0, y: 0, zoneId: null, buildingId: null, roadTo: [], riverTo: [] };
+  const project = { plotId: 1, buildingId: 'building.hut', coins: 5, goods: {}, workDone: 0, workTicks: 9 };
   const firstRole = ({ data }: Envelope): Record<string, unknown> => data.world.appointments[0] ?? {};
 
   it.each([
@@ -252,6 +254,13 @@ describe('rejected saves', () => {
     ['too many prices', ({ data }) => (data.world.priceHistory = { 'item.turnip': Array(25).fill(4) })],
     ['a caravan in debt', ({ data }) => (data.world.caravanReserve = -1)],
     ['a visit without a tick', ({ data }) => (data.world.lastCaravanVisit = { bought: {}, sold: {} })],
+    ['an unknown kind of zone', ({ data }) => (data.world.plots = [{ ...plot, zoneId: 'meadow' }])],
+    ['a building without a zone', ({ data }) => (data.world.plots = [{ ...plot, buildingId: 'building.hut' }])],
+    ['a road to nowhere', ({ data }) => (data.world.plots = [{ ...plot, roadTo: [2] }])],
+    ['a project nowhere', ({ data }) => (data.world.projects = [{ ...project, plotId: 2 }])],
+    ['a project on a plot without a zone', ({ data }) => (data.world.projects = [project])],
+    ['a tier without a name', ({ data }) => (data.world.tierId = '')],
+    ['an order to build nothing', ({ data }) => (data.pendingCommands = [{ type: 'queueBuild', plotId: 1, buildingId: null }])],
     ['an unknown kind of recipe', (e) => (first(e).recipeId = 'soup')],
     ['a negative purse', (e) => (first(e).purse = -1)],
     ['a missing purse', (e) => Reflect.deleteProperty(first(e), 'purse')],
@@ -270,29 +279,31 @@ describe('rejected saves', () => {
 describe('old saves', () => {
   // Real files, never edited: each was written by running the merged code of its batch.
   // Version 0 (commit d3c51f5) used this package's test activities and 8 people,
-  // versions 1 (commit bae7b00), 2 (commit bfbfe22), 3 (commit 9edc51b) and 4 (commit ea75d83) the shipped
-  // game with 10 people.
+  // versions 1 (commit bae7b00), 2 (commit bfbfe22), 3 (commit 9edc51b), 4 (commit ea75d83)
+  // and 5 (commit 6a5629b) the shipped game with 10 people.
   // All have 2 orders waiting.
   const v0 = readFixture('save-v0.json');
   const v1 = readFixture('save-v1.json');
   const v2 = readFixture('save-v2.json');
   const v3 = readFixture('save-v3.json');
   const v4 = readFixture('save-v4.json');
+  const v5 = readFixture('save-v5.json');
   const v0Content = { ...gameContent, activities: fixtureContent.activities };
   const cases = [
-    { version: 0, save: v0, content: v0Content, migratedHash: '9904f0c30ee91b83', hashInVersion4: '2e28ab889eadc450', hashInVersion3: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
-    { version: 1, save: v1, content: gameContent, migratedHash: 'ca3738760a93128a', hashInVersion4: 'c791e844d6e8d8fa', hashInVersion3: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
-    { version: 2, save: v2, content: gameContent, migratedHash: 'd914d09f33b8e7c8', hashInVersion4: 'd4b09ab72919881b', hashInVersion3: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
-    { version: 3, save: v3, content: gameContent, migratedHash: 'fec3570cd953e4d8', hashInVersion4: 'ebec0ba1f12bf003', hashInVersion3: 'a675b7e0cd9a7e4a', hashInVersion2: null },
-    { version: 4, save: v4, content: gameContent, migratedHash: '0a5ac18412d0b7fb', hashInVersion4: 'fd4dd4d48986019b', hashInVersion3: null, hashInVersion2: null },
+    { version: 0, save: v0, content: v0Content, migratedHash: 'd78a77999479dca8', hashInVersion5: '9904f0c30ee91b83', hashInVersion4: '2e28ab889eadc450', hashInVersion3: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
+    { version: 1, save: v1, content: gameContent, migratedHash: '8d3ebfee5d9f95d2', hashInVersion5: 'ca3738760a93128a', hashInVersion4: 'c791e844d6e8d8fa', hashInVersion3: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
+    { version: 2, save: v2, content: gameContent, migratedHash: 'cfc386164272f37c', hashInVersion5: 'd914d09f33b8e7c8', hashInVersion4: 'd4b09ab72919881b', hashInVersion3: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
+    { version: 3, save: v3, content: gameContent, migratedHash: '0e68382655ddf013', hashInVersion5: 'fec3570cd953e4d8', hashInVersion4: 'ebec0ba1f12bf003', hashInVersion3: 'a675b7e0cd9a7e4a', hashInVersion2: null },
+    { version: 4, save: v4, content: gameContent, migratedHash: '2dd711d1160055be', hashInVersion5: '0a5ac18412d0b7fb', hashInVersion4: 'fd4dd4d48986019b', hashInVersion3: null, hashInVersion2: null },
+    { version: 5, save: v5, content: gameContent, migratedHash: '709df51b3712ebcb', hashInVersion5: 'cfa9e337e7f07c9d', hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
   ];
 
   it('covers every version before the current one', () => {
     expect(cases.map(({ version }) => version)).toEqual([...Array(SAVE_VERSION).keys()]);
-    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2, 3, 4]);
+    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2, 3, 4, 5]);
   });
 
-  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion4, hashInVersion3, hashInVersion2 }) => {
+  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion5, hashInVersion4, hashInVersion3, hashInVersion2 }) => {
     const old = JSON.parse(save).data.world;
     const load = (): Simulation => new Simulation({ save, content: packed });
 
@@ -314,9 +325,29 @@ describe('old saves', () => {
       expect(simulation.pendingCommandCount).toBe(2);
     });
 
+    /** The migrated world without what version 6 added. */
+    const asVersion5 = (): Envelope['data']['world'] & { rng: Record<string, unknown> } => {
+      const world = structuredClone(load().world) as unknown as ReturnType<typeof asVersion5>;
+      for (const field of ['plots', 'projects', 'tierId']) {
+        Reflect.deleteProperty(world, field);
+      }
+      Reflect.deleteProperty(world.rng, 'events');
+      return world;
+    };
+
+    it('adds the land of a new world, a hamlet and nothing to build to what version 5 held, and nothing else', () => {
+      const { world } = load();
+      const fresh = new Simulation({ seed: 1, population: 1, content: gameContent }).world;
+      expect(world.plots).toEqual(fresh.plots);
+      expect(world).toMatchObject({ projects: [], tierId: 'tier.hamlet' });
+      expect(world.rng.events).toEqual(createRngStream(old.seed, 'events'));
+      // The hash that the released version 5 code gave this world.
+      expect(hashState(asVersion5())).toBe(hashInVersion5);
+    });
+
     /** The migrated world without what version 5 added. */
-    const asVersion4 = (): Envelope['data']['world'] & { rng: Record<string, unknown> } => {
-      const world = structuredClone(load().world) as unknown as ReturnType<typeof asVersion4>;
+    const asVersion4 = (): ReturnType<typeof asVersion5> => {
+      const world = asVersion5();
       for (const person of world.people) {
         Reflect.deleteProperty(person, 'recipeId');
       }
@@ -327,20 +358,22 @@ describe('old saves', () => {
       return world;
     };
 
-    it('adds base prices and a caravan that has not come yet to what version 4 held, and nothing else', () => {
-      const { world } = load();
-      expect(world).toMatchObject({
-        marketPrice: Object.fromEntries(gameContent.items.map(({ id, basePrice }) => [id, basePrice])),
-        priceHistory: Object.fromEntries(gameContent.items.map(({ id, basePrice }) => [id, [basePrice]])),
-        caravanReserve: 0,
-        nextCaravanTick: old.tick + 2400,
-        lastCaravanVisit: null,
+    if (version < 5) {
+      it('adds base prices and a caravan that has not come yet to what version 4 held, and nothing else', () => {
+        const { world } = load();
+        expect(world).toMatchObject({
+          marketPrice: Object.fromEntries(gameContent.items.map(({ id, basePrice }) => [id, basePrice])),
+          priceHistory: Object.fromEntries(gameContent.items.map(({ id, basePrice }) => [id, [basePrice]])),
+          caravanReserve: 0,
+          nextCaravanTick: old.tick + 2400,
+          lastCaravanVisit: null,
+        });
+        expect(world.people.every(({ recipeId }) => recipeId === null)).toBe(true);
+        expect(world.rng.caravan).toEqual(createRngStream(old.seed, 'caravan'));
+        // The hash that the released version 4 code gave this world.
+        expect(hashState(asVersion4())).toBe(hashInVersion4);
       });
-      expect(world.people.every(({ recipeId }) => recipeId === null)).toBe(true);
-      expect(world.rng.caravan).toEqual(createRngStream(old.seed, 'caravan'));
-      // The hash that the released version 4 code gave this world.
-      expect(hashState(asVersion4())).toBe(hashInVersion4);
-    });
+    }
 
     /** The migrated world without what version 4 added. */
     const asVersion3 = (): ReturnType<typeof asVersion4> => {
@@ -464,6 +497,26 @@ describe('old saves', () => {
         expect(moneyIssued).toBe(old.moneyIssued);
         const held = [...people.map(({ purse }) => purse), ...bounties.map(({ reward }) => reward), world.treasury];
         expect(held.reduce((sum, coins) => sum + coins, 0)).toBe(moneyIssued);
+      });
+    }
+
+    if (version === 5) {
+      it('keeps work in progress, prices, the caravan, the party that is away, and every coin', () => {
+        const { world } = load();
+        const { plots, projects, tierId, rng, ...kept } = world;
+        const { rng: oldRng, ...before } = old;
+        expect([plots.length, projects, tierId]).toEqual([20, [], 'tier.hamlet']);
+        expect(kept).toEqual(before);
+        expect(rng).toMatchObject(oldRng);
+        expect(kept.people.flatMap(({ name, recipeId }) => (recipeId ? [[name, recipeId]] : []))).toEqual([
+          ['Berta', 'recipe.tan_leather'],
+          ['Tilda', 'recipe.smelt_ingot'],
+        ]);
+        expect(kept).toMatchObject({ caravanReserve: 120, moneyIssued: 297, nextCaravanTick: 7200 });
+        expect(kept.expeditions).toMatchObject([{ bountyId: 6, partyIds: [1, 5] }]);
+        expect(kept.people[5]?.injuredTicks).toBe(764);
+        const held = [...kept.people.map(({ purse }) => purse), kept.treasury, kept.caravanReserve, 25];
+        expect(held.reduce((sum, coins) => sum + coins, 0)).toBe(kept.moneyIssued);
       });
     }
 

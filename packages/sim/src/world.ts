@@ -1,8 +1,9 @@
-import type { ContentPack, DungeonId, ItemId } from '@exiled-baron/content';
+import type { ContentPack, DungeonId, ItemId, TierId } from '@exiled-baron/content';
 import type { Appointment } from './appointments.ts';
+import { layOutPlots, type Plot, type Project } from './district.ts';
 import type { Bounty, Expedition } from './guild.ts';
 import type { CaravanVisit } from './market.ts';
-import type { Person } from './minds.ts';
+import { createPerson, type Person } from './minds.ts';
 import { appoint } from './office.ts';
 import { createRngStream, nextInt, type RngState } from './rng.ts';
 
@@ -14,6 +15,8 @@ export const RNG_STREAMS = [
   'audit',
   /** What the caravan is interested in. */
   'caravan',
+  /** What happens to the village, and who arrives. */
+  'events',
   /** How long parties delve, how it goes, who is hurt and what they bring home. */
   'expedition',
   /** Ties between equally good choices, and how needy people are when a world starts. */
@@ -56,6 +59,12 @@ export interface WorldState {
   nextCaravanTick: number;
   /** Null before the first one. */
   lastCaravanVisit: CaravanVisit | null;
+  /** In ascending ID order. */
+  readonly plots: Plot[];
+  /** What is being built, in the order in which it was ordered. People only work on the first. */
+  readonly projects: Project[];
+  /** How far the settlement has come. Changes at most once per day. */
+  tierId: TierId;
 }
 
 export interface WorldOptions {
@@ -97,16 +106,21 @@ export function createWorld({
       throw new RangeError(`Stock of ${id} must be a non-negative integer, got ${quantity}`);
     }
   }
+  const [firstTier] = content.tiers;
+  if (!firstTier) {
+    throw new RangeError('Content has no tiers');
+  }
   const rng = {
     activity: createRngStream(seed, 'activity'),
     audit: createRngStream(seed, 'audit'),
     caravan: createRngStream(seed, 'caravan'),
+    events: createRngStream(seed, 'events'),
     expedition: createRngStream(seed, 'expedition'),
     mind: createRngStream(seed, 'mind'),
     talk: createRngStream(seed, 'talk'),
   };
   const people = Array.from({ length: population }, (_, index) =>
-    createPerson(index + 1, content, rng.mind),
+    createCastMember(index + 1, content, rng.mind),
   );
   const world: WorldState = {
     seed,
@@ -127,35 +141,30 @@ export function createWorld({
     caravanReserve: 0,
     nextCaravanTick: content.caravan.intervalTicks,
     lastCaravanVisit: null,
+    plots: layOutPlots(
+      content.village,
+      (id) => content.buildings.find((building) => building.id === id)?.zoneId ?? null,
+    ),
+    projects: [],
+    tierId: firstTier.id,
   };
   appointCast(world, content);
   return world;
 }
 
-function createPerson(id: number, content: ContentPack, rng: RngState): Person {
+function createCastMember(id: number, content: ContentPack, rng: RngState): Person {
   const member = content.cast[id - 1];
   const needs: Person['needs'] = {};
   for (const needId of content.needs.map((need) => need.id).sort()) {
     needs[needId] = nextInt(rng, 0, MAX_STARTING_NEED);
   }
-  return {
+  return createPerson({
     id,
     name: member?.name ?? null,
-    alive: true,
-    activityId: null,
-    recipeId: null,
-    ticksRemaining: 0,
-    companionId: null,
     needs,
     traits: [...(member?.traits ?? [])],
     routineId: member?.routineId ?? null,
-    reasons: [],
-    memories: [],
-    relationships: [],
-    purse: 0,
-    injuredTicks: 0,
-    lastRefusal: null,
-  };
+  });
 }
 
 /** Gives the cast their roles. Patrons come first in the cast, so they are always there already. */

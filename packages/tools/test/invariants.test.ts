@@ -26,6 +26,20 @@ const bounty: WorldState['bounties'][number] = {
   volunteerIds: [],
 };
 
+/** What a cottage on plot 7 would be, apart from its costs. */
+const project: WorldState['projects'][number] = {
+  plotId: 7,
+  buildingId: 'building.cottage',
+  coins: 0,
+  goods: {},
+  workDone: 0,
+  workTicks: 600,
+};
+const plan = (world: WorldState, change: Partial<typeof project> = {}): void => {
+  Object.assign(world.plots[6] ?? {}, { zoneId: 'zone.housing' });
+  world.projects.push({ ...project, ...change });
+};
+
 const damagePerson =
   (change: Partial<Person>) =>
   ({ people: [first] }: WorldState): void => {
@@ -167,6 +181,36 @@ describe('state rules', () => {
       damagePerson({ activityId: 'activity.craft', companionId: null }),
       'person 1 does activity.craft with the recipe null',
     ],
+    ['coins for a building from nowhere', (w) => {
+      plan(w, { coins: 30 });
+    }, '80 coins are held but 50 were issued'],
+    ['a building that is done but not there', (w) => {
+      plan(w, { workDone: 600 });
+    }, 'building.cottage on plot 7 is finished but still a project'],
+    ['goods of an unknown kind in a project', (w) => {
+      plan(w, { goods: { 'item.gone': 1 } });
+    }, 'the project on plot 7 holds 1 of item.gone'],
+    [
+      'a building in the wrong zone',
+      ({ plots }) => Object.assign(plots[7] ?? {}, { zoneId: 'zone.farm' }),
+      'plot 8 has building.longhouse, which is unknown or belongs in another zone',
+    ],
+    [
+      'an unknown zone',
+      ({ plots }) => Object.assign(plots[0] ?? {}, { zoneId: 'zone.gone' }),
+      'plot 1 refers to unknown zone.gone',
+    ],
+    [
+      'a road that only leads one way',
+      ({ plots }) => Object.assign(plots[0] ?? {}, { roadTo: [2] }),
+      'plot 1 has a broken link to plot 2',
+    ],
+    ['an unknown tier', (w) => (w.tierId = 'tier.gone'), 'the settlement has the unknown tier.gone'],
+    [
+      'building without a project',
+      damagePerson({ activityId: 'activity.construct', companionId: null }),
+      '1 people are building 0 projects',
+    ],
     ['a negative injury', damagePerson({ injuredTicks: -1 }), 'person 1 is injured for -1 ticks'],
     ['a missing patron', ({ appointments }) => appointments.shift(), 'who holds no role'],
     [
@@ -202,6 +246,7 @@ describe('a checked run', () => {
     expect(result.living).toBeGreaterThanOrEqual(5);
     expect(result.economy.crafted).toBeGreaterThan(0);
     expect(result.economy.caravans).toBe(1);
+    expect(result.village.built).toBeGreaterThan(0);
   });
 
   it('passes for the real simulation and applies commands along the way', () => {

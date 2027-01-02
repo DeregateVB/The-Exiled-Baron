@@ -1,6 +1,8 @@
-import type { ContentPack } from '@exiled-baron/content';
+import type { ContentPack, Heat } from '@exiled-baron/content';
 import { applyCommand, checkCommand, type Command, type LoggedCommand } from './commands.ts';
 import { craftBlock, type CraftOption, type EconomyReport } from './crafting.ts';
+import { runConstruction } from './construction.ts';
+import { type DistrictReport, heatOfPlots, type VillageStats, villageStats } from './district.ts';
 import { runExpeditions } from './expedition-system.ts';
 import type { ExpeditionReport } from './guild.ts';
 import { hashState } from './hash.ts';
@@ -10,6 +12,7 @@ import { runNeedsSystem } from './needs-system.ts';
 import { personOf } from './office.ts';
 import { runPayday } from './payday-system.ts';
 import { decodeSave, dropRemovedContent, encodeSave, type SaveRepair } from './save.ts';
+import { type EventReport, runSettlement } from './settlement-system.ts';
 import { arrangeContent, type SimContent } from './sim-content.ts';
 import { createWorld, type WorldOptions, type WorldState } from './world.ts';
 
@@ -35,6 +38,7 @@ export class Simulation {
   readonly #log: LoggedCommand[] = [];
   readonly #reports: ExpeditionReport[] = [];
   readonly #economyReports: EconomyReport[] = [];
+  readonly #districtReports: (DistrictReport | EventReport)[] = [];
   #pending: Command[];
   #paused: boolean;
   #leftoverMs = 0;
@@ -84,6 +88,21 @@ export class Simulation {
   /** Every finished or failed piece of work and caravan visit, under the same rules. */
   get economyReports(): readonly EconomyReport[] {
     return this.#economyReports;
+  }
+
+  /** Every finished building, change of tier and event, under the same rules. */
+  get districtReports(): readonly (DistrictReport | EventReport)[] {
+    return this.#districtReports;
+  }
+
+  /** How valuable, noisy and dangerous each plot is, in the order of the plots. For the host only. */
+  plotHeat(): Heat[] {
+    return heatOfPlots(this.#world, this.#content);
+  }
+
+  /** What the tier and newcomers depend on. For the host only. */
+  villageStats(): VillageStats {
+    return villageStats(this.#world, this.#content);
   }
 
   /** Which recipes this person could start now, and why not the others. For the host only. */
@@ -159,11 +178,16 @@ export class Simulation {
     const reportEconomy = (entry: EconomyReport): void => {
       this.#economyReports.push(entry);
     };
+    const reportDistrict = (entry: DistrictReport | EventReport): void => {
+      this.#districtReports.push(entry);
+    };
     runPayday(world, this.#content);
     runNeedsSystem(world, this.#content);
     runExpeditions(world, this.#content, report);
+    runConstruction(world, this.#content, reportDistrict);
     runMindSystem(world, this.#content, report, reportEconomy);
     runMarket(world, this.#content, reportEconomy);
+    runSettlement(world, this.#content, reportDistrict);
     world.tick += 1;
   }
 }

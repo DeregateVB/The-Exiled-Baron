@@ -15,6 +15,8 @@ export const REASON_CODES = [
   'base',
   /** How much the person likes whoever they spend the time with. */
   'company',
+  /** How many others are building already. */
+  'crowded',
   /** How a party compares with the danger of a dungeon. Above 0 it feels up to it. */
   'danger',
   /** Whether the village lacks the goods that a recipe makes, or has too many. */
@@ -71,6 +73,8 @@ export const MEMORY_CODES = [
   /** Someone of their party, or a friend, died on an expedition. */
   'ally_died',
   'appointed',
+  /** Came to live here. Always their first memory. */
+  'arrived',
   /** Their patron noticed them skimming. */
   'caught_skimming',
   /** Died on an expedition. Always their last memory. */
@@ -129,7 +133,7 @@ export interface Refusal {
 export interface Person {
   /** Numeric runtime ID, assigned in creation order. */
   readonly id: number;
-  /** Null for people beyond the starting cast. */
+  /** Null for people beyond the starting cast who were there from the start. */
   readonly name: string | null;
   /** The dead stay in the list, but do nothing any more. */
   alive: boolean;
@@ -151,12 +155,32 @@ export interface Person {
   readonly memories: Memory[];
   /** In ascending ID order. Only people they have dealt with. */
   readonly relationships: Relationship[];
-  /** Coins of their own, from wages, bounties and skimming. Nothing takes them yet, not even death. */
+  /** Coins of their own, from wages, bounties and skimming. Only taxes take some, and only from the living. */
   purse: number;
   /** Until they have recovered. 0 if they are well. */
   injuredTicks: number;
   /** Null if they never refused one, took one since, or that bounty is gone. */
   lastRefusal: Refusal | null;
+}
+
+/** Someone healthy who has done nothing yet. */
+export function createPerson(
+  start: Pick<Person, 'id' | 'name' | 'needs' | 'traits' | 'routineId'>,
+): Person {
+  return {
+    ...start,
+    alive: true,
+    activityId: null,
+    recipeId: null,
+    ticksRemaining: 0,
+    companionId: null,
+    reasons: [],
+    memories: [],
+    relationships: [],
+    purse: 0,
+    injuredTicks: 0,
+    lastRefusal: null,
+  };
 }
 
 export function remember(person: Person, memory: Memory): void {

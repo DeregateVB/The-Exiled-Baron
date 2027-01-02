@@ -59,6 +59,8 @@ export function createInspectorText(
         return 'Always an option';
       case 'company':
         return points > 0 ? `Likes ${other}` : `Does not like ${other}`;
+      case 'crowded':
+        return 'Others are building already';
       case 'danger':
         return points > 0
           ? `Feels up to ${label(contentId)}`
@@ -121,6 +123,7 @@ export function createInspectorText(
     const text = {
       ally_died: `Lost ${other} on an expedition`,
       appointed: `Appointed by ${other}`,
+      arrived: 'Came to live here',
       caught_skimming: `Caught skimming by ${other}`,
       died: 'Died on an expedition',
       dismissed: `Dismissed by ${other}`,

@@ -417,3 +417,30 @@ describe('the market', () => {
     ]);
   });
 });
+
+describe('the village', () => {
+  it('is in every snapshot as IDs and numbers, and its news is sent once', () => {
+    const simulation = new Simulation({ ...newWorld, treasury: 100 });
+    host.run(simulation, 'new');
+    const { village } = latest();
+    expect(village).toMatchObject({ tierId: 'tier.hamlet', population: 10, beds: 12, buildings: 1, projects: [] });
+    expect(village.plots).toHaveLength(20);
+    expect(village.plots[7]).toMatchObject({ id: 8, x: 2, y: 1, buildingId: 'building.longhouse', roadTo: [7, 9, 13] });
+
+    host.receive({ type: 'command', command: { type: 'setZone', plotId: 7, zoneId: 'zone.housing' } });
+    host.receive({ type: 'command', command: { type: 'queueBuild', plotId: 7, buildingId: 'building.well' } });
+    wakeAfter(100);
+    expect(latest()).toMatchObject({
+      treasury: 85,
+      village: { projects: [{ plotId: 7, buildingId: 'building.well', workTicks: 300 }] },
+    });
+    wakeAfter(1000, 400);
+    expect(latest().village).toMatchObject({ beds: 12, buildings: 2, projects: [] });
+    const news = events('district').map(({ report }) => report);
+    expect(news).toEqual(simulation.districtReports);
+    expect(news).toContainEqual(expect.objectContaining({ type: 'built', plotId: 7 }));
+    expect(news.some(({ type }) => type === 'event')).toBe(true);
+    // Everyone who came has a row as well.
+    expect(latest().people).toHaveLength(simulation.world.people.length);
+  });
+});

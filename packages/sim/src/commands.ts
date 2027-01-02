@@ -1,5 +1,6 @@
-import type { DungeonId, JobId } from '@exiled-baron/content';
+import type { BuildingId, DungeonId, JobId, ZoneId } from '@exiled-baron/content';
 import { appointmentOf, type Mandate, MANDATE_SCOPES, RISK_TOLERANCES } from './appointments.ts';
+import { cancelProject, queueProject } from './construction.ts';
 import { expeditionFor, MAX_PARTY_SIZE, postBounty, withdrawBounty } from './guild.ts';
 import { appoint, endAppointment } from './office.ts';
 import type { SimContent } from './sim-content.ts';
@@ -46,13 +47,36 @@ export interface CancelBountyCommand {
   readonly bountyId: number;
 }
 
+/** Says what a plot is meant for. Free, as long as nothing stands or is planned there. */
+export interface SetZoneCommand {
+  readonly type: 'setZone';
+  readonly plotId: number;
+  readonly zoneId: ZoneId;
+}
+
+/** Orders a building. Its costs leave the treasury and the stock at once. */
+export interface QueueBuildCommand {
+  readonly type: 'queueBuild';
+  readonly plotId: number;
+  readonly buildingId: BuildingId;
+}
+
+/** Ends a building project. What was not spent on work yet comes back. */
+export interface CancelBuildCommand {
+  readonly type: 'cancelBuild';
+  readonly plotId: number;
+}
+
 export type Command =
   | SetWorkPriorityCommand
   | AppointCommand
   | DismissCommand
   | UpdateMandateCommand
   | PostBountyCommand
-  | CancelBountyCommand;
+  | CancelBountyCommand
+  | SetZoneCommand
+  | QueueBuildCommand
+  | CancelBuildCommand;
 
 /** Permanent codes. Turning them into words is the host's job. */
 export type CommandRejection =
@@ -64,12 +88,23 @@ export type CommandRejection =
   | 'no_office'
   | 'person_dead'
   | 'unknown_dungeon'
-  /** The treasury does not hold the reward when the order takes effect. */
+  /** The treasury does not hold the coins when the order takes effect. */
   | 'insufficient_treasury'
   /** There never was such a bounty, or it is paid or cancelled. */
   | 'unknown_bounty'
   /** A party is away for it. */
-  | 'bounty_active';
+  | 'bounty_active'
+  | 'unknown_plot'
+  | 'unknown_zone'
+  | 'unknown_building'
+  /** Something stands or is planned there. */
+  | 'plot_occupied'
+  /** The building belongs in another zone. */
+  | 'zone_mismatch'
+  /** The goods it takes are not in stock when the order takes effect. */
+  | 'insufficient_stock'
+  /** Nothing is being built there. */
+  | 'no_project';
 
 /** A command together with the tick that took it. A list of these replays a run. */
 export interface LoggedCommand {
@@ -149,6 +184,27 @@ export function checkCommand(world: WorldState, content: SimContent, command: Co
       }
       return { type, bountyId };
     }
+    case 'setZone': {
+      const { type, plotId, zoneId } = command;
+      assertPlotExists(world, plotId);
+      if (!content.zoneById.has(zoneId)) {
+        throw new CommandError('unknown_zone', `There is no ${zoneId}`);
+      }
+      return { type, plotId, zoneId };
+    }
+    case 'queueBuild': {
+      const { type, plotId, buildingId } = command;
+      assertPlotExists(world, plotId);
+      if (!content.buildingById.has(buildingId)) {
+        throw new CommandError('unknown_building', `There is no ${buildingId}`);
+      }
+      return { type, plotId, buildingId };
+    }
+    case 'cancelBuild': {
+      const { type, plotId } = command;
+      assertPlotExists(world, plotId);
+      return { type, plotId };
+    }
     default:
       throw new CommandError('invalid_command', 'Unknown type of command');
   }
@@ -157,6 +213,12 @@ export function checkCommand(world: WorldState, content: SimContent, command: Co
 function assertPersonExists(world: WorldState, personId: number): void {
   if (!world.people.some(({ id }) => id === personId)) {
     throw new CommandError('unknown_person', `There is no person ${personId}`);
+  }
+}
+
+function assertPlotExists({ plots }: WorldState, plotId: number): void {
+  if (!plots.some(({ id }) => id === plotId)) {
+    throw new CommandError('unknown_plot', `There is no plot ${plotId}`);
   }
 }
 
@@ -209,6 +271,9 @@ export function applyCommand(
     withdrawBounty(world, bounty);
     return null;
   }
+  if (command.type === 'setZone' || command.type === 'queueBuild' || command.type === 'cancelBuild') {
+    return applyToPlot(world, content, command);
+  }
   const { personId } = command;
   const person = world.people.find(({ id }) => id === personId);
   if (!person) {
@@ -237,5 +302,49 @@ export function applyCommand(
     const { mandateScope, budgetCap, riskTolerance } = command;
     Object.assign(appointment, { mandateScope, budgetCap, riskTolerance } satisfies Mandate);
   }
+  return null;
+}
+
+function applyToPlot(
+  world: WorldState,
+  content: SimContent,
+  command: SetZoneCommand | QueueBuildCommand | CancelBuildCommand,
+): CommandRejection | null {
+  const plot = world.plots.find(({ id }) => id === command.plotId);
+  if (!plot) {
+    return 'unknown_plot';
+  }
+  const project = world.projects.find(({ plotId }) => plotId === plot.id);
+  if (command.type === 'cancelBuild') {
+    if (!project) {
+      return 'no_project';
+    }
+    cancelProject(world, project);
+    return null;
+  }
+  if (plot.buildingId !== null || project) {
+    return 'plot_occupied';
+  }
+  if (command.type === 'setZone') {
+    if (!content.zoneById.has(command.zoneId)) {
+      return 'unknown_zone';
+    }
+    plot.zoneId = command.zoneId;
+    return null;
+  }
+  const building = content.buildingById.get(command.buildingId);
+  if (!building) {
+    return 'unknown_building';
+  }
+  if (building.zoneId !== plot.zoneId) {
+    return 'zone_mismatch';
+  }
+  if (building.coinCost > world.treasury) {
+    return 'insufficient_treasury';
+  }
+  if (building.stockCost.some(({ itemId, quantity }) => (world.stock[itemId] ?? 0) < quantity)) {
+    return 'insufficient_stock';
+  }
+  queueProject(world, plot, building);
   return null;
 }

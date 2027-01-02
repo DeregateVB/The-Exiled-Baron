@@ -25,7 +25,12 @@ export const traits: readonly TraitDef[] = [
   {
     id: 'trait.hardworking',
     label: 'Hardworking',
-    activityScores: { 'activity.craft': 120, 'activity.work': 120, 'activity.idle': -50 },
+    activityScores: {
+      'activity.construct': 120,
+      'activity.craft': 120,
+      'activity.work': 120,
+      'activity.idle': -50,
+    },
     warmth: 0,
   },
   {
@@ -38,6 +43,7 @@ export const traits: readonly TraitDef[] = [
     id: 'trait.lazy',
     label: 'Lazy',
     activityScores: {
+      'activity.construct': -150,
       'activity.craft': -150,
       'activity.dismantle': -150,
       'activity.work': -150,
@@ -59,7 +65,12 @@ export const jobs: readonly JobDef[] = [
   {
     id: 'job.artisan',
     label: 'Artisan',
-    activityScores: { 'activity.craft': 250, 'activity.dismantle': 250, 'activity.work': 40 },
+    activityScores: {
+      'activity.construct': 60,
+      'activity.craft': 250,
+      'activity.dismantle': 250,
+      'activity.work': 40,
+    },
     readiness: 0,
     craftTier: 300,
     dailyWage: 4,
@@ -68,7 +79,7 @@ export const jobs: readonly JobDef[] = [
   {
     id: 'job.farmhand',
     label: 'Farmhand',
-    activityScores: { 'activity.work': 80 },
+    activityScores: { 'activity.construct': 120, 'activity.work': 80 },
     readiness: 0,
     craftTier: 50,
     dailyWage: 2,
@@ -77,7 +88,7 @@ export const jobs: readonly JobDef[] = [
   {
     id: 'job.foreman',
     label: 'Foreman',
-    activityScores: { 'activity.work': 100, 'activity.appoint': 150 },
+    activityScores: { 'activity.construct': 120, 'activity.work': 100, 'activity.appoint': 150 },
     readiness: 0,
     craftTier: 100,
     dailyWage: 4,
@@ -112,6 +123,14 @@ export const jobs: readonly JobDef[] = [
   },
 ];
 
+/** Every kind of work is as good as any other. */
+const WORKING_HOURS = {
+  'activity.construct': 250,
+  'activity.craft': 250,
+  'activity.dismantle': 250,
+  'activity.work': 250,
+} as const;
+
 export const routines: readonly RoutineDef[] = [
   {
     id: 'routine.night_watch',
@@ -120,20 +139,21 @@ export const routines: readonly RoutineDef[] = [
       { startTick: 0, activityScores: { 'activity.sleep': 500 } },
       { startTick: 700, activityScores: { 'activity.eat': 200, 'activity.idle': 100 } },
       { startTick: 900, activityScores: { 'activity.chat': 150, 'activity.idle': 150 } },
-      { startTick: 1500, activityScores: { 'activity.craft': 250, 'activity.dismantle': 250, 'activity.work': 250 } },
+      { startTick: 1500, activityScores: WORKING_HOURS },
     ],
   },
   {
     id: 'routine.village_day',
     label: 'Village day',
     blocks: [
-      { startTick: 0, activityScores: { 'activity.craft': 250, 'activity.dismantle': 250, 'activity.work': 250 } },
+      { startTick: 0, activityScores: WORKING_HOURS },
       { startTick: 700, activityScores: { 'activity.eat': 200, 'activity.chat': 100 } },
-      { startTick: 900, activityScores: { 'activity.craft': 250, 'activity.dismantle': 250, 'activity.work': 250 } },
+      { startTick: 900, activityScores: WORKING_HOURS },
       {
         startTick: 1500,
         activityScores: {
           'activity.chat': 200,
+          'activity.construct': -150,
           'activity.craft': -150,
           'activity.dismantle': -150,
           'activity.eat': 150,

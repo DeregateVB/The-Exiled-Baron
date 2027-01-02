@@ -1,16 +1,19 @@
-import type { ContentPack, DungeonId, ItemId, JobId } from '@exiled-baron/content';
+import type { BuildingDef, ContentPack, DungeonId, ItemId, JobId, ZoneId } from '@exiled-baron/content';
 import {
   coinsInEscrow,
+  coinsInProjects,
   type Command,
   type EconomyReport,
   type ExpeditionOutcome,
   FEELING_MAX,
+  findDistrictProblems,
   findGuildProblems,
   findLineageProblems,
   highestPrice,
   lowestPrice,
   LOYALTY_MAX,
   MAX_APPOINTMENT_DEPTH,
+  MAX_BUILDERS,
   MAX_PARTY_SIZE,
   MEMORIES_KEPT,
   MS_PER_TICK,
@@ -43,6 +46,7 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
   }
 
   problems.push(...findMarketProblems(world, content));
+  problems.push(...findVillageProblems(world, content));
 
   const activityIds = new Set(content.activities.map(({ id }) => id));
   let previousId = 0;
@@ -95,7 +99,7 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
   // Add every new holder of coins to this sum.
   const coinsHeld = world.people.reduce(
     (sum, { purse }) => sum + purse,
-    world.treasury + coinsInEscrow(world) + world.caravanReserve,
+    world.treasury + coinsInEscrow(world) + coinsInProjects(world) + world.caravanReserve,
   );
   if (coinsHeld !== world.moneyIssued) {
     problems.push(`${coinsHeld} coins are held but ${world.moneyIssued} were issued`);
@@ -143,6 +147,47 @@ function findMarketProblems(world: Readonly<WorldState>, content: ContentPack): 
     if ((recipeId === null ? undefined : (kindOf.get(recipeId) ?? 'unknown')) !== expected) {
       problems.push(`person ${id} does ${activityId} with the recipe ${recipeId}`);
     }
+  }
+  return problems;
+}
+
+/** The land holds together, refers only to content, and people build exactly while there is something to build. */
+function findVillageProblems(world: Readonly<WorldState>, content: ContentPack): string[] {
+  const problems = findDistrictProblems(world);
+  const zoneIds = new Set(content.zones.map(({ id }) => id));
+  const itemIds = new Set<string>(content.items.map(({ id }) => id));
+  const buildings = new Map(content.buildings.map((building) => [building.id, building]));
+  if (!content.tiers.some(({ id }) => id === world.tierId)) {
+    problems.push(`the settlement has the unknown ${world.tierId}`);
+  }
+  for (const { id, zoneId, buildingId } of world.plots) {
+    if (zoneId !== null && !zoneIds.has(zoneId)) {
+      problems.push(`plot ${id} refers to unknown ${zoneId}`);
+    }
+    const planned = world.projects.find(({ plotId }) => plotId === id)?.buildingId ?? null;
+    const used = buildingId ?? planned;
+    if (used !== null && buildings.get(used)?.zoneId !== zoneId) {
+      problems.push(`plot ${id} has ${used}, which is unknown or belongs in another zone`);
+    }
+  }
+  for (const { plotId, coins, goods, workDone, workTicks } of world.projects) {
+    if (!isCount(coins) || !isCount(workDone) || !isCount(workTicks)) {
+      problems.push(`the project on plot ${plotId} has ${coins} coins and ${workDone} of ${workTicks} ticks`);
+    }
+    for (const [id, quantity] of Object.entries(goods)) {
+      if (!isCount(quantity) || !itemIds.has(id)) {
+        problems.push(`the project on plot ${plotId} holds ${quantity} of ${id}`);
+      }
+    }
+  }
+  const builderIds = new Set<string>(
+    content.activities.filter(({ effect }) => effect?.id === 'build_project').map(({ id }) => id),
+  );
+  const builders = world.people.filter(
+    ({ activityId }) => activityId !== null && builderIds.has(activityId),
+  ).length;
+  if (builders > (world.projects.length > 0 ? MAX_BUILDERS : 0)) {
+    problems.push(`${builders} people are building ${world.projects.length} projects`);
   }
   return problems;
 }
@@ -284,6 +329,13 @@ export interface EconomyCounts {
   readonly caravans: number;
 }
 
+export interface VillageCounts {
+  readonly built: number;
+  readonly events: number;
+  readonly newcomers: number;
+  readonly tierChanges: number;
+}
+
 export interface RunResult {
   /** Tick reached: the full length, or the tick that broke a rule. */
   readonly ticks: number;
@@ -293,6 +345,7 @@ export interface RunResult {
   /** How many expeditions ended in which way. */
   readonly outcomes: Readonly<Record<ExpeditionOutcome, number>>;
   readonly economy: EconomyCounts;
+  readonly village: VillageCounts;
   /** Null when a tick broke a rule, because broken state may not be hashable. */
   readonly hash: string | null;
   readonly problems: readonly string[];
@@ -345,6 +398,53 @@ function scriptedCommand(
     : { type: 'setWorkPriority', value: (tick * 7) % 101 };
 }
 
+const BUILD_INTERVAL = 131;
+
+/**
+ * The same for the land, in turns: zone a plot, build what belongs there, build something on the plot
+ * after it, which may be refused, and now and then cancel. Each plot always gets the same zone.
+ */
+function scriptedBuild(
+  tick: number,
+  plotCount: number,
+  zoneIds: readonly ZoneId[],
+  buildings: readonly BuildingDef[],
+): Command | null {
+  if (tick % BUILD_INTERVAL !== 0 || plotCount === 0) {
+    return null;
+  }
+  const turn = tick / BUILD_INTERVAL;
+  const round = turn >> 2;
+  const index = (round * 7) % plotCount;
+  const plotId = index + 1;
+  const zoneId = zoneIds[index % Math.max(zoneIds.length, 1)];
+  const fitting = buildings.filter((building) => building.zoneId === zoneId);
+  const building = fitting[round % Math.max(fitting.length, 1)];
+  if (!zoneId || !building) {
+    return null;
+  }
+  switch (turn % 4) {
+    case 0:
+      return { type: 'setZone', plotId, zoneId };
+    case 1:
+      return { type: 'queueBuild', plotId, buildingId: building.id };
+    case 2:
+      return { type: 'queueBuild', plotId: ((index + 1) % plotCount) + 1, buildingId: building.id };
+    default:
+      return round % 3 === 2 ? { type: 'cancelBuild', plotId } : null;
+  }
+}
+
+function countVillage({ districtReports }: Simulation): VillageCounts {
+  const events = districtReports.filter((report) => report.type === 'event');
+  return {
+    built: districtReports.filter(({ type }) => type === 'built').length,
+    events: events.length,
+    newcomers: events.filter(({ newcomer }) => newcomer !== null).length,
+    tierChanges: districtReports.filter(({ type }) => type === 'tierChanged').length,
+  };
+}
+
 function countOutcomes({ expeditionReports }: Simulation): Record<ExpeditionOutcome, number> {
   const outcomes = { success: 0, retreat: 0, injury: 0, death: 0 };
   for (const report of expeditionReports) {
@@ -365,11 +465,17 @@ function countEconomy({ economyReports }: Simulation): EconomyCounts {
 function runChecked(simulation: Simulation, content: ContentPack, endTick: number): string[] {
   const jobIds = content.jobs.map(({ id }) => id).sort();
   const dungeonIds = content.dungeons.map(({ id }) => id).sort();
+  const zoneIds = content.zones.map(({ id }) => id).sort();
+  const buildings = [...content.buildings].sort((a, b) => (a.id < b.id ? -1 : 1));
   while (simulation.world.tick < endTick) {
-    const { tick, people } = simulation.world;
-    const command = scriptedCommand(tick, people.length, jobIds, dungeonIds);
-    if (command) {
-      simulation.enqueue(command);
+    const { tick, people, plots } = simulation.world;
+    for (const command of [
+      scriptedCommand(tick, people.length, jobIds, dungeonIds),
+      scriptedBuild(tick, plots.length, zoneIds, buildings),
+    ]) {
+      if (command) {
+        simulation.enqueue(command);
+      }
     }
     simulation.advance(MS_PER_TICK);
     const violations = findViolations(simulation.world, content);
@@ -403,6 +509,7 @@ export function checkRun(
     living: original.world.people.filter(({ alive }) => alive).length,
     outcomes: countOutcomes(original),
     economy: countEconomy(original),
+    village: countVillage(original),
     hash,
     problems,
   });

@@ -1,6 +1,7 @@
 import type { ContentPack } from '@exiled-baron/content';
 import type { Command } from '@exiled-baron/sim';
 import type { PersonSnapshot, Snapshot } from '../protocol.ts';
+import { DistrictBoard } from './district-board.ts';
 import { find, setText } from './dom.ts';
 import type { Formatter } from './format.ts';
 import { GuildBoard } from './guild-board.ts';
@@ -48,6 +49,7 @@ export class Desk {
   readonly #office: OfficeControls;
   readonly #guild: GuildBoard;
   readonly #market: MarketBoard;
+  readonly #districts: DistrictBoard;
   readonly #actions: DeskActions;
   readonly #rows = new Map<number, PersonRow>();
   #started = false;
@@ -58,6 +60,7 @@ export class Desk {
     this.#office = new OfficeControls(content, actions.command);
     this.#guild = new GuildBoard(content, actions.command);
     this.#market = new MarketBoard(content);
+    this.#districts = new DistrictBoard(content, actions.command);
     this.#toggle.addEventListener('click', () => {
       if (this.#paused) {
         actions.play();
@@ -97,6 +100,7 @@ export class Desk {
     this.#inspector.show(null);
     this.#office.show(null);
     this.#guild.clear();
+    this.#districts.clear();
     this.#ticker.replaceChildren();
     this.#blocked.hidden = true;
     this.#export.disabled = false;
@@ -156,6 +160,7 @@ export class Desk {
     this.#office.show(snapshot.inspected, alive);
     this.#guild.show(snapshot, format);
     this.#market.show(snapshot, format);
+    this.#districts.show(snapshot, format);
   }
 
   /** Important news outlasts everyday news, which would otherwise push it out within seconds. */
@@ -183,6 +188,7 @@ export class Desk {
       control.disabled = true;
     }
     this.#guild.disable();
+    this.#districts.disable();
   }
 
   #showPeople(

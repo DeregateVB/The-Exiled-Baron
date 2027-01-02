@@ -125,7 +125,7 @@ function show(response: Response): void {
   } else if (response.type === 'saveExported') {
     downloadText(`exiled-baron-${worldSeed}-${response.tick}.json`, response.save);
   } else if (response.type === 'event' && response.event.type !== 'ready') {
-    const isImportant = response.event.type === 'expedition' || response.event.type === 'economy';
+    const isImportant = ['expedition', 'economy', 'district'].includes(response.event.type);
     desk.addToTicker(format.event(response.event), isImportant);
   }
 }

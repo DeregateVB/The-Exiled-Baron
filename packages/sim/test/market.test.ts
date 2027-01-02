@@ -222,9 +222,11 @@ describe('the caravan', () => {
   it('draws what it is interested in from a stream of its own', () => {
     const choosy: ContentPack = { ...idle, caravan: { ...idle.caravan, goodsPerVisit: 1 } };
     const simulation = start({ 'item.soup': 50, 'item.turnip': 50 }, 0, choosy, 0);
-    const { caravan, ...others } = structuredClone(simulation.world.rng);
+    // The events roll at fixed times as well, also without a caravan.
+    const { caravan, events, ...others } = structuredClone(simulation.world.rng);
     runTicks(simulation, 1001);
-    const { caravan: after, ...othersAfter } = simulation.world.rng;
+    const { caravan: after, events: eventsAfter, ...othersAfter } = simulation.world.rng;
+    expect(eventsAfter).not.toEqual(events);
     expect(after).not.toEqual(caravan);
     expect(othersAfter).toEqual(others);
     const visits = simulation.economyReports.flatMap((entry) => (entry.type === 'caravan' ? [entry.visit] : []));
