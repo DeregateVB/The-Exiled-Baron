@@ -1,4 +1,5 @@
 import type { EventDef, EventId, ItemId, NewcomersDef, RoutineId, TierDef, TraitId } from '@exiled-baron/content';
+import { effectsWith, placeEffects, sumOf } from './building-effects.ts';
 import { chronicle } from './chronicle.ts';
 import { type DistrictReport, heatOfPlots, villageStats } from './district.ts';
 import { createPerson, NEED_MAX, type Person, remember } from './minds.ts';
@@ -151,7 +152,8 @@ function happen(
           .filter(({ alive }) => alive)
           .map((person) => statOf(content, person, 'stat.vigilance', { tick: world.tick })),
       );
-      const quantity = Math.min(Math.max(wanted - vigilance, 1), stock);
+      const guarded = sumOf(effectsWith(placeEffects(world, content), 'vigilance'), ({ points }) => points);
+      const quantity = Math.min(Math.max(wanted - vigilance - guarded, 1), stock);
       world.stock[itemId] = stock - quantity;
       return { goodsLost: { [itemId]: quantity } };
     }

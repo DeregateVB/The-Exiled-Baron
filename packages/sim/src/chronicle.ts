@@ -3,6 +3,7 @@ import type {
   DungeonId,
   EventId,
   GiftId,
+  ModuleId,
   PerkId,
   SkillId,
   TierId,
@@ -16,6 +17,10 @@ export const MILESTONES_KEPT = 200;
 export const MILESTONE_CODES = [
   /** `contentId` is the building, `value` the plot. */
   'building_completed',
+  /** For lack of upkeep. `contentId` is the building, `value` the plot. */
+  'building_ruined',
+  /** `contentId` is the building, `value` its new level. */
+  'building_upgraded',
   /** `value` is the coins that changed hands, in both directions. */
   'caravan_big_trade',
   /** Someone died there. */
@@ -26,6 +31,8 @@ export const MILESTONE_CODES = [
   'expedition_major_win',
   /** A gift came to light. */
   'gift_revealed',
+  /** `contentId` is the module, `value` the plot. */
+  'module_installed',
   'perk_earned',
   /** Long enough dead to be archived. `value` is the coins that went from their purse to the treasury. */
   'person_archived',
@@ -35,6 +42,8 @@ export const MILESTONE_CODES = [
   'tier_changed',
   /** A new rank in the skill `contentId`, which is now at `value`. */
   'tier_reached',
+  /** The person in charge died or lost their job. `contentId` is the building, `value` the plot. */
+  'works_stopped',
 ] as const;
 export type MilestoneCode = (typeof MILESTONE_CODES)[number];
 
@@ -44,7 +53,16 @@ export interface Milestone {
   readonly code: MilestoneCode;
   /** Who it is about, also once they are archived. Null if it is about the village. */
   readonly personId: number | null;
-  readonly contentId: BuildingId | DungeonId | EventId | GiftId | PerkId | SkillId | TierId | null;
+  readonly contentId:
+    | BuildingId
+    | DungeonId
+    | EventId
+    | GiftId
+    | ModuleId
+    | PerkId
+    | SkillId
+    | TierId
+    | null;
   /** 0 if the code has no use for it. */
   readonly value: number;
 }

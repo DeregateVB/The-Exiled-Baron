@@ -107,6 +107,24 @@ describe('starting', () => {
   });
 });
 
+describe('works', () => {
+  it('are offered with whoever could take charge, and a refusal says why', () => {
+    const simulation = new Simulation({ ...newWorld, treasury: 200 });
+    const [plot] = simulation.world.plots;
+    Object.assign(plot ?? {}, { zoneId: 'zone.market', buildingId: 'building.tavern' });
+    host.run(simulation, 'new');
+    const [shown, empty] = latest().village.plots;
+    expect(shown).toMatchObject({ level: 1, wear: 0, moduleIds: [], upkeep: 2 });
+    expect(shown?.works.map(({ moduleId }) => moduleId)).toEqual([null, 'module.brawl_pit', 'module.watch_lantern']);
+    expect(shown?.works[0]?.candidates.length).toBeGreaterThan(0);
+    expect(empty).toMatchObject({ upkeep: 0, works: [] });
+
+    host.receive({ type: 'command', command: { type: 'queueUpgrade', plotId: 2, personId: 1 } });
+    wakeAfter(100);
+    expect(events('commandRejected')).toMatchObject([{ reason: 'no_building' }]);
+  });
+});
+
 describe('time', () => {
   it('follows elapsed time, however uneven the wake-ups are', () => {
     start();

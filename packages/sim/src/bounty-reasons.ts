@@ -1,4 +1,5 @@
 import { appointmentOf } from './appointments.ts';
+import { type PlacedEffect, unguidedNerve } from './building-effects.ts';
 import { BASE_READINESS, type Bounty, dangerOf, readinessOf } from './guild.ts';
 import { clamp, type MemoryCode, type Person, type Reason, type ReasonCode } from './minds.ts';
 import { personOf } from './office.ts';
@@ -33,6 +34,7 @@ export function weighBounty(
   content: SimContent,
   person: Person,
   { dungeonId, reward, minPartySize, volunteerIds }: Bounty,
+  placed: readonly PlacedEffect[],
 ): Reason[] {
   const reasons: Reason[] = [];
   const add = (code: ReasonCode, points: number, about: Partial<Reason> = {}): void => {
@@ -52,7 +54,9 @@ export function weighBounty(
     );
     const margin = readinessOf(world, content, person, dungeonId) + others - dangerOf(world, dungeon);
     // Nerve makes them see the danger as smaller than it is.
-    const nerve = statOf(content, person, 'stat.nerve', { tick: world.tick, dungeonId });
+    const nerve =
+      statOf(content, person, 'stat.nerve', { tick: world.tick, dungeonId }) +
+      unguidedNerve(world, placed, person);
     const points = margin * POINTS_PER_STRENGTH + nerve;
     add('danger', clamp(points, MIN_DANGER_POINTS, MAX_DANGER_POINTS), {
       contentId: dungeonId,

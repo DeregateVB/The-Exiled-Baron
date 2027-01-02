@@ -17,12 +17,12 @@ import type {
   TraitId,
   ZoneId,
 } from '@exiled-baron/content';
-import { withdrawProject } from './construction.ts';
 import { callOff, withdrawBounty } from './guild.ts';
 import { canonicalize, hashState } from './hash.ts';
 import { migrate, SAVE_VERSION } from './migrations.ts';
 import type { Person, Reason } from './minds.ts';
 import { endAppointment, personOf } from './office.ts';
+import { withdrawProject } from './projects.ts';
 import { SaveError } from './save-error.ts';
 import { assertSaveData, type SaveData } from './save-schema.ts';
 import type { WorldState } from './world.ts';
@@ -102,7 +102,7 @@ export type SaveRepair =
   | { readonly type: 'dungeonRemoved'; readonly dungeonId: DungeonId }
   /** It is gone from every plot, and projects for it were refunded in full. */
   | { readonly type: 'buildingRemoved'; readonly buildingId: BuildingId }
-  /** It is gone from the building that had it. */
+  /** It is gone from the building that had it. If it was not finished, its costs came back in full. */
   | { readonly type: 'moduleRemoved'; readonly plotId: number; readonly moduleId: ModuleId }
   /** Its plots have no zone now, or that of the building on them. */
   | { readonly type: 'zoneRemoved'; readonly zoneId: ZoneId }
@@ -137,6 +137,8 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
     ...dungeonIds,
     ...recipeIds,
     ...itemIds,
+    ...idsOf(content.buildings),
+    ...idsOf(content.modules),
   ]);
   const isKnownReason = ({ contentId }: Reason): boolean =>
     contentId === null || reasonSources.has(contentId);
@@ -279,6 +281,7 @@ function dropRemovedDistricts(world: WorldState, content: ContentPack, repairs: 
         plot.buildingId = null;
         plot.level = 1;
         plot.moduleIds = [];
+        plot.wear = 0;
       }
     }
   }
@@ -291,6 +294,12 @@ function dropRemovedDistricts(world: WorldState, content: ContentPack, repairs: 
       }
       return known;
     });
+  }
+  for (const project of projects.filter(({ moduleId }) => moduleId !== null && !moduleIds.has(moduleId))) {
+    if (project.moduleId !== null) {
+      repairs.push({ type: 'moduleRemoved', plotId: project.plotId, moduleId: project.moduleId });
+    }
+    withdrawProject(world, project);
   }
   const zoneIds = new Set(plots.flatMap(({ zoneId }) => (zoneId === null ? [] : [zoneId])));
   for (const zoneId of [...zoneIds].sort()) {

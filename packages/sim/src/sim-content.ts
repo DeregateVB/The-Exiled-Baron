@@ -13,6 +13,8 @@ import type {
   GiftDef,
   GiftId,
   ItemDef,
+  ModuleDef,
+  ModuleId,
   ItemId,
   JobDef,
   JobId,
@@ -73,6 +75,7 @@ export interface SimContent {
   readonly recipeById: ReadonlyMap<RecipeId, RecipeDef>;
   readonly zoneById: ReadonlyMap<ZoneId, ZoneDef>;
   readonly buildingById: ReadonlyMap<BuildingId, BuildingDef>;
+  readonly moduleById: ReadonlyMap<ModuleId, ModuleDef>;
   readonly ticksPerDay: number;
   readonly eventIntervalTicks: number;
 }
@@ -110,6 +113,7 @@ export function arrangeContent(pack: ContentPack): SimContent {
     recipeById: new Map(pack.recipes.map((entry) => [entry.id, entry])),
     zoneById: new Map(pack.zones.map((entry) => [entry.id, entry])),
     buildingById: new Map(pack.buildings.map((entry) => [entry.id, entry])),
+    moduleById: new Map(pack.modules.map((entry) => [entry.id, entry])),
     ticksPerDay: pack.ticksPerDay,
     eventIntervalTicks: pack.eventIntervalTicks,
   };

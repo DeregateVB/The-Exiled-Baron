@@ -1,17 +1,21 @@
-import type { BuildingId, ContentPack, ZoneId } from '@exiled-baron/content';
-import type { Command } from '@exiled-baron/sim';
+import type { BuildingId, ContentPack, ModuleId, ZoneId } from '@exiled-baron/content';
+import type { Command, WorksOption } from '@exiled-baron/sim';
 import type { PlotSnapshot, Snapshot } from '../protocol.ts';
 import {
   buildingOption,
+  buildingState,
   createDistrictText,
   nextTierLine,
   plotLinks,
   plotUse,
   projectLine,
   villageLine,
+  worksAbout,
+  worksCheck,
+  worksOption,
 } from './district-text.ts';
-import { find, setLines, setText } from './dom.ts';
-import type { Formatter } from './format.ts';
+import { find, setLines, setOptions, setText } from './dom.ts';
+import { type Formatter, REFUSALS } from './format.ts';
 
 interface PlotCell {
   readonly button: HTMLButtonElement;
@@ -38,6 +42,15 @@ export class DistrictBoard {
   readonly #building = find('#plot-building', HTMLSelectElement);
   readonly #build = find('#plot-build', HTMLButtonElement);
   readonly #cancel = find('#plot-cancel', HTMLButtonElement);
+  readonly #state = find('#plot-state', HTMLElement);
+  readonly #new = find('#plot-new', HTMLElement);
+  readonly #buildingAbout = find('#plot-building-about', HTMLElement);
+  readonly #works = find('#plot-works', HTMLElement);
+  readonly #worksKind = find('#works-kind', HTMLSelectElement);
+  readonly #worksAbout = find('#works-about', HTMLElement);
+  readonly #worksPerson = find('#works-person', HTMLSelectElement);
+  readonly #worksCheck = find('#works-check', HTMLElement);
+  readonly #worksOrder = find('#works-order', HTMLButtonElement);
   readonly #cells = new Map<number, PlotCell>();
   /** Which activity counts as building. */
   readonly #buildingActivity: string | undefined;
@@ -70,6 +83,22 @@ export class DistrictBoard {
         });
       }
     });
+    this.#building.addEventListener('change', () => {
+      this.#describeBuilding();
+    });
+    for (const select of [this.#worksKind, this.#worksPerson]) {
+      select.addEventListener('change', () => {
+        this.#showChosen();
+      });
+    }
+    this.#worksOrder.addEventListener('click', () => {
+      const plotId = this.#chosenId;
+      const personId = Number(this.#worksPerson.value);
+      if (plotId !== null) {
+        const moduleId = this.#worksKind.value as ModuleId | '';
+        send(moduleId === '' ? { type: 'queueUpgrade', plotId, personId } : { type: 'queueModule', plotId, moduleId, personId });
+      }
+    });
     this.#cancel.addEventListener('click', () => {
       if (this.#chosenId !== null) {
         this.#send({ type: 'cancelBuild', plotId: this.#chosenId });
@@ -87,7 +116,7 @@ export class DistrictBoard {
 
   /** Without a running world there is nobody to give orders to. */
   disable(): void {
-    for (const control of [this.#setZone, this.#build, this.#cancel]) {
+    for (const control of [this.#setZone, this.#build, this.#cancel, this.#worksOrder]) {
       control.disabled = true;
     }
   }
@@ -114,7 +143,7 @@ export class DistrictBoard {
     const builders = people
       .filter(({ activityId }) => activityId !== null && activityId === this.#buildingActivity)
       .map(({ id }) => format.person(id));
-    const lines = projects.map((project, index) => projectLine(project, index, builders, this.#text));
+    const lines = projects.map((project, index) => projectLine(project, index, builders, this.#text, format.person));
     setLines(this.#projects, lines.length > 0 ? lines : ['Nothing is being built']);
     this.#showChosen();
   }
@@ -140,6 +169,12 @@ export class DistrictBoard {
           .map((building) => new Option(buildingOption(building, format), building.id)),
       );
     }
+    this.#describeBuilding();
+  }
+
+  #describeBuilding(): void {
+    const building = this.#content.buildings.find(({ id }) => id === this.#building.value);
+    setText(this.#buildingAbout, building?.about ?? '');
   }
 
   /** Whether an order is possible is checked again on its tick, because others may be waiting. */
@@ -158,6 +193,35 @@ export class DistrictBoard {
     this.#setZone.disabled = !isFree;
     this.#build.disabled = !isFree;
     this.#cancel.disabled = !isPlanned;
+    setLines(this.#state, buildingState(plot, this.#content, this.#text));
+    this.#new.hidden = plot.buildingId !== null;
+    this.#setZone.hidden = plot.buildingId !== null;
+    this.#build.hidden = plot.buildingId !== null;
+    this.#works.hidden = plot.works.length === 0;
+    if (this.#format) {
+      this.#showWorks(plot, plot.works, this.#format);
+    }
+  }
+
+  #showWorks(plot: PlotSnapshot, works: readonly WorksOption[], format: Formatter): void {
+    setOptions(
+      this.#worksKind,
+      works.map((option) => [option.moduleId ?? '', worksOption(plot, option, this.#content, format)]),
+    );
+    const option = works.find(({ moduleId }) => (moduleId ?? '') === this.#worksKind.value);
+    if (!option) {
+      return;
+    }
+    const jobOf = (personId: number) => this.#latest?.people.find(({ id }) => id === personId)?.jobId ?? null;
+    setOptions(
+      this.#worksPerson,
+      option.candidates.map(({ personId }) => [String(personId), `${format.person(personId)}, ${format.job(jobOf(personId))}`]),
+    );
+    const candidate = option.candidates.find(({ personId }) => String(personId) === this.#worksPerson.value);
+    setText(this.#worksAbout, worksAbout(plot, option, this.#content, format));
+    setText(this.#worksCheck, worksCheck(plot, option, candidate, this.#content, format, REFUSALS));
+    // Otherwise possible, because a new mandate or another order may be waiting already.
+    this.#worksOrder.disabled = !candidate;
   }
 
   #addCell({ id }: PlotSnapshot): PlotCell {

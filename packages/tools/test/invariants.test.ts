@@ -29,7 +29,10 @@ const bounty: WorldState['bounties'][number] = {
 /** What a cottage on plot 7 would be, apart from its costs. */
 const project: WorldState['projects'][number] = {
   plotId: 7,
+  kind: 'build',
   buildingId: 'building.cottage',
+  moduleId: null,
+  overseerId: null,
   coins: 0,
   goods: {},
   workDone: 0,
@@ -239,6 +242,28 @@ describe('state rules', () => {
       'a level that does not exist',
       ({ plots }) => Object.assign(plots[7] ?? {}, { level: 6 }),
       'plot 8 has a building of level 6',
+    ],
+    [
+      'wear beyond its limit',
+      ({ plots }) => Object.assign(plots[7] ?? {}, { wear: 101 }),
+      'plot 8',
+    ],
+    [
+      'an overseer whose job does not cover it',
+      (w) => {
+        Object.assign(w.plots[6] ?? {}, { zoneId: 'zone.market', buildingId: 'building.tavern' });
+        w.projects.push({ ...project, kind: 'upgrade', buildingId: 'building.tavern', overseerId: 2 });
+      },
+      'person 2 is in charge on plot 7, which their job does not allow',
+    ],
+    [
+      'a module on its way without a free slot',
+      (w) => {
+        Object.assign(w.plots[6] ?? {}, { zoneId: 'zone.market', buildingId: 'building.tavern', moduleIds: ['module.watch_lantern'] });
+        Object.assign(w.appointments.find(({ personId }) => personId === 3) ?? {}, { jobId: 'job.guard_captain' });
+        w.projects.push({ ...project, kind: 'module', buildingId: 'building.tavern', moduleId: 'module.brawl_pit', overseerId: 3 });
+      },
+      'plot 7 gets module.brawl_pit without a free slot',
     ],
     ['an unknown tier', (w) => (w.tierId = 'tier.gone'), 'the settlement has the unknown tier.gone'],
     [

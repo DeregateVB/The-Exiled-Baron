@@ -1,4 +1,4 @@
-import type { BuildingDef, ContentPack, DungeonId, ItemId, JobId, ZoneId } from '@exiled-baron/content';
+import type { BuildingDef, BuildingId, ContentPack, DungeonId, ItemId, JobId, ModuleDef, ZoneId } from '@exiled-baron/content';
 import {
   coinsInEscrow,
   coinsInProjects,
@@ -187,6 +187,22 @@ function findVillageProblems(world: Readonly<WorldState>, content: ContentPack):
       problems.push(`plot ${id} has ${used}, which is unknown or belongs in another zone`);
     }
   }
+  for (const { plotId, moduleId, buildingId, overseerId } of world.projects) {
+    if (overseerId === null) {
+      continue;
+    }
+    const plot = world.plots.find(({ id }) => id === plotId);
+    const { upgrade, levelTable } = buildings.get(buildingId) ?? {};
+    const module = moduleId === null ? undefined : modules.get(moduleId);
+    const jobId = world.appointments.find(({ personId }) => personId === overseerId)?.jobId;
+    const allowed: readonly string[] = (moduleId === null ? upgrade?.jobIds : module?.installedBy) ?? [];
+    if (jobId === undefined || !allowed.includes(jobId)) {
+      problems.push(`person ${overseerId} is in charge on plot ${plotId}, which their job does not allow`);
+    }
+    if (module && plot && plot.moduleIds.length >= (levelTable?.moduleSlots[plot.level - 1] ?? 0)) {
+      problems.push(`plot ${plotId} gets ${module.id} without a free slot`);
+    }
+  }
   for (const { plotId, coins, goods, workDone, workTicks } of world.projects) {
     if (!isCount(coins) || !isCount(workDone) || !isCount(workTicks)) {
       problems.push(`the project on plot ${plotId} has ${coins} coins and ${workDone} of ${workTicks} ticks`);
@@ -305,6 +321,8 @@ function findMindProblems(world: Readonly<WorldState>, content: ContentPack): st
       ...content.dungeons,
       ...content.recipes,
       ...content.items,
+      ...content.buildings,
+      ...content.modules,
     ].map(({ id }) => id),
   );
   const companyIds = new Set(
@@ -391,6 +409,12 @@ export interface VillageCounts {
   readonly events: number;
   readonly newcomers: number;
   readonly tierChanges: number;
+  readonly upgraded: number;
+  readonly installed: number;
+  /** Works that stopped because the person in charge died or lost their job. */
+  readonly stopped: number;
+  /** Days on which a building did not get its upkeep. */
+  readonly unpaid: number;
 }
 
 export interface HistoryCounts {
@@ -502,13 +526,65 @@ function scriptedBuild(
   }
 }
 
+const WORKS_INTERVAL = 149;
+/** Every so often, whoever is in charge of works loses their job a little later. */
+const DISMISSAL_INTERVAL = WORKS_INTERVAL * 20;
+const DISMISSAL_DELAY = 70;
+
+/**
+ * A budget for someone, and then an upgrade or a module under them, in turns. Many are refused,
+ * because whoever holds the job knows too little, does not want to, or there is no slot left.
+ */
+function scriptedWorks(
+  { tick, plots, people, appointments, projects }: Readonly<WorldState>,
+  buildings: readonly BuildingDef[],
+  modules: readonly ModuleDef[],
+): Command[] {
+  if (tick % DISMISSAL_INTERVAL === DISMISSAL_DELAY) {
+    const personId = projects.find(({ overseerId }) => overseerId !== null)?.overseerId ?? null;
+    return personId === null ? [] : [{ type: 'dismiss', personId }];
+  }
+  if (tick % WORKS_INTERVAL !== 0) {
+    return [];
+  }
+  const turn = tick / WORKS_INTERVAL;
+  const upgradeOf = (id: BuildingId | null) => buildings.find((building) => building.id === id)?.upgrade;
+  const raisable = plots.filter(({ buildingId }) => upgradeOf(buildingId));
+  const plot = raisable[(turn >> 1) % Math.max(raisable.length, 1)];
+  const fitting = modules.filter(({ play, attachesTo }) => play && attachesTo.some((place) => place === plot?.buildingId));
+  const module = turn % 2 === 0 ? undefined : fitting[(turn >> 2) % Math.max(fitting.length, 1)];
+  const upgrade = upgradeOf(plot?.buildingId ?? null);
+  const jobIds: readonly string[] = (module ? module.installedBy : upgrade?.jobIds) ?? [];
+  const skillId = module?.play?.skillId ?? upgrade?.skillId;
+  const skillOf = (wanted: number): number =>
+    (skillId && people.find(({ id }) => id === wanted)?.skills[skillId]?.value) ?? 0;
+  const [overseer] = appointments
+    .filter(({ jobId }) => jobIds.includes(jobId))
+    .sort((a, b) => skillOf(b.personId) - skillOf(a.personId));
+  if (!plot || !overseer) {
+    return [];
+  }
+  const { personId } = overseer;
+  return [
+    { type: 'updateMandate', personId, mandateScope: 'village', budgetCap: 90, riskTolerance: 1 },
+    module
+      ? { type: 'queueModule', plotId: plot.id, moduleId: module.id, personId }
+      : { type: 'queueUpgrade', plotId: plot.id, personId },
+  ];
+}
+
 function countVillage({ districtReports }: Simulation): VillageCounts {
   const events = districtReports.filter((report) => report.type === 'event');
+  const count = (wanted: string): number => districtReports.filter(({ type }) => type === wanted).length;
   return {
-    built: districtReports.filter(({ type }) => type === 'built').length,
+    built: count('built'),
     events: events.length,
     newcomers: events.filter(({ newcomer }) => newcomer !== null).length,
-    tierChanges: districtReports.filter(({ type }) => type === 'tierChanged').length,
+    tierChanges: count('tierChanged'),
+    upgraded: count('upgraded'),
+    installed: count('installed'),
+    stopped: count('worksStopped'),
+    unpaid: count('unpaid'),
   };
 }
 
@@ -534,11 +610,13 @@ function runChecked(simulation: Simulation, content: ContentPack, endTick: numbe
   const dungeonIds = content.dungeons.map(({ id }) => id).sort();
   const zoneIds = content.zones.map(({ id }) => id).sort();
   const buildings = [...content.buildings].sort((a, b) => (a.id < b.id ? -1 : 1));
+  const modules = [...content.modules].sort((a, b) => (a.id < b.id ? -1 : 1));
   while (simulation.world.tick < endTick) {
     const { tick, people, plots } = simulation.world;
     for (const command of [
       scriptedCommand(tick, people.map(({ id }) => id), jobIds, dungeonIds),
       scriptedBuild(tick, plots.length, zoneIds, buildings),
+      ...scriptedWorks(simulation.world, buildings, modules),
     ]) {
       if (command) {
         simulation.enqueue(command);

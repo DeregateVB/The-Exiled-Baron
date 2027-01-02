@@ -18,6 +18,10 @@ export const HEAT_MAX = 100;
 /** Buildings have a level from 1 to this. */
 export const MAX_BUILDING_LEVEL = 5;
 
+/** Of a building. From WORN on it works one level lower, and at WEAR_MAX it is a ruin that does nothing. */
+export const WEAR_MAX = 100;
+export const WORN = 50;
+
 /** A piece of land. Plots never come or go, and the layout belongs to the world, not to content. */
 export interface Plot {
   /** Numeric runtime ID, counted row by row from the top left. */
@@ -32,20 +36,32 @@ export interface Plot {
   level: number;
   /** Installed in the building, in ascending ID order, each at most once. */
   moduleIds: ModuleId[];
+  /** From 0 to WEAR_MAX. Always 0 while there is no building. */
+  wear: number;
   /** The plots that a road or river leads to from here, in ascending ID order. */
   readonly roadTo: readonly number[];
   readonly riverTo: readonly number[];
 }
 
-/** A building that was ordered. Its costs have left the treasury and the stock already. */
+/** A new building, its next level, or something to put into it. */
+export const PROJECT_KINDS = ['build', 'upgrade', 'module'] as const;
+export type ProjectKind = (typeof PROJECT_KINDS)[number];
+
+/** Works that were ordered. Their costs have left the treasury and the stock already. */
 export interface Project {
   readonly plotId: number;
+  readonly kind: ProjectKind;
+  /** What is being built, or what the works are on. */
   readonly buildingId: BuildingId;
-  /** Held for the building. They leave the world when it is finished. */
+  /** Null unless the kind is `module`. */
+  readonly moduleId: ModuleId | null;
+  /** Who is in charge. Null for a new building, which is the player's own affair. */
+  readonly overseerId: number | null;
+  /** Held for the works. They leave the world when these are finished. */
   readonly coins: number;
   readonly goods: Record<ItemId, number>;
   workDone: number;
-  /** As it was when the building was ordered. */
+  /** As it was when the works were ordered. */
   readonly workTicks: number;
 }
 
@@ -56,6 +72,38 @@ export type DistrictReport =
       readonly tick: number;
       readonly plotId: number;
       readonly buildingId: BuildingId;
+    }
+  | {
+      readonly type: 'upgraded';
+      readonly tick: number;
+      readonly plotId: number;
+      readonly buildingId: BuildingId;
+      /** The new one. */
+      readonly level: number;
+    }
+  | {
+      readonly type: 'installed';
+      readonly tick: number;
+      readonly plotId: number;
+      readonly buildingId: BuildingId;
+      readonly moduleId: ModuleId;
+    }
+  /** The person in charge died or lost their job. What was not spent came back. */
+  | {
+      readonly type: 'worksStopped';
+      readonly tick: number;
+      readonly plotId: number;
+      readonly buildingId: BuildingId;
+      readonly personId: number;
+    }
+  /** There were not enough coins for a building's upkeep. */
+  | {
+      readonly type: 'unpaid';
+      readonly tick: number;
+      readonly plotId: number;
+      readonly buildingId: BuildingId;
+      /** What it has come to. */
+      readonly wear: number;
     }
   | {
       readonly type: 'tierChanged';
@@ -90,6 +138,7 @@ export function layOutPlots(
       buildingId,
       level: 1,
       moduleIds: [],
+      wear: 0,
       roadTo: linkedTo(id, roads),
       riverTo: linkedTo(id, rivers),
     };
@@ -107,6 +156,14 @@ export function atLevel<T>(table: PerLevel<T>, level: number): T {
   return table[level - 1] ?? table[0];
 }
 
+/** The level a building works at. 0 for a ruin. */
+export function workingLevel({ level, wear }: Pick<Plot, 'level' | 'wear'>): number {
+  if (wear >= WEAR_MAX) {
+    return 0;
+  }
+  return wear >= WORN ? Math.max(level - 1, 1) : level;
+}
+
 function touches(a: Plot, b: Plot): boolean {
   return Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
 }
@@ -117,11 +174,20 @@ function touches(a: Plot, b: Plot): boolean {
  */
 export function heatOfPlots({ plots }: Pick<WorldState, 'plots'>, content: SimContent): Heat[] {
   const { baseHeat, roadHeat, riverHeat } = content.village;
+  const buildingHeat = (plot: Plot): Heat | undefined => {
+    const building = plot.buildingId === null ? undefined : content.buildingById.get(plot.buildingId);
+    const level = workingLevel(plot);
+    if (!building || level === 0) {
+      return undefined;
+    }
+    const heats = [
+      atLevel(building.levelTable.heat, level),
+      ...plot.moduleIds.flatMap((id) => content.moduleById.get(id)?.play?.heat ?? []),
+    ];
+    const sum = (field: keyof Heat): number => heats.reduce((total, heat) => total + heat[field], 0);
+    return { landValue: sum('landValue'), noise: sum('noise'), hazard: sum('hazard') };
+  };
   return plots.map((plot) => {
-    const buildingHeat = ({ buildingId, level: reached }: Plot): Heat | undefined => {
-      const building = buildingId === null ? undefined : content.buildingById.get(buildingId);
-      return building && atLevel(building.levelTable.heat, reached);
-    };
     const here = [
       baseHeat,
       plot.roadTo.length > 0 ? roadHeat : undefined,
@@ -140,14 +206,16 @@ export function heatOfPlots({ plots }: Pick<WorldState, 'plots'>, content: SimCo
 }
 
 export function villageStats(world: Readonly<WorldState>, content: SimContent): VillageStats {
-  const standing = world.plots.flatMap(({ buildingId, level }) =>
-    buildingId === null ? [] : [{ building: content.buildingById.get(buildingId), level }],
+  const standing = world.plots.flatMap((plot) =>
+    plot.buildingId === null
+      ? []
+      : [{ building: content.buildingById.get(plot.buildingId), level: workingLevel(plot) }],
   );
   const hazard = heatOfPlots(world, content).reduce((sum, heat) => sum + heat.hazard, 0);
   return {
     population: world.people.filter(({ alive }) => alive).length,
     beds: standing.reduce(
-      (sum, { building, level }) => sum + (building ? atLevel(building.levelTable.beds, level) : 0),
+      (sum, { building, level }) => sum + (building && level > 0 ? atLevel(building.levelTable.beds, level) : 0),
       0,
     ),
     buildings: standing.length,
@@ -164,13 +232,14 @@ export function coinsInProjects({ projects }: Pick<WorldState, 'projects'>): num
 export function findDistrictProblems({
   plots,
   projects,
-}: Pick<WorldState, 'plots' | 'projects'>): string[] {
+  appointments,
+}: Pick<WorldState, 'plots' | 'projects' | 'appointments'>): string[] {
   const problems: string[] = [];
   const byId = new Map(plots.map((plot) => [plot.id, plot]));
   const places = new Set<string>();
   let previousId = 0;
   for (const plot of plots) {
-    const { id, x, y, zoneId, buildingId, level, moduleIds } = plot;
+    const { id, x, y, zoneId, buildingId, level, moduleIds, wear } = plot;
     if (id <= previousId || places.has(`${x},${y}`)) {
       problems.push(`plot ${id} is out of order or in the place of another`);
     }
@@ -182,8 +251,11 @@ export function findDistrictProblems({
     if (level < 1 || level > MAX_BUILDING_LEVEL) {
       problems.push(`plot ${id} has a building of level ${level}`);
     }
-    if (buildingId === null && (level !== 1 || moduleIds.length > 0)) {
-      problems.push(`plot ${id} has a level or modules but no building`);
+    if (wear < 0 || wear > WEAR_MAX) {
+      problems.push(`plot ${id} has a building with wear ${wear}`);
+    }
+    if (buildingId === null && (level !== 1 || moduleIds.length > 0 || wear !== 0)) {
+      problems.push(`plot ${id} has a level, modules or wear but no building`);
     }
     if (moduleIds.some((moduleId, index) => index > 0 && moduleId <= (moduleIds[index - 1] ?? ''))) {
       problems.push(`plot ${id} lists its modules out of order or twice`);
@@ -201,12 +273,25 @@ export function findDistrictProblems({
     }
   }
   const planned = new Set<number>();
-  for (const { plotId, buildingId, workDone, workTicks } of projects) {
+  for (const { plotId, kind, buildingId, moduleId, overseerId, workDone, workTicks } of projects) {
     const plot = byId.get(plotId);
-    if (!plot || plot.buildingId !== null || plot.zoneId === null || planned.has(plotId)) {
+    const expected = kind === 'build' ? null : buildingId;
+    if (!plot || plot.buildingId !== expected || plot.zoneId === null || planned.has(plotId)) {
       problems.push(`${buildingId} is planned on plot ${plotId}, which is not free for it`);
     }
     planned.add(plotId);
+    if ((kind === 'module') !== (moduleId !== null) || (kind === 'build') !== (overseerId === null)) {
+      problems.push(`the works on plot ${plotId} are not what a ${kind} needs`);
+    }
+    if (overseerId !== null && !appointments.some(({ personId }) => personId === overseerId)) {
+      problems.push(`person ${overseerId} is in charge on plot ${plotId} but has no job`);
+    }
+    if (kind === 'upgrade' && plot?.level === MAX_BUILDING_LEVEL) {
+      problems.push(`plot ${plotId} is raised above the highest level`);
+    }
+    if (moduleId !== null && plot?.moduleIds.includes(moduleId)) {
+      problems.push(`plot ${plotId} gets ${moduleId} a second time`);
+    }
     if (workDone >= workTicks) {
       problems.push(`${buildingId} on plot ${plotId} is finished but still a project`);
     }

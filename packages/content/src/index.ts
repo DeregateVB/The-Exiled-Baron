@@ -51,13 +51,16 @@ export type {
   MandateScope,
   ModuleDef,
   ModuleId,
+  ModulePlay,
   NeedDef,
   NeedId,
   NewcomersDef,
+  OverseerDef,
   PerkDef,
   PerkId,
   PerLevel,
   PersonEffect,
+  PlaceEffect,
   PlannedContent,
   PlannedDef,
   PlotLink,
@@ -80,11 +83,14 @@ export type {
   Training,
   TraitDef,
   TraitId,
+  UpgradeDef,
+  UpgradeStep,
   VillageDef,
+  WorksCost,
   ZoneDef,
   ZoneId,
 } from './types.ts';
-export { DEED_IDS, MAX_BUILDING_LEVEL } from './types.ts';
+export { DEED_IDS, MAX_BUILDING_LEVEL, WEAR_MAX, WORN } from './types.ts';
 export { HEAT_MAX, validateContent } from './validate.ts';
 
 export const content: ContentPack = {

@@ -1,9 +1,11 @@
-import type { BuildingId, DungeonId, JobId, ZoneId } from '@exiled-baron/content';
+import type { BuildingId, DungeonId, JobId, ModuleId, ZoneId } from '@exiled-baron/content';
 import { appointmentOf, type Mandate, MANDATE_SCOPES, RISK_TOLERANCES } from './appointments.ts';
-import { cancelProject, queueProject } from './construction.ts';
+import type { DistrictReport } from './district.ts';
 import { expeditionFor, MAX_PARTY_SIZE, postBounty, withdrawBounty } from './guild.ts';
 import { appoint, endAppointment } from './office.ts';
+import { cancelProject, queueProject } from './projects.ts';
 import type { SimContent } from './sim-content.ts';
+import { checkWorks } from './works.ts';
 import type { WorldState } from './world.ts';
 
 export interface SetWorkPriorityCommand {
@@ -61,7 +63,26 @@ export interface QueueBuildCommand {
   readonly buildingId: BuildingId;
 }
 
-/** Ends a building project. What was not spent on work yet comes back. */
+/**
+ * Has someone raise a building by one level. They must hold the right job, know enough and agree, and
+ * the costs must fit into what is left of their budget for the day.
+ */
+export interface QueueUpgradeCommand {
+  readonly type: 'queueUpgrade';
+  readonly plotId: number;
+  /** Who is in charge. */
+  readonly personId: number;
+}
+
+/** Has someone put a module into a free slot of a building, under the same conditions. */
+export interface QueueModuleCommand {
+  readonly type: 'queueModule';
+  readonly plotId: number;
+  readonly moduleId: ModuleId;
+  readonly personId: number;
+}
+
+/** Ends a project of any kind. What was not spent on work yet comes back. */
 export interface CancelBuildCommand {
   readonly type: 'cancelBuild';
   readonly plotId: number;
@@ -76,6 +97,8 @@ export type Command =
   | CancelBountyCommand
   | SetZoneCommand
   | QueueBuildCommand
+  | QueueUpgradeCommand
+  | QueueModuleCommand
   | CancelBuildCommand;
 
 /** Permanent codes. Turning them into words is the host's job. */
@@ -104,7 +127,29 @@ export type CommandRejection =
   /** The goods it takes are not in stock when the order takes effect. */
   | 'insufficient_stock'
   /** Nothing is being built there. */
-  | 'no_project';
+  | 'no_project'
+  /** Nothing stands there. */
+  | 'no_building'
+  /** There is a project for the building already. */
+  | 'works_underway'
+  | 'not_upgradable'
+  | 'max_level'
+  /** There is no such module, or it is not playable yet. */
+  | 'unknown_module'
+  /** The module belongs into other buildings. */
+  | 'module_mismatch'
+  | 'already_installed'
+  | 'no_free_slot'
+  /** Their job does not cover these works. */
+  | 'wrong_job'
+  /** They are on an expedition. */
+  | 'person_away'
+  /** They do not know enough about it. */
+  | 'rank_too_low'
+  /** They do not want to. */
+  | 'staff_refused'
+  /** It costs more than they may still spend today. */
+  | 'over_budget_cap';
 
 /** A command together with the tick that took it. A list of these replays a run. */
 export interface LoggedCommand {
@@ -200,6 +245,21 @@ export function checkCommand(world: WorldState, content: SimContent, command: Co
       }
       return { type, plotId, buildingId };
     }
+    case 'queueUpgrade': {
+      const { type, plotId, personId } = command;
+      assertPlotExists(world, plotId);
+      assertPersonExists(world, personId);
+      return { type, plotId, personId };
+    }
+    case 'queueModule': {
+      const { type, plotId, moduleId, personId } = command;
+      assertPlotExists(world, plotId);
+      assertPersonExists(world, personId);
+      if (!content.moduleById.get(moduleId)?.play) {
+        throw new CommandError('unknown_module', `There is no playable ${moduleId}`);
+      }
+      return { type, plotId, moduleId, personId };
+    }
     case 'cancelBuild': {
       const { type, plotId } = command;
       assertPlotExists(world, plotId);
@@ -248,6 +308,7 @@ export function applyCommand(
   world: WorldState,
   content: SimContent,
   command: Command,
+  report: (entry: DistrictReport) => void,
 ): CommandRejection | null {
   if (command.type === 'setWorkPriority') {
     world.workPriority = command.value;
@@ -277,6 +338,17 @@ export function applyCommand(
   if (command.type === 'setZone' || command.type === 'queueBuild' || command.type === 'cancelBuild') {
     return applyToPlot(world, content, command);
   }
+  if (command.type === 'queueUpgrade' || command.type === 'queueModule') {
+    const { personId } = command;
+    const { blockedBy, plan } = checkWorks(world, content, command);
+    const overseer = appointmentOf(world.appointments, personId);
+    if (blockedBy || !plan || !overseer) {
+      return blockedBy;
+    }
+    overseer.budgetSpent += plan.coinCost;
+    queueProject(world, { ...plan.project, overseerId: personId }, plan);
+    return null;
+  }
   const { personId } = command;
   const person = world.people.find(({ id }) => id === personId);
   if (!person) {
@@ -300,7 +372,7 @@ export function applyCommand(
     return 'no_office';
   }
   if (command.type === 'dismiss') {
-    endAppointment(world, personId, 'dismissed');
+    endAppointment(world, personId, 'dismissed', report);
   } else {
     const { mandateScope, budgetCap, riskTolerance } = command;
     Object.assign(appointment, { mandateScope, budgetCap, riskTolerance } satisfies Mandate);
@@ -348,6 +420,10 @@ function applyToPlot(
   if (building.stockCost.some(({ itemId, quantity }) => (world.stock[itemId] ?? 0) < quantity)) {
     return 'insufficient_stock';
   }
-  queueProject(world, plot, building);
+  queueProject(
+    world,
+    { plotId: plot.id, kind: 'build', buildingId: building.id, moduleId: null, overseerId: null },
+    building,
+  );
   return null;
 }

@@ -247,24 +247,24 @@ export class SimHost {
 function describeVillage(simulation: Simulation): VillageSnapshot {
   const { tierId, plots, projects } = simulation.world;
   const heat = simulation.plotHeat();
+  const upkeep = simulation.plotUpkeep();
   return {
     tierId,
     ...simulation.villageStats(),
-    plots: plots.map(({ id, x, y, zoneId, buildingId, roadTo, riverTo }, index) => ({
-      id,
-      x,
-      y,
-      zoneId,
-      buildingId,
-      roadTo: [...roadTo],
-      riverTo: [...riverTo],
+    plots: plots.map((plot, index) => ({
+      ...structuredClone(plot),
+      upkeep: upkeep[index] ?? 0,
+      works: simulation.worksOptions(plot),
       landValue: heat[index]?.landValue ?? 0,
       noise: heat[index]?.noise ?? 0,
       hazard: heat[index]?.hazard ?? 0,
     })),
-    projects: projects.map(({ plotId, buildingId, workDone, workTicks }) => ({
+    projects: projects.map(({ plotId, kind, buildingId, moduleId, overseerId, workDone, workTicks }) => ({
       plotId,
+      kind,
       buildingId,
+      moduleId,
+      overseerId,
       workDone,
       workTicks,
     })),

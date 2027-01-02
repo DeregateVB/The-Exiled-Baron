@@ -1,8 +1,10 @@
 import type { ItemId, ItemQuantity, RecipeDef, RecipeId } from '@exiled-baron/content';
 import { appointmentOf } from './appointments.ts';
+import { effectsWith, placeEffects } from './building-effects.ts';
 import { type CaravanVisit, priceOf } from './market.ts';
 import { clamp, type Person, type Reason, remember } from './minds.ts';
 import { countDeed, statOf, train } from './progression.ts';
+import { nextInt } from './rng.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
 
@@ -159,6 +161,11 @@ export function finishRecipe(
   }
   for (const { itemId, quantity } of recipe.outputs) {
     stock[itemId] = (stock[itemId] ?? 0) + quantity;
+  }
+  for (const { recipeId, itemId, quantity, percent } of effectsWith(placeEffects(world, content), 'extra_output')) {
+    if (recipeId === recipe.id && (percent >= 100 || nextInt(world.rng.buildings, 1, 100) <= percent)) {
+      stock[itemId] = (stock[itemId] ?? 0) + quantity;
+    }
   }
   train(world, content, person, recipe.training, fellows);
   countDeed(world, content, person, 'deed.crafts');

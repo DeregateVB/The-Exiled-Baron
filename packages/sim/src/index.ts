@@ -26,6 +26,8 @@ export {
   type LoggedCommand,
   type PostBountyCommand,
   type QueueBuildCommand,
+  type QueueModuleCommand,
+  type QueueUpgradeCommand,
   type SetWorkPriorityCommand,
   type SetZoneCommand,
   type UpdateMandateCommand,
@@ -40,7 +42,10 @@ export {
   MAX_BUILDING_LEVEL,
   type Plot,
   type Project,
+  type ProjectKind,
   type VillageStats,
+  WEAR_MAX,
+  WORN,
 } from './district.ts';
 export { SAFE_VILLAGE_SIZE } from './expedition-system.ts';
 export {
@@ -85,4 +90,5 @@ export {
   Simulation,
   TICKS_PER_SECOND,
 } from './simulation.ts';
+export type { WorksCandidate, WorksCheck, WorksOption, WorksOrder, WorksPlan } from './works.ts';
 export type { WorldOptions, WorldState } from './world.ts';

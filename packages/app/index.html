@@ -131,15 +131,26 @@
         <div id="plots" role="group" aria-label="Plots"></div>
         <h3>Being built</h3>
         <ol id="projects"></ol>
-        <p id="plot-hint">Choose a plot to zone it or to build there. Villagers decide for themselves whether to help.</p>
+        <p id="plot-hint">Choose a plot to zone it, to build there, or to improve what stands there. Villagers decide for themselves whether to help.</p>
         <form id="plot-form" hidden>
           <h3 id="plot-title"></h3>
-          <label>Zone <select id="plot-zone"></select></label>
-          <label>Building <select id="plot-building"></select></label>
+          <ul id="plot-state"></ul>
+          <div id="plot-new">
+            <label>Zone <select id="plot-zone"></select></label>
+            <label>Building <select id="plot-building"></select></label>
+            <p id="plot-building-about"></p>
+          </div>
+          <div id="plot-works" hidden>
+            <label>Works <select id="works-kind"></select></label>
+            <p id="works-about"></p>
+            <label>In charge <select id="works-person"></select></label>
+            <p id="works-check" role="status"></p>
+            <button id="works-order" type="button">Order works</button>
+          </div>
           <div>
             <button id="plot-set-zone" type="button">Set zone</button>
             <button id="plot-build" type="submit">Queue build</button>
-            <button id="plot-cancel" type="button">Cancel build</button>
+            <button id="plot-cancel" type="button">Cancel works</button>
           </div>
         </form>
       </section>

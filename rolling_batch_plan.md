@@ -1,7 +1,7 @@
 # Batch Plan
 
 ## Active Batch
-None. Batch 11 is complete with its PR, and the next batch waits for its spec and approval.
+None. Batch 12 is complete with its PR, and the next batch waits for its spec and approval.
 - Manual, still unverified: Firefox, Safari, and a window that is really minimized for 1 minute.
 
 ## Done
@@ -15,7 +15,8 @@ None. Batch 11 is complete with its PR, and the next batch waits for its spec an
 - Batch 8 (Step 3, thin): Craft chains and local market, save version 5. Recipes that people choose by themselves, an artisan job, prices that follow the stock with a short history, and one caravan per day; a Market section on the desk (PR 8). Checked with `npm run verify` and `npm run check:browser` (Chromium only).
 - Batch 9 (Step 4, first half): Zoning, district growth and events, save version 6. A map of 20 plots with zones, buildings that villagers put up by themselves, land value, noise and hazard, settlement tiers, newcomers and other events; a Districts section on the desk (PR 9). Checked with `npm run verify` and `npm run check:browser` (Chromium only).
 - Batch 10 (Step 4, second half): Progression, chronicle and archiving, save version 7. Stats and skills from 1 to 999 that grow with what people do, teaching, hidden gifts and ceilings, perks and scars, an archive of the dead and a chronicle of milestones; more in the inspector and a Chronicle section on the desk (PR 10). Checked with `npm run verify` and `npm run check:browser` (Chromium only).
-- Batch 11 (content base, List 1): World, zones, buildings and roles, save version 8. A validated catalogue of 209 planned or deferred entries, tables for building levels 1 to 5, and a level and modules on every plot; nothing new is playable yet. Checked with `npm run verify` and `npm run check:browser` (Chromium only).
+- Batch 11 (content base, List 1): World, zones, buildings and roles, save version 8. A validated catalogue of 209 planned or deferred entries, tables for building levels 1 to 5, and a level and modules on every plot; nothing new is playable yet (PR 11). Checked with `npm run verify` and `npm run check:browser` (Chromium only).
+- Batch 12 (content base, List 1): First playable entries, save version 9. Tavern, dismantle yard and barracks, five modules, orders for upgrades and modules under someone in charge who may refuse, daily upkeep and wear; all effects are data. Checked with `npm run verify` and `npm run check:browser` (Chromium only).
 
 ## Next Batches (Do Not Start Until Approved)
-- What comes next is not decided yet. Batch 11 left open: making planned entries playable, orders and decisions about upgrades and modules, upkeep and wear. The spec of Batch 10 names items and artifacts with their own histories as a later batch.
+- What comes next is not decided yet. Batch 12 left open: making more planned entries playable, staff who decide about upgrades and modules themselves, removing modules, upgrades of the older buildings. Hovercraft stay `deferred`. The spec of Batch 10 names items and artifacts with their own histories as a later batch.

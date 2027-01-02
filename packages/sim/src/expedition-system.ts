@@ -1,6 +1,8 @@
 import type { DungeonDef, ItemId, StatId } from '@exiled-baron/content';
 import { appointmentOf } from './appointments.ts';
+import { effectsWith, placeEffects } from './building-effects.ts';
 import { chronicle } from './chronicle.ts';
+import type { DistrictReport } from './district.ts';
 import {
   type Bounty,
   dangerOf,
@@ -41,7 +43,12 @@ const MAX_INJURED_TICKS = 3600;
 const SURVIVOR_FEELING = 10;
 
 /** Dungeons grow more dangerous, wounds heal, and parties travel, delve and come home. */
-export function runExpeditions(world: WorldState, content: SimContent, report: Report): void {
+export function runExpeditions(
+  world: WorldState,
+  content: SimContent,
+  report: Report,
+  reportDistrict: (entry: DistrictReport) => void,
+): void {
   for (const { id, maxPressure, pressureRiseTicks } of content.dungeons) {
     if (world.tick > 0 && world.tick % pressureRiseTicks === 0) {
       world.dungeonPressure[id] = Math.min((world.dungeonPressure[id] ?? 0) + 1, maxPressure);
@@ -70,7 +77,7 @@ export function runExpeditions(world: WorldState, content: SimContent, report: R
       const { minDelveTicks, maxDelveTicks } = dungeon;
       expedition.ticksRemaining = nextInt(world.rng.expedition, minDelveTicks, maxDelveTicks);
     } else {
-      comeHome(world, content, expedition, bounty, dungeon, report);
+      comeHome(world, content, expedition, bounty, dungeon, report, reportDistrict);
     }
   }
 }
@@ -82,6 +89,7 @@ function comeHome(
   bounty: Bounty,
   dungeon: DungeonDef,
   report: Report,
+  reportDistrict: (entry: DistrictReport) => void,
 ): void {
   const party = partyIds.map((id) => personOf(world, id));
   const { winPercent, outcome: rolled } = rollOutcome(world, content, party, dungeon);
@@ -125,7 +133,7 @@ function comeHome(
     case 'death':
       if (victim) {
         chronicle(world, 'expedition_death', { personId: victim.id, contentId: dungeonId });
-        die(world, content, victim, party);
+        die(world, content, victim, party, reportDistrict);
       }
       break;
   }
@@ -214,7 +222,7 @@ function payOut({ reward }: Bounty, party: readonly Person[]): void {
   });
 }
 
-/** Each member draws one entry of the loot table. A good eye may find one unit more. */
+/** Each member draws one entry of the loot table. A good eye may find one unit more, and buildings may add some. */
 function bringLoot(
   world: WorldState,
   content: SimContent,
@@ -235,6 +243,10 @@ function bringLoot(
       loot[itemId] = (loot[itemId] ?? 0) + quantity;
       world.stock[itemId] = (world.stock[itemId] ?? 0) + quantity;
     }
+  }
+  for (const { itemId, quantity } of effectsWith(placeEffects(world, content), 'extra_loot')) {
+    loot[itemId] = (loot[itemId] ?? 0) + quantity;
+    world.stock[itemId] = (world.stock[itemId] ?? 0) + quantity;
   }
   return loot;
 }
@@ -285,6 +297,7 @@ function die(
   content: SimContent,
   victim: Person,
   party: readonly Person[],
+  report: (entry: DistrictReport) => void,
 ): void {
   const { tick } = world;
   victim.alive = false;
@@ -293,7 +306,7 @@ function die(
   victim.diedTick = tick;
   victim.lastJobId = appointmentOf(world.appointments, victim.id)?.jobId ?? null;
   remember(victim, { tick, code: 'died', personId: null });
-  endAppointment(world, victim.id, 'died');
+  endAppointment(world, victim.id, 'died', report);
   for (const other of concerned(world, victim, party)) {
     remember(other, { tick, code: 'ally_died', personId: victim.id });
     countDeed(world, content, other, 'deed.ally_losses');

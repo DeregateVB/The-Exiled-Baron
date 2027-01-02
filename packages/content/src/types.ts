@@ -258,12 +258,100 @@ export interface BuildingDef {
   /** Ticks for one builder. Two builders need half as long. */
   readonly workTicks: number;
   readonly levelTable: LevelTable;
+  /** What it does while it is in service, at each level. Empty if it is only there. */
+  readonly effects: PerLevel<readonly PlaceEffect[]>;
+  /** How to raise it. Null if nobody can yet. */
+  readonly upgrade: UpgradeDef | null;
+  /** What it is good for and what that costs, for the player. Null if its numbers say it all. */
+  readonly about: string | null;
 }
+
+/** How a building gets to levels 2 to 5. */
+export interface UpgradeDef extends OverseerDef {
+  /** The jobs that may be in charge. */
+  readonly jobIds: readonly JobId[];
+  /** In order, so the first one leads to level 2. */
+  readonly steps: readonly [UpgradeStep, UpgradeStep, UpgradeStep, UpgradeStep];
+}
+
+export interface UpgradeStep extends WorksCost {
+  /** Of the skill that the person in charge needs. */
+  readonly minSkill: number;
+}
+
+/** What works on a building take. */
+export interface WorksCost {
+  /** From the treasury, within the daily budget of the person in charge. */
+  readonly coinCost: number;
+  readonly stockCost: readonly ItemQuantity[];
+  /** Ticks for one builder. */
+  readonly workTicks: number;
+}
+
+/** Who can be in charge of works. */
+export interface OverseerDef {
+  readonly skillId: SkillId;
+  /** Points for or against it when someone with this trait is asked to take charge. */
+  readonly appeal: Readonly<Record<TraitId, number>>;
+}
+
+/**
+ * What a building or module in service does to the whole village. The IDs are primitives from
+ * `effect_primitives_registry.md`. Two of the same kind do not count twice.
+ */
+export type PlaceEffect =
+  /** Points for or against activities, for everyone. */
+  | { readonly id: 'activity_scores'; readonly scores: ActivityScores }
+  /** Takes more off a need in every tick of an activity that relieves it. */
+  | {
+      readonly id: 'extra_relief';
+      readonly activityId: ActivityId;
+      readonly needId: NeedId;
+      readonly points: number;
+    }
+  /** Units that `lose_stock` takes less, or more if negative. */
+  | { readonly id: 'vigilance'; readonly points: number }
+  /** Percentage points on the chance that a talk ends in a quarrel. */
+  | { readonly id: 'quarrel_chance'; readonly percent: number }
+  /** Quarrels hurt feelings less, by this share, but now and then someone is injured. */
+  | {
+      readonly id: 'settle_quarrels';
+      readonly feelingPercent: number;
+      readonly injuryPercent: number;
+      readonly injuredTicks: number;
+    }
+  /** Every expedition that is won brings more of something. */
+  | { readonly id: 'extra_loot'; readonly itemId: ItemId; readonly quantity: number }
+  /** Finishing a recipe gives back something that went into it, with this chance. */
+  | {
+      readonly id: 'extra_output';
+      readonly recipeId: RecipeId;
+      readonly itemId: ItemId;
+      readonly quantity: number;
+      readonly percent: number;
+    }
+  /** Skimming is noticed more often, and being caught costs more loyalty. */
+  | { readonly id: 'strict_audit'; readonly percent: number; readonly loyalty: number }
+  /**
+   * A finished shift teaches holders of these jobs more, as long as the skill is below a value. While
+   * nobody in the village has reached that value, those below it think too well of themselves.
+   */
+  | {
+      readonly id: 'drill';
+      readonly jobIds: readonly JobId[];
+      readonly training: Training;
+      readonly belowValue: number;
+      /** Like the nerve of a person. */
+      readonly unguidedNerve: number;
+    };
 
 /** One value for each level of a building, from 1 to 5. */
 export type PerLevel<T> = readonly [T, T, T, T, T];
 /** The highest level of a building. */
 export const MAX_BUILDING_LEVEL = 5;
+/** Of a building that gets no upkeep. From WORN on it works one level lower, and at WEAR_MAX not at all. */
+export const WEAR_MAX = 100;
+export const WORN = 50;
 
 /** What a building is like at each level. */
 export interface LevelTable {
@@ -277,9 +365,9 @@ export interface LevelTable {
   readonly heat: PerLevel<Heat>;
 }
 
-/** `planned` is designed but not playable yet, `deferred` is for a much later era. */
-export type DesignStatus = 'planned' | 'deferred';
-export const DESIGN_STATUSES: readonly DesignStatus[] = ['planned', 'deferred'];
+/** `active` is playable, `planned` is designed but not playable yet, `deferred` is for a much later era. */
+export type DesignStatus = 'active' | 'planned' | 'deferred';
+export const DESIGN_STATUSES: readonly DesignStatus[] = ['active', 'planned', 'deferred'];
 
 /** The design of something in words. */
 export interface DesignNotes {
@@ -295,6 +383,7 @@ export interface DesignNotes {
  */
 export interface PlannedDef<Id extends string> extends DesignNotes {
   readonly id: Id;
+  readonly status: Exclude<DesignStatus, 'active'>;
   readonly label: string;
   readonly branch: string;
   /** From 1 to 999, like a skill. */
@@ -311,6 +400,21 @@ export interface ModuleDef extends DesignNotes {
   readonly installedBy: readonly JobId[];
   /** Others who may, for whom there is no job. Only words. */
   readonly otherInstallers: readonly string[];
+  /** Its numbers. Null exactly as long as it is not `active`. */
+  readonly play: ModulePlay | null;
+}
+
+/** What makes a module playable. */
+export interface ModulePlay extends OverseerDef, WorksCost {
+  readonly minSkill: number;
+  /** Coins per day, on top of those of the building. */
+  readonly upkeep: number;
+  /** Added to that of the building. */
+  readonly heat: Heat;
+  /** What it does while the building is in service. */
+  readonly effects: readonly PlaceEffect[];
+  /** What it is good for and what that costs, for the player. */
+  readonly about: string;
 }
 
 /** Everything that is not playable yet, apart from modules. */

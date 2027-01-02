@@ -1,7 +1,7 @@
 import { createRngStream, nextInt, type RngState } from './rng.ts';
 
 /** Increase by one, with a migration below and an old-save test, whenever saved data changes shape. */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 interface LooseSaveData {
   readonly world?: object;
@@ -52,6 +52,8 @@ const MIGRATIONS: readonly ((data: LooseSaveData) => LooseSaveData)[] = [
   (data) => ({ ...data, world: addProgression(Object(data.world)) }),
   // 7 to 8 (Batch 11): buildings got a level and slots for modules.
   (data) => ({ ...data, world: addBuildingLevels(Object(data.world)) }),
+  // 8 to 9 (Batch 12): buildings wear out, can be raised and fitted out, and do things by chance.
+  (data) => ({ ...data, world: addWorks(Object(data.world)) }),
 ];
 
 function addMinds(world: Record<string, unknown>): object {
@@ -291,6 +293,21 @@ function addBuildingLevels(world: Record<string, unknown>): object {
   return {
     ...world,
     plots: entries(world['plots']).map((plot) => ({ ...plot, level: 1, moduleIds: [] })),
+  };
+}
+
+/** All works so far were new buildings, which nobody but the player is in charge of. */
+function addWorks(world: Record<string, unknown>): object {
+  return {
+    ...world,
+    plots: entries(world['plots']).map((plot) => ({ ...plot, wear: 0 })),
+    projects: entries(world['projects']).map((project) => ({
+      ...project,
+      kind: 'build',
+      moduleId: null,
+      overseerId: null,
+    })),
+    rng: { ...Object(world['rng']), buildings: createRngStream(world['seed'] as number, 'buildings') },
   };
 }
 
