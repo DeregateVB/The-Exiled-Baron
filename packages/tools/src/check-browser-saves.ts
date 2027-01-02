@@ -5,7 +5,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Response } from '../../app/src/protocol.ts';
 import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
 
-/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3), 7 (version 4), 8 (version 5) and 9 (version 6). */
+/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3), 7 (version 4), 8 (version 5), 9 (version 6) and 10 (version 7). */
 const oldSave = (version: number): URL =>
   new URL(`../../sim/test/fixtures/save-v${version}.json`, import.meta.url);
 
@@ -32,6 +32,7 @@ export async function checkSaves(browser: Browser, url: string, report: Report):
     checkVersion4Save,
     checkVersion5Save,
     checkVersion6Save,
+    checkVersion7Save,
     checkMarket,
     checkDistricts,
     checkHandOver,
@@ -266,6 +267,34 @@ async function checkVersion6Save(context: BrowserContext, url: string, report: R
       rowsAfter === people.length &&
       !people.some(({ id }) => id === 6),
     `chronicle: a version 6 save gets skills, and Runa is archived with her coins, node=${inNode.hash()} chromium=${end.hash}`,
+  );
+}
+
+/** Buildings from before there were levels stand as they were, and nothing planned can be chosen. */
+async function checkVersion7Save(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await continueOldSave(context, url, report, 7);
+  const districts = page.getByRole('region', { name: 'Districts' });
+  await districts.getByText('11 people, 16 beds, 4 buildings').waitFor();
+  const zones = await districts.getByLabel('Zone').locator('option').count();
+  await districts.getByRole('button', { name: /^20 / }).click();
+  await districts.getByLabel('Zone').selectOption('Housing');
+  const offered = await districts.getByLabel('Building').locator('option').allTextContents();
+  const jobs = await page.locator('option', { hasText: 'Treasurer' }).count();
+
+  const { tick } = await latestSnapshot(page);
+  await page.locator('#toggle').click();
+  await waitForTick(page, tick + 100);
+  await pause(page);
+  const end = await worldHash(page);
+  const save = await readFile(oldSave(7), 'utf8');
+  const inNode = replay({ save, content }, await appliedCommands(page), end.tick);
+  const isPlayable = ({ zoneId }: (typeof content.buildings)[number]): boolean => zoneId === 'zone.housing';
+  report(
+    inNode.hash() === end.hash &&
+      zones === content.zones.length &&
+      offered.length === content.buildings.filter(isPlayable).length &&
+      jobs === 0,
+    `levels: a version 7 save keeps its buildings and offers nothing planned, node=${inNode.hash()} chromium=${end.hash}`,
   );
 }
 

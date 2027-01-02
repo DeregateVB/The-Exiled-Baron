@@ -1,7 +1,7 @@
 import { createRngStream, nextInt, type RngState } from './rng.ts';
 
 /** Increase by one, with a migration below and an old-save test, whenever saved data changes shape. */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 interface LooseSaveData {
   readonly world?: object;
@@ -50,6 +50,8 @@ const MIGRATIONS: readonly ((data: LooseSaveData) => LooseSaveData)[] = [
   (data) => ({ ...data, world: addDistricts(Object(data.world)) }),
   // 6 to 7 (Batch 10): people got stats, skills and gifts, and the village a chronicle and an archive.
   (data) => ({ ...data, world: addProgression(Object(data.world)) }),
+  // 7 to 8 (Batch 11): buildings got a level and slots for modules.
+  (data) => ({ ...data, world: addBuildingLevels(Object(data.world)) }),
 ];
 
 function addMinds(world: Record<string, unknown>): object {
@@ -282,6 +284,13 @@ function version7Growth(stream: RngState, practised: readonly string[]) {
     skills: Object.fromEntries(
       VERSION_7_SKILLS.map((id) => [id, practised.includes(id) ? roll(18, 29) : roll(3, 12)]),
     ),
+  };
+}
+
+function addBuildingLevels(world: Record<string, unknown>): object {
+  return {
+    ...world,
+    plots: entries(world['plots']).map((plot) => ({ ...plot, level: 1, moduleIds: [] })),
   };
 }
 

@@ -166,7 +166,18 @@ function findVillageProblems(world: Readonly<WorldState>, content: ContentPack):
   if (!content.tiers.some(({ id }) => id === world.tierId)) {
     problems.push(`the settlement has the unknown ${world.tierId}`);
   }
-  for (const { id, zoneId, buildingId } of world.plots) {
+  const modules = new Map(content.modules.map((entry) => [entry.id, entry]));
+  for (const { id, zoneId, buildingId, level, moduleIds } of world.plots) {
+    const table = buildingId === null ? undefined : buildings.get(buildingId)?.levelTable;
+    if (table && moduleIds.length > (table.moduleSlots[level - 1] ?? 0)) {
+      problems.push(`plot ${id} has more modules than slots`);
+    }
+    for (const moduleId of moduleIds) {
+      const places = modules.get(moduleId)?.attachesTo ?? [];
+      if (!places.some((place) => place === buildingId || place === zoneId)) {
+        problems.push(`plot ${id} has ${moduleId}, which is unknown or does not fit there`);
+      }
+    }
     if (zoneId !== null && !zoneIds.has(zoneId)) {
       problems.push(`plot ${id} refers to unknown ${zoneId}`);
     }

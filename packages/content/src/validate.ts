@@ -4,9 +4,12 @@ import {
   type ActivityScores,
   type ContentPack,
   type DeedCount,
+  DESIGN_STATUSES,
+  type DesignNotes,
   type Heat,
   type ItemQuantity,
   MANDATE_SCOPES,
+  MAX_BUILDING_LEVEL,
   type IntegerRange,
   type PersonEffect,
   type PlotLink,
@@ -345,20 +348,91 @@ export function validateContent(pack: ContentPack): string[] {
     checkHeat(id, heat);
   }
 
+  const checkLevels = (owner: string, field: string, values: readonly unknown[]): void => {
+    if (values.length !== MAX_BUILDING_LEVEL) {
+      problems.push(`${owner}: ${field} must have a value for each level from 1 to ${MAX_BUILDING_LEVEL}`);
+    }
+  };
   const buildingIds = idsOf(pack.buildings);
-  for (const { id, label, zoneId, coinCost, stockCost, workTicks, beds, heat } of pack.buildings) {
+  for (const { id, label, zoneId, coinCost, stockCost, workTicks, levelTable } of pack.buildings) {
     checkEntry('building', id, label);
     checkKnown(id, zoneIds, zoneId);
     checkInteger(id, 'coinCost', coinCost, 1);
     checkInteger(id, 'workTicks', workTicks, 1);
-    checkInteger(id, 'beds', beds, 0);
-    checkHeat(id, heat);
+    for (const field of ['beds', 'moduleSlots', 'upkeep'] as const) {
+      checkLevels(id, field, levelTable[field]);
+      levelTable[field].forEach((value, index) => {
+        checkInteger(id, `${field} at level ${index + 1}`, value, 0);
+      });
+    }
+    checkLevels(id, 'heat', levelTable.heat);
+    levelTable.heat.forEach((heat) => {
+      checkHeat(id, heat);
+    });
     for (const { itemId, quantity } of stockCost) {
       checkKnown(id, itemIds, itemId);
       checkInteger(id, `quantity of ${itemId}`, quantity, 1);
     }
     if (new Set(stockCost.map(({ itemId }) => itemId)).size !== stockCost.length) {
       problems.push(`${id}: names an item twice`);
+    }
+  }
+
+  const { planned, modules } = pack;
+  const plannedEntries = [...planned.jobs, ...planned.zones, ...planned.buildings, ...planned.crafts];
+  const knownJobs = new Set([...jobIds, ...idsOf(planned.jobs)]);
+  const places = new Set([...zoneIds, ...buildingIds, ...idsOf([...planned.zones, ...planned.buildings])]);
+  const deferredIds = idsOf(plannedEntries.filter(({ status }) => status === 'deferred'));
+  /** All that design texts may name. */
+  const named = new Set([...knownJobs, ...places, ...idsOf(planned.crafts), ...idsOf(modules), ...itemIds, ...dungeonIds]);
+  const checkDesign = (owner: string, { status, effect, tradeOff, notes }: DesignNotes): void => {
+    if (!DESIGN_STATUSES.includes(status)) {
+      problems.push(`${owner}: unknown status ${status}`);
+    }
+    for (const [field, text] of Object.entries({ effect, tradeOff, notes })) {
+      if (text.trim() === '') {
+        problems.push(`${owner}: ${field} is empty`);
+      }
+      for (const [id] of text.matchAll(/\b(?:building|craft|dungeon|item|job|module|zone)\.[a-z][a-z0-9_]*/g)) {
+        checkKnown(owner, named, id);
+      }
+    }
+  };
+  for (const [type, entries] of [
+    ['job', planned.jobs],
+    ['zone', planned.zones],
+    ['building', planned.buildings],
+    ['craft', planned.crafts],
+  ] as const) {
+    for (const entry of entries) {
+      checkEntry(type, entry.id, entry.label);
+      checkTier(entry.id, 'minRank', entry.minRank, 1);
+      if (entry.branch.trim() === '') {
+        problems.push(`${entry.id}: branch is empty`);
+      }
+      checkDesign(entry.id, entry);
+    }
+  }
+  for (const entry of modules) {
+    const { id, label, attachesTo, installedBy, otherInstallers, status } = entry;
+    checkEntry('module', id, label);
+    checkDesign(id, entry);
+    attachesTo.forEach((place) => {
+      checkKnown(id, places, place);
+    });
+    installedBy.forEach((jobId) => {
+      checkKnown(id, knownJobs, jobId);
+    });
+    if (attachesTo.length === 0 || installedBy.length + otherInstallers.length === 0) {
+      problems.push(`${id}: needs a place to fit into and someone to install it`);
+    }
+    for (const list of [attachesTo, installedBy, otherInstallers]) {
+      if (new Set<string>(list).size !== list.length || list.some((name) => name.trim() === '')) {
+        problems.push(`${id}: names a place or installer twice, or an empty one`);
+      }
+    }
+    if ((status === 'deferred') !== attachesTo.every((place) => deferredIds.has(place))) {
+      problems.push(`${id}: is deferred exactly if everything it fits into is`);
     }
   }
 

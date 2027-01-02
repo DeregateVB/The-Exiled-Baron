@@ -8,6 +8,10 @@ export const zones: readonly ZoneDef[] = [
   { id: 'zone.workshop', label: 'Workshop', heat: { landValue: 2, noise: 6, hazard: 2 } },
 ];
 
+/**
+ * Level 1 is what a finished building is. Nothing raises a level or collects the upkeep yet, and the
+ * numbers from level 2 on are first guesses.
+ */
 export const buildings: readonly BuildingDef[] = [
   {
     id: 'building.cottage',
@@ -16,8 +20,18 @@ export const buildings: readonly BuildingDef[] = [
     coinCost: 30,
     stockCost: [],
     workTicks: 600,
-    beds: 4,
-    heat: { landValue: 4, noise: 2, hazard: -2 },
+    levelTable: {
+      beds: [4, 5, 6, 7, 8],
+      moduleSlots: [2, 3, 4, 5, 6],
+      upkeep: [0, 1, 2, 4, 6],
+      heat: [
+        { landValue: 4, noise: 2, hazard: -2 },
+        { landValue: 5, noise: 2, hazard: -2 },
+        { landValue: 6, noise: 3, hazard: -3 },
+        { landValue: 7, noise: 3, hazard: -3 },
+        { landValue: 8, noise: 4, hazard: -4 },
+      ],
+    },
   },
   {
     id: 'building.farmstead',
@@ -26,8 +40,18 @@ export const buildings: readonly BuildingDef[] = [
     coinCost: 25,
     stockCost: [],
     workTicks: 600,
-    beds: 2,
-    heat: { landValue: 4, noise: 2, hazard: -4 },
+    levelTable: {
+      beds: [2, 3, 4, 5, 6],
+      moduleSlots: [2, 3, 4, 5, 6],
+      upkeep: [0, 1, 2, 4, 6],
+      heat: [
+        { landValue: 4, noise: 2, hazard: -4 },
+        { landValue: 5, noise: 2, hazard: -5 },
+        { landValue: 6, noise: 3, hazard: -6 },
+        { landValue: 7, noise: 3, hazard: -7 },
+        { landValue: 8, noise: 4, hazard: -8 },
+      ],
+    },
   },
   {
     id: 'building.guild_hall',
@@ -36,8 +60,18 @@ export const buildings: readonly BuildingDef[] = [
     coinCost: 60,
     stockCost: [{ itemId: 'item.leather', quantity: 2 }],
     workTicks: 1200,
-    beds: 0,
-    heat: { landValue: 8, noise: 8, hazard: -6 },
+    levelTable: {
+      beds: [0, 0, 0, 0, 0],
+      moduleSlots: [2, 3, 4, 5, 6],
+      upkeep: [0, 2, 4, 7, 10],
+      heat: [
+        { landValue: 8, noise: 8, hazard: -6 },
+        { landValue: 10, noise: 10, hazard: -7 },
+        { landValue: 12, noise: 12, hazard: -9 },
+        { landValue: 14, noise: 14, hazard: -10 },
+        { landValue: 16, noise: 16, hazard: -12 },
+      ],
+    },
   },
   {
     id: 'building.longhouse',
@@ -46,8 +80,18 @@ export const buildings: readonly BuildingDef[] = [
     coinCost: 90,
     stockCost: [{ itemId: 'item.leather', quantity: 4 }],
     workTicks: 1800,
-    beds: 12,
-    heat: { landValue: 6, noise: 6, hazard: -4 },
+    levelTable: {
+      beds: [12, 14, 16, 18, 20],
+      moduleSlots: [2, 3, 4, 5, 6],
+      upkeep: [0, 2, 4, 7, 10],
+      heat: [
+        { landValue: 6, noise: 6, hazard: -4 },
+        { landValue: 7, noise: 7, hazard: -5 },
+        { landValue: 9, noise: 9, hazard: -6 },
+        { landValue: 10, noise: 10, hazard: -7 },
+        { landValue: 12, noise: 12, hazard: -8 },
+      ],
+    },
   },
   {
     id: 'building.market_square',
@@ -56,8 +100,18 @@ export const buildings: readonly BuildingDef[] = [
     coinCost: 50,
     stockCost: [],
     workTicks: 900,
-    beds: 0,
-    heat: { landValue: 12, noise: 12, hazard: 0 },
+    levelTable: {
+      beds: [0, 0, 0, 0, 0],
+      moduleSlots: [2, 3, 4, 5, 6],
+      upkeep: [0, 2, 4, 7, 10],
+      heat: [
+        { landValue: 12, noise: 12, hazard: 0 },
+        { landValue: 15, noise: 15, hazard: 0 },
+        { landValue: 18, noise: 18, hazard: 0 },
+        { landValue: 21, noise: 21, hazard: 0 },
+        { landValue: 24, noise: 24, hazard: 0 },
+      ],
+    },
   },
   {
     id: 'building.smithy',
@@ -66,8 +120,18 @@ export const buildings: readonly BuildingDef[] = [
     coinCost: 40,
     stockCost: [{ itemId: 'item.iron_ingot', quantity: 2 }],
     workTicks: 900,
-    beds: 0,
-    heat: { landValue: 4, noise: 16, hazard: 4 },
+    levelTable: {
+      beds: [0, 0, 0, 0, 0],
+      moduleSlots: [2, 3, 4, 5, 6],
+      upkeep: [0, 2, 4, 7, 10],
+      heat: [
+        { landValue: 4, noise: 16, hazard: 4 },
+        { landValue: 5, noise: 20, hazard: 5 },
+        { landValue: 6, noise: 24, hazard: 6 },
+        { landValue: 7, noise: 28, hazard: 7 },
+        { landValue: 8, noise: 32, hazard: 8 },
+      ],
+    },
   },
   {
     id: 'building.watchtower',
@@ -76,8 +140,18 @@ export const buildings: readonly BuildingDef[] = [
     coinCost: 35,
     stockCost: [{ itemId: 'item.leather', quantity: 1 }],
     workTicks: 900,
-    beds: 0,
-    heat: { landValue: 2, noise: 0, hazard: -16 },
+    levelTable: {
+      beds: [0, 0, 0, 0, 0],
+      moduleSlots: [2, 3, 4, 5, 6],
+      upkeep: [0, 1, 2, 4, 6],
+      heat: [
+        { landValue: 2, noise: 0, hazard: -16 },
+        { landValue: 2, noise: 0, hazard: -20 },
+        { landValue: 3, noise: 0, hazard: -24 },
+        { landValue: 3, noise: 0, hazard: -28 },
+        { landValue: 4, noise: 0, hazard: -32 },
+      ],
+    },
   },
   {
     id: 'building.well',
@@ -86,8 +160,18 @@ export const buildings: readonly BuildingDef[] = [
     coinCost: 15,
     stockCost: [],
     workTicks: 300,
-    beds: 0,
-    heat: { landValue: 8, noise: 2, hazard: -2 },
+    levelTable: {
+      beds: [0, 0, 0, 0, 0],
+      moduleSlots: [2, 3, 4, 5, 6],
+      upkeep: [0, 1, 2, 4, 6],
+      heat: [
+        { landValue: 8, noise: 2, hazard: -2 },
+        { landValue: 10, noise: 2, hazard: -2 },
+        { landValue: 12, noise: 3, hazard: -3 },
+        { landValue: 14, noise: 3, hazard: -3 },
+        { landValue: 16, noise: 4, hazard: -4 },
+      ],
+    },
   },
 ];
 

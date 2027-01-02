@@ -1,4 +1,4 @@
-import type { ContentPack } from '@exiled-baron/content';
+import type { ContentPack, Heat, LevelTable } from '@exiled-baron/content';
 import { MS_PER_TICK, type Simulation } from '../src/index.ts';
 
 /** Fixed content, so tuning the real game data never changes the reference hash. */
@@ -120,6 +120,8 @@ export const fixtureContent = {
   // One small plot of land, where nothing happens by itself.
   zones: [],
   buildings: [],
+  modules: [],
+  planned: { jobs: [], zones: [], buildings: [], crafts: [] },
   tiers: [{ id: 'tier.camp', label: 'Camp', minPopulation: 0, minBuildings: 0, maxHazard: 100, populationLimit: 20 }],
   village: {
     columns: 1,
@@ -411,8 +413,7 @@ export const districtContent: ContentPack = {
       coinCost: 11,
       stockCost: [{ itemId: 'item.turnip', quantity: 3 }],
       workTicks: 30,
-      beds: 4,
-      heat: { landValue: 6, noise: 3, hazard: -5 },
+      levelTable: sameAtEveryLevel(4, { landValue: 6, noise: 3, hazard: -5 }),
     },
     {
       id: 'building.kiln',
@@ -421,8 +422,7 @@ export const districtContent: ContentPack = {
       coinCost: 20,
       stockCost: [],
       workTicks: 60,
-      beds: 0,
-      heat: { landValue: 1, noise: 90, hazard: 9 },
+      levelTable: sameAtEveryLevel(0, { landValue: 1, noise: 90, hazard: 9 }),
     },
   ],
   tiers: [
@@ -444,3 +444,13 @@ export const districtContent: ContentPack = {
     routineIds: ['routine.plain'],
   },
 };
+
+/** The same at every level. */
+export function sameAtEveryLevel(beds: number, heat: Heat): LevelTable {
+  return {
+    beds: [beds, beds, beds, beds, beds],
+    moduleSlots: [1, 1, 1, 1, 1],
+    upkeep: [0, 0, 0, 0, 0],
+    heat: [heat, heat, heat, heat, heat],
+  };
+}

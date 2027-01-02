@@ -10,6 +10,9 @@ export type DungeonId = `dungeon.${string}`;
 export type RecipeId = `recipe.${string}`;
 export type ZoneId = `zone.${string}`;
 export type BuildingId = `building.${string}`;
+export type ModuleId = `module.${string}`;
+/** Vehicles. */
+export type CraftId = `craft.${string}`;
 export type TierId = `tier.${string}`;
 export type EventId = `event.${string}`;
 export type StatId = `stat.${string}`;
@@ -254,10 +257,68 @@ export interface BuildingDef {
   readonly stockCost: readonly ItemQuantity[];
   /** Ticks for one builder. Two builders need half as long. */
   readonly workTicks: number;
+  readonly levelTable: LevelTable;
+}
+
+/** One value for each level of a building, from 1 to 5. */
+export type PerLevel<T> = readonly [T, T, T, T, T];
+/** The highest level of a building. */
+export const MAX_BUILDING_LEVEL = 5;
+
+/** What a building is like at each level. */
+export interface LevelTable {
   /** How many people can live in it. */
-  readonly beds: number;
+  readonly beds: PerLevel<number>;
+  /** How many modules fit in. */
+  readonly moduleSlots: PerLevel<number>;
+  /** Coins per day. */
+  readonly upkeep: PerLevel<number>;
   /** Added on its plot, and half of it on each plot next to it. */
-  readonly heat: Heat;
+  readonly heat: PerLevel<Heat>;
+}
+
+/** `planned` is designed but not playable yet, `deferred` is for a much later era. */
+export type DesignStatus = 'planned' | 'deferred';
+export const DESIGN_STATUSES: readonly DesignStatus[] = ['planned', 'deferred'];
+
+/** The design of something in words. */
+export interface DesignNotes {
+  readonly status: DesignStatus;
+  readonly effect: string;
+  readonly tradeOff: string;
+  readonly notes: string;
+}
+
+/**
+ * Something that is not playable yet, with its permanent ID. The simulation never reads these. To make
+ * one playable, move it to the list of its kind and give it numbers there.
+ */
+export interface PlannedDef<Id extends string> extends DesignNotes {
+  readonly id: Id;
+  readonly label: string;
+  readonly branch: string;
+  /** From 1 to 999, like a skill. */
+  readonly minRank: number;
+}
+
+/** A part that takes up one slot of a building. */
+export interface ModuleDef extends DesignNotes {
+  readonly id: ModuleId;
+  readonly label: string;
+  /** Where it fits, playable or planned. */
+  readonly attachesTo: readonly (BuildingId | ZoneId)[];
+  /** The jobs that may install it, playable or planned. */
+  readonly installedBy: readonly JobId[];
+  /** Others who may, for whom there is no job. Only words. */
+  readonly otherInstallers: readonly string[];
+}
+
+/** Everything that is not playable yet, apart from modules. */
+export interface PlannedContent {
+  readonly jobs: readonly PlannedDef<JobId>[];
+  readonly zones: readonly PlannedDef<ZoneId>[];
+  readonly buildings: readonly PlannedDef<BuildingId>[];
+  readonly crafts: readonly PlannedDef<CraftId>[];
 }
 
 /** How far the settlement has come. */
@@ -466,6 +527,8 @@ export interface ContentPack {
   readonly caravan: CaravanDef;
   readonly zones: readonly ZoneDef[];
   readonly buildings: readonly BuildingDef[];
+  readonly modules: readonly ModuleDef[];
+  readonly planned: PlannedContent;
   readonly stats: readonly StatDef[];
   readonly derivedStats: readonly DerivedStatDef[];
   readonly skills: readonly SkillDef[];

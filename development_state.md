@@ -1,7 +1,7 @@
 # Development State
-- Milestone: Step 4. Batch 10 (Progression, Chronicle & Archiving) is complete with its PR. Step 0 (Batches 1 to 4), Step 1 (Batches 5 and 6), the thin Step 2 (Batch 7), the thin Step 3 (Batch 8) and the first half of Step 4 (Batch 9) are merged as PRs 1 to 9.
+- Milestone: content base. Batch 11 (List 1: World, Zones, Buildings & Roles) is complete with its PR. Step 0 (Batches 1 to 4), Step 1 (Batches 5 and 6), the thin Step 2 (Batch 7), the thin Step 3 (Batch 8) and Step 4 (Batches 9 and 10) are merged as PRs 1 to 10.
 - Verified commands (Node 22.24, after `npm ci`): `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run sim:check`; `npm run verify` runs all five.
-- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It also opens the inspector, gives orders about jobs through its form, continues saves of versions 1 to 6, posts and cancels bounties until a party sets out, and plays through a caravan visit while someone finishes a piece of work, and orders and cancels buildings, sees one finished and someone new arrive, and sees someone who died long ago move to the archive. It needs `npx playwright install chromium` once.
+- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It also opens the inspector, gives orders about jobs through its form, continues saves of versions 1 to 7, posts and cancels bounties until a party sets out, and plays through a caravan visit while someone finishes a piece of work, and orders and cancels buildings, sees one finished and someone new arrive, and sees someone who died long ago move to the archive. It needs `npx playwright install chromium` once.
 - Manual and still unverified: Firefox, Safari, and a window that is really minimized for 1 minute. Nobody has checked these yet; the automated checks cover Chromium only.
 - Notes from PRs 4 and 5 that still hold:
   - Closing or reloading a visible tab can lose up to 2 minutes, and the desk opens only the newest backup (see below).
@@ -79,6 +79,15 @@
   - Twice per day one roll decides whether something happens: a newcomer, tax day, a road toll (from Village on), poaching or a monster omen. An event that could not change anything is left out of the roll.
   - Newcomers need a free bed, have a name of their own and arrive without a job. A world holds at most 60 people at a time, not counting the archived.
   - Tuning runs (6 seeds, 20 days each, always building and posting bounties): Village after 2 to 9 days, Town after 10 to 19 in five of six runs, March in one; 17 to 25 people at the end. Once everything is built the treasury grows without an end (300 to 1000 coins).
+- Catalogue of List 1 (`packages/content/src/planned/`, `packages/content/src/modules.ts`): 24 roles, 5 zones, 73 buildings, 5 hovercraft and 102 modules, each with its effect, trade-off and notes in words.
+  - None of it is playable. `planned` entries are designed but not wired. `deferred` ones belong to the late era of hovercraft: 10 buildings, the 5 craft and the 8 modules that fit nowhere else.
+  - The simulation never reads the planned lists, so orders that name such an ID are refused as unknown. To make an entry playable, move it to the list of its kind and give it numbers there, as real data.
+  - Content validation, which is part of the build, refuses an ID used twice (also once planned and once playable), a module that fits into or is installed by something unknown, and texts that name an unknown ID.
+  - Seven buildings of List 1 existed already and were left alone, as were the six jobs. New zones overlap with old ones (`zone.residential` and `zone.housing`, `zone.agrarian` and `zone.farm`); which of them stay is open.
+  - Differences from the file: `module.bath_herb_steep` fits into `building.hot_springs_bath`, because `building.hot_springs` does not exist. "Housing" and "Craft buildings" became lists of IDs. Installers without a job, such as an enchanter, are only words (`otherInstallers`).
+- Building levels: every playable building has a table for levels 1 to 5 (beds, module slots, upkeep, heat), and every plot stores a level and the installed modules. Level 1 is what buildings were before.
+  - Nothing raises a level, installs a module, collects upkeep or wears a building down yet. The numbers from level 2 on are first guesses and not play-tested.
+  - World hashes changed because plots have two more fields. Without these fields, the four reference runs and a day played from a version 7 save give the same hashes as the code of Batch 10.
 - Growth (`packages/sim/src/progression.ts`, all numbers in `packages/content/src/progression.ts`): everyone has a level, 5 stats and 10 skills from 1 to 999. New villagers start with stats of 5 to 20 and skills of 3 to 12, and are better at some of them (15 to 29).
   - People learn from what they finish: work, crafts, buildings, expeditions (half as much without a success) and deals with the caravan. Each point costs more than the one before. A hidden ceiling stops it, for most people between 40 and 149; the desk never shows it.
   - Whoever does something together with someone of a higher rank in the skill learns faster, and the other one learns to teach. Without such a person they learn at the normal speed; nothing stalls when a master dies.
@@ -107,5 +116,6 @@
   - Boss respawn rules (cooldowns, escalation/mutation caps, fame decay).
   - V1 trade scope (local village market & guild bounties only vs. player-run shops/caravans).
   - Sub-appointee authority: since Batch 6 they hire quietly within budget. Still open is whether they may also dismiss or replace people, and whether the player is told.
+  - Who may raise building levels and install modules, and from whose coins. List 1 wants staff and residents to decide from their purse, their budget or by asking the player.
   - Whether the steward may order buildings, and whether plots can be cleared again.
 - Known risks: background-tab throttling (see above; the 1-minute minimized-window check is manual and still unverified), save migration drift, scope creep before 10-person fun test.

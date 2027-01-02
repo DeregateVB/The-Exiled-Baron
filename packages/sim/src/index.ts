@@ -37,6 +37,7 @@ export {
   type DistrictReport,
   findDistrictProblems,
   HEAT_MAX,
+  MAX_BUILDING_LEVEL,
   type Plot,
   type Project,
   type VillageStats,
