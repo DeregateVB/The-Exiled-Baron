@@ -509,7 +509,7 @@ describe('determinism and saves', () => {
     const run = busyRun();
     expect(returns(run).length).toBeGreaterThan(5);
     expectSound(run.world as WorldState);
-    expect(run.hash()).toBe('03a092d4fe34e7a7');
+    expect(run.hash()).toBe('3f22dbd9e296b515');
     const shuffled = {
       ...guildContent,
       activities: [...guildContent.activities].reverse(),

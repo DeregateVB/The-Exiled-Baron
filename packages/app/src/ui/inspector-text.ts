@@ -1,5 +1,5 @@
 import type { ContentPack, MandateScope, RiskTolerance } from '@exiled-baron/content';
-import type { Memory, Reason, Refusal } from '@exiled-baron/sim';
+import type { CraftOption, Memory, Reason, Refusal } from '@exiled-baron/sim';
 import type { PersonDetail, PersonSnapshot } from '../protocol.ts';
 import type { Formatter } from './format.ts';
 import { coins, listNames } from './words.ts';
@@ -11,6 +11,8 @@ export interface InspectorText {
   readonly reasons: readonly string[];
   /** Empty if they refused no bounty. */
   readonly refusal: readonly string[];
+  /** Empty if nobody with their job can make anything. */
+  readonly crafting: readonly string[];
   readonly needs: readonly string[];
   readonly character: readonly string[];
   readonly office: readonly string[];
@@ -40,6 +42,8 @@ export function createInspectorText(
       ...content.jobs,
       ...content.routines,
       ...content.dungeons,
+      ...content.recipes,
+      ...content.items,
     ].map(({ id, label }) => [id, label]),
   );
   // Content may have changed since; then the ID still says something.
@@ -59,6 +63,10 @@ export function createInspectorText(
         return points > 0
           ? `Feels up to ${label(contentId)}`
           : `Afraid of ${label(contentId)}`;
+      case 'demand':
+        return points > 0
+          ? `The village lacks ${label(contentId)}`
+          : `The village has plenty of ${label(contentId)}`;
       case 'duty':
         return `Duty as ${label(contentId)}`;
       case 'injured':
@@ -67,6 +75,10 @@ export function createInspectorText(
         return points > 0 ? `Little loyalty to ${other}` : `Loyal to ${other}`;
       case 'mandate':
         return points > 0 ? 'Bold mandate' : 'Cautious mandate';
+      case 'margin':
+        return points > 0
+          ? `${label(contentId)} adds value at today\u2019s prices`
+          : `${label(contentId)} loses value at today\u2019s prices`;
       case 'need':
         return `Need: ${label(contentId)}`;
       case 'recent_ally_death':
@@ -91,6 +103,10 @@ export function createInspectorText(
         return 'Reward for their purse';
       case 'routine':
         return `Routine: ${label(contentId)}`;
+      case 'supply':
+        return points > 0
+          ? `There is plenty of ${label(contentId)} to use`
+          : `There is little ${label(contentId)} to use`;
       case 'trait':
         return `Trait: ${label(contentId)}`;
       case 'work_priority':
@@ -113,6 +129,7 @@ export function createInspectorText(
       friend_injured: `${other} was injured on an expedition`,
       good_talk: `Good talk with ${other}`,
       injured: 'Was injured on an expedition',
+      materials_gone: 'Ran out of materials at the last moment',
       party_not_formed: 'Volunteered, but no party formed',
       patron_died: `${other} died and is no longer their patron`,
       patron_lost: `${other} lost their job and is no longer their patron`,
@@ -123,6 +140,9 @@ export function createInspectorText(
     }[code];
     return `${format.gameTime(tick)} ${text}`;
   };
+
+  const craftLine = ({ recipeId, blockedBy }: CraftOption): string =>
+    `${label(recipeId)}: ${blockedBy === null ? 'can start' : CRAFT_BLOCKS[blockedBy]}`;
 
   const refusal = ({ tick, bountyId, points, chosenPoints, reasons }: Refusal): string[] => [
     `${format.gameTime(tick)} Bounty ${bountyId} was worth ${plain(points)} points to them, what they did instead ${plain(chosenPoints)}`,
@@ -155,18 +175,25 @@ export function createInspectorText(
 
   return (detail, person) => {
     const activity = person.alive ? format.activity(person.activityId) : 'Dead';
+    const recipe = person.recipeId === null ? '' : `: ${label(person.recipeId)}`;
     const company =
       detail.companionId === null ? '' : ` with ${format.person(detail.companionId)}`;
     const health =
       detail.injuredTicks > 0 ? `, injured for another ${format.gameTime(detail.injuredTicks)}` : '';
     return {
       name: format.person(person.id),
-      activity: `${activity}${company}${health}`,
+      activity: `${activity}${recipe}${company}${health}`,
       reasons: orNone(
         detail.reasons.map(explain),
         person.alive ? 'No reasons recorded before the next decision' : 'None any more',
       ),
       refusal: detail.lastRefusal ? refusal(detail.lastRefusal) : [],
+      // Without the right job there is one reason for everything, so it takes one line.
+      crafting: detail.crafting.every(({ blockedBy }) => blockedBy === 'wrong_job')
+        ? person.alive
+          ? ['Their job does not include crafting']
+          : []
+        : detail.crafting.map(craftLine),
       needs: orNone(
         content.needs.map(
           ({ id }) => `${label(id)}: ${Math.floor((detail.needs[id] ?? 0) / NEED_PER_PERCENT)}%`,
@@ -191,6 +218,12 @@ export function createInspectorText(
     };
   };
 }
+
+const CRAFT_BLOCKS: Record<NonNullable<CraftOption['blockedBy']>, string> = {
+  wrong_job: 'not part of their job',
+  tier_too_low: 'their job is not skilled enough',
+  no_materials: 'materials are missing',
+};
 
 function orNone(lines: readonly string[], none: string): readonly string[] {
   return lines.length > 0 ? lines : [none];

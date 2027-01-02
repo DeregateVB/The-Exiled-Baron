@@ -34,6 +34,7 @@ export class SimHost {
   #lastMs = 0;
   #announcedCommands = 0;
   #announcedReports = 0;
+  #announcedEconomy = 0;
   #inspectedId: number | null = null;
 
   constructor({ now, send }: SimHostOptions) {
@@ -47,6 +48,7 @@ export class SimHost {
     this.#lastMs = Math.floor(this.#now());
     this.#announcedCommands = 0;
     this.#announcedReports = 0;
+    this.#announcedEconomy = 0;
     this.#inspectedId = null;
     const { seed } = simulation.world;
     this.#sendEvent({ type: 'ready', seed, ticksPerSecond: TICKS_PER_SECOND, origin, skipped });
@@ -114,6 +116,7 @@ export class SimHost {
     this.#announceCommands(simulation);
     this.#announceActivities(simulation, before);
     this.#announceExpeditions(simulation);
+    this.#announceEconomy(simulation);
     this.#sendSnapshot(simulation);
   }
 
@@ -150,6 +153,14 @@ export class SimHost {
     }
   }
 
+  #announceEconomy(simulation: Simulation): void {
+    const news = simulation.economyReports.slice(this.#announcedEconomy);
+    this.#announcedEconomy += news.length;
+    for (const report of news) {
+      this.#sendEvent({ type: 'economy', report });
+    }
+  }
+
   /** Compares before and after the wake-up, so two changes within one wake-up count as one. */
   #announceActivities(simulation: Simulation, before: readonly (ActivityId | null)[]): void {
     const { tick, people } = simulation.world;
@@ -170,19 +181,29 @@ export class SimHost {
       paused: simulation.paused,
       workPriority,
       pendingCommandCount: simulation.pendingCommandCount,
-      people: people.map(({ id, name, alive, injuredTicks, activityId }) => ({
+      people: people.map(({ id, name, alive, injuredTicks, activityId, recipeId }) => ({
         id,
         name,
         alive,
         injured: injuredTicks > 0,
         activityId,
+        recipeId,
         jobId: appointmentOf(appointments, id)?.jobId ?? null,
       })),
       treasury,
       stock: { ...stock },
       dungeonPressure: { ...dungeonPressure },
       bounties: listBounties(world),
-      inspected: this.#inspectedId === null ? null : inspectPerson(world, this.#inspectedId),
+      market: structuredClone({
+        prices: world.marketPrice,
+        history: world.priceHistory,
+        nextCaravanTick: world.nextCaravanTick,
+        lastVisit: world.lastCaravanVisit,
+      }),
+      inspected:
+        this.#inspectedId === null
+          ? null
+          : inspectPerson(world, this.#inspectedId, (id) => simulation.craftOptions(id)),
     };
     this.#send({ type: 'snapshot', snapshot });
   }

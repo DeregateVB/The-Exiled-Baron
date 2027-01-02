@@ -5,13 +5,14 @@ import type {
   ItemId,
   JobId,
   NeedId,
+  RecipeId,
   RoutineId,
   TraitId,
 } from '@exiled-baron/content';
 import { callOff, withdrawBounty } from './guild.ts';
 import { canonicalize, hashState } from './hash.ts';
 import { migrate, SAVE_VERSION } from './migrations.ts';
-import type { Reason } from './minds.ts';
+import type { Person, Reason } from './minds.ts';
 import { endAppointment, personOf } from './office.ts';
 import { SaveError } from './save-error.ts';
 import { assertSaveData, type SaveData } from './save-schema.ts';
@@ -78,6 +79,8 @@ function matchesChecksum(checksum: unknown, content: unknown): boolean {
 /** Something a save referred to that content no longer has. */
 export type SaveRepair =
   | { readonly type: 'activityRemoved'; readonly personId: number; readonly activityId: ActivityId }
+  /** They were at it, so they do something else now. Nothing was used up. */
+  | { readonly type: 'recipeRemoved'; readonly personId: number; readonly recipeId: RecipeId }
   | { readonly type: 'needRemoved'; readonly personId: number; readonly needId: NeedId }
   | { readonly type: 'traitRemoved'; readonly personId: number; readonly traitId: TraitId }
   | { readonly type: 'routineRemoved'; readonly personId: number; readonly routineId: RoutineId }
@@ -101,18 +104,28 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
   const routineIds = idsOf(content.routines);
   const jobIds = idsOf(content.jobs);
   const dungeonIds = idsOf(content.dungeons);
-  const reasonSources = new Set([...needIds, ...traitIds, ...routineIds, ...jobIds, ...dungeonIds]);
+  const recipeIds = idsOf(content.recipes);
+  const itemIds = idsOf(content.items);
+  const reasonSources = new Set([
+    ...needIds,
+    ...traitIds,
+    ...routineIds,
+    ...jobIds,
+    ...dungeonIds,
+    ...recipeIds,
+    ...itemIds,
+  ]);
   const isKnownReason = ({ contentId }: Reason): boolean =>
     contentId === null || reasonSources.has(contentId);
 
   for (const person of world.people) {
-    const { id: personId, activityId, routineId } = person;
+    const { id: personId, activityId, recipeId, routineId } = person;
     if (activityId !== null && !activityIds.has(activityId)) {
       repairs.push({ type: 'activityRemoved', personId, activityId });
-      person.activityId = null;
-      person.ticksRemaining = 0;
-      person.companionId = null;
-      person.reasons = [];
+      dropActivity(person);
+    } else if (recipeId !== null && !recipeIds.has(recipeId)) {
+      repairs.push({ type: 'recipeRemoved', personId, recipeId });
+      dropActivity(person);
     }
     for (const needId of Object.keys(person.needs).sort() as NeedId[]) {
       if (!needIds.has(needId)) {
@@ -166,12 +179,33 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
       endAppointment(world, personId, 'role_ended');
     }
   }
-  const itemIds = idsOf(content.items);
   for (const itemId of Object.keys(world.stock).sort() as ItemId[]) {
     if (!itemIds.has(itemId)) {
       repairs.push({ type: 'itemRemoved', itemId, quantity: world.stock[itemId] ?? 0 });
       Reflect.deleteProperty(world.stock, itemId);
     }
   }
+  const { marketPrice, priceHistory, lastCaravanVisit } = world;
+  for (const byItem of [
+    marketPrice,
+    priceHistory,
+    lastCaravanVisit?.bought ?? {},
+    lastCaravanVisit?.sold ?? {},
+  ]) {
+    for (const itemId of Object.keys(byItem)) {
+      if (!itemIds.has(itemId)) {
+        Reflect.deleteProperty(byItem, itemId);
+      }
+    }
+  }
   return repairs;
+}
+
+/** They pick something new on the next tick. */
+function dropActivity(person: Person): void {
+  person.activityId = null;
+  person.recipeId = null;
+  person.ticksRemaining = 0;
+  person.companionId = null;
+  person.reasons = [];
 }

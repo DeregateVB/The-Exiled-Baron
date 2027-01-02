@@ -2,10 +2,13 @@ import type { ContentPack, DungeonId, ItemId, JobId } from '@exiled-baron/conten
 import {
   coinsInEscrow,
   type Command,
+  type EconomyReport,
   type ExpeditionOutcome,
   FEELING_MAX,
   findGuildProblems,
   findLineageProblems,
+  highestPrice,
+  lowestPrice,
   LOYALTY_MAX,
   MAX_APPOINTMENT_DEPTH,
   MAX_PARTY_SIZE,
@@ -13,6 +16,7 @@ import {
   MS_PER_TICK,
   NEED_MAX,
   type Person,
+  PRICE_SAMPLES_KEPT,
   REASONS_KEPT,
   replay,
   SAFE_VILLAGE_SIZE,
@@ -37,6 +41,8 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
       problems.push(`stock refers to unknown item ${id}`);
     }
   }
+
+  problems.push(...findMarketProblems(world, content));
 
   const activityIds = new Set(content.activities.map(({ id }) => id));
   let previousId = 0;
@@ -89,12 +95,55 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
   // Add every new holder of coins to this sum.
   const coinsHeld = world.people.reduce(
     (sum, { purse }) => sum + purse,
-    world.treasury + coinsInEscrow(world),
+    world.treasury + coinsInEscrow(world) + world.caravanReserve,
   );
   if (coinsHeld !== world.moneyIssued) {
     problems.push(`${coinsHeld} coins are held but ${world.moneyIssued} were issued`);
   }
 
+  return problems;
+}
+
+/** Prices are within their limits, and whoever crafts works on a recipe that exists. */
+function findMarketProblems(world: Readonly<WorldState>, content: ContentPack): string[] {
+  const problems: string[] = [];
+  const items = new Map(content.items.map((item) => [item.id, item]));
+  const checkPrice = (id: ItemId, price: number, name: string): void => {
+    const item = items.get(id);
+    if (!item) {
+      problems.push(`${name} refers to unknown item ${id}`);
+    } else if (!isCount(price) || price < lowestPrice(item) || price > highestPrice(item)) {
+      problems.push(`${name} of ${id} is ${price}`);
+    }
+  };
+  for (const [id, price] of Object.entries(world.marketPrice)) {
+    checkPrice(id as ItemId, price, 'price');
+  }
+  for (const [id, samples] of Object.entries(world.priceHistory)) {
+    if (samples.length > PRICE_SAMPLES_KEPT) {
+      problems.push(`${samples.length} prices of ${id} are kept`);
+    }
+    for (const price of samples) {
+      checkPrice(id as ItemId, price, 'past price');
+    }
+  }
+  if (!isCount(world.caravanReserve)) {
+    problems.push(`the caravan holds ${world.caravanReserve} coins`);
+  }
+  if (!isCount(world.nextCaravanTick) || world.nextCaravanTick < world.tick) {
+    problems.push(`the caravan is overdue since tick ${world.nextCaravanTick}`);
+  }
+  if (world.lastCaravanVisit && world.lastCaravanVisit.tick >= world.tick) {
+    problems.push(`the last caravan came in the future, at tick ${world.lastCaravanVisit.tick}`);
+  }
+  const kindOf = new Map<string, string>(content.recipes.map(({ id, kind }) => [id, kind]));
+  for (const { id, activityId, recipeId } of world.people) {
+    const effect = content.activities.find((activity) => activity.id === activityId)?.effect;
+    const expected = effect?.id === 'run_recipe' ? effect.kind : undefined;
+    if ((recipeId === null ? undefined : (kindOf.get(recipeId) ?? 'unknown')) !== expected) {
+      problems.push(`person ${id} does ${activityId} with the recipe ${recipeId}`);
+    }
+  }
   return problems;
 }
 
@@ -155,6 +204,8 @@ function findMindProblems(world: Readonly<WorldState>, content: ContentPack): st
       ...content.jobs,
       ...content.routines,
       ...content.dungeons,
+      ...content.recipes,
+      ...content.items,
     ].map(({ id }) => id),
   );
   const companyIds = new Set(
@@ -226,6 +277,13 @@ function findMindProblems(world: Readonly<WorldState>, content: ContentPack): st
   return problems;
 }
 
+export interface EconomyCounts {
+  /** Pieces of work that were finished, and those that ran out of materials. */
+  readonly crafted: number;
+  readonly skipped: number;
+  readonly caravans: number;
+}
+
 export interface RunResult {
   /** Tick reached: the full length, or the tick that broke a rule. */
   readonly ticks: number;
@@ -234,6 +292,7 @@ export interface RunResult {
   readonly living: number;
   /** How many expeditions ended in which way. */
   readonly outcomes: Readonly<Record<ExpeditionOutcome, number>>;
+  readonly economy: EconomyCounts;
   /** Null when a tick broke a rule, because broken state may not be hashable. */
   readonly hash: string | null;
   readonly problems: readonly string[];
@@ -296,6 +355,12 @@ function countOutcomes({ expeditionReports }: Simulation): Record<ExpeditionOutc
   return outcomes;
 }
 
+function countEconomy({ economyReports }: Simulation): EconomyCounts {
+  const count = (type: EconomyReport['type']): number =>
+    economyReports.filter((report) => report.type === type).length;
+  return { crafted: count('crafted'), skipped: count('craftSkipped'), caravans: count('caravan') };
+}
+
 /** Runs to `endTick`, checking the rules after every tick. Returns the first ones broken. */
 function runChecked(simulation: Simulation, content: ContentPack, endTick: number): string[] {
   const jobIds = content.jobs.map(({ id }) => id).sort();
@@ -337,6 +402,7 @@ export function checkRun(
     commands: original.commandLog.length,
     living: original.world.people.filter(({ alive }) => alive).length,
     outcomes: countOutcomes(original),
+    economy: countEconomy(original),
     hash,
     problems,
   });

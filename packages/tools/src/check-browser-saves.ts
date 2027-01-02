@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { content } from '@exiled-baron/content';
-import { replay, Simulation } from '@exiled-baron/sim';
+import { MS_PER_TICK, replay, Simulation } from '@exiled-baron/sim';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Response } from '../../app/src/protocol.ts';
 import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
 
-/** Written by the merged code of Batch 4 (version 1), Batch 5 (version 2) and Batch 6 (version 3). */
+/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3) and 7 (version 4). */
 const oldSave = (version: number): URL =>
   new URL(`../../sim/test/fixtures/save-v${version}.json`, import.meta.url);
 
@@ -29,6 +29,8 @@ export async function checkSaves(browser: Browser, url: string, report: Report):
     checkVersion1Save,
     checkVersion2Save,
     checkVersion3Save,
+    checkVersion4Save,
+    checkMarket,
     checkHandOver,
     checkCrashedTab,
     checkHungTab,
@@ -194,6 +196,77 @@ async function checkVersion3Save(context: BrowserContext, url: string, report: R
     inNode === end.hash,
     `guild: tick ${start.tick} to ${end.tick} node=${inNode} chromium=${end.hash}`,
   );
+}
+
+async function checkVersion4Save(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await continueOldSave(context, url, report, 4);
+  const market = page.getByRole('region', { name: 'Market' });
+  await market.getByRole('row', { name: 'Hide 8 2' }).waitFor();
+  await market.getByText('Next visit in 4:00').waitFor();
+  await market.getByText('It has not been here yet').waitFor();
+  const { bounties, people } = await latestSnapshot(page);
+  report(
+    bounties.some(({ id, expedition }) => id === 7 && expedition !== null) && people[5]?.alive === false,
+    'market: a version 4 save keeps its party and its dead, and gets prices and a caravan to come',
+  );
+}
+
+/** Plays the last moments before the caravan comes, in which someone also finishes a piece of work. */
+async function checkMarket(context: BrowserContext, url: string, report: Report): Promise<void> {
+  // Made around noon, so that the caravan also comes while people are at work.
+  const save = beforeCaravan(await readFile(oldSave(1), 'utf8'));
+  const page = await openTab(context, url);
+  await waitForTick(page, 10);
+  await pause(page);
+  await importSave(page, save);
+  await waitForReady(page, 2);
+  const start = await worldHash(page);
+  await page.locator('#toggle').click();
+  await page.locator('#ticker').getByText('The caravan came and ').waitFor();
+  await page.locator('#ticker').getByText(/ made \d/).waitFor();
+  await page.getByRole('region', { name: 'Market' }).getByText('Last visit at').waitFor();
+  await pause(page);
+  const end = await worldHash(page);
+  const inNode = replay({ save, content }, [], end.tick);
+  const shown = (await latestSnapshot(page)).market;
+  report(
+    inNode.hash() === end.hash && shown.prices['item.hide'] === inNode.world.marketPrice['item.hide'],
+    `market: work and a caravan from tick ${start.tick} to ${end.tick} node=${inNode.hash()} chromium=${end.hash}`,
+  );
+}
+
+/** Plays on, with bounties for materials, until someone finishes a piece of work around a caravan visit. */
+function beforeCaravan(save: string): string {
+  const LEAD_TICKS = 20;
+  const WINDOW_TICKS = 100;
+  const MAX_VISITS = 50;
+  const simulation = new Simulation({ save, content });
+  simulation.resume();
+  for (let visit = 0; visit < MAX_VISITS; visit++) {
+    const startTick = simulation.world.nextCaravanTick - LEAD_TICKS;
+    while (simulation.world.tick < startTick) {
+      const { tick, treasury, bounties } = simulation.world;
+      // Not shortly before the visit, so that no order is waiting in the save.
+      if (tick % 50 === 0 && tick < startTick - 1 && treasury >= 20 && bounties.length === 0) {
+        simulation.enqueue({
+          type: 'postBounty',
+          dungeonId: 'dungeon.thornwald_cellar',
+          reward: 20,
+          minPartySize: 1,
+        });
+      }
+      simulation.advance(MS_PER_TICK);
+    }
+    const before = simulation.exportSave();
+    const earlier = simulation.economyReports.length;
+    while (simulation.world.tick < startTick + WINDOW_TICKS) {
+      simulation.advance(MS_PER_TICK);
+    }
+    if (simulation.economyReports.slice(earlier).some(({ type }) => type === 'crafted')) {
+      return before;
+    }
+  }
+  throw new Error('Nobody finishes a piece of work near the caravan');
 }
 
 /** What a player who last played an older version finds, and what a reload after an import opens. */

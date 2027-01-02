@@ -35,6 +35,8 @@
           <ol id="inspector-reasons"></ol>
           <h4 id="inspector-refusal-title">Why not the bounty</h4>
           <ol id="inspector-refusal"></ol>
+          <h4 id="inspector-crafting-title">Crafting</h4>
+          <ul id="inspector-crafting"></ul>
           <h4>Needs (100% is desperate)</h4>
           <ul id="inspector-needs"></ul>
           <h4>Character</h4>
@@ -90,6 +92,27 @@
           </label>
           <div><button id="bounty-submit" type="submit" disabled>Post bounty</button></div>
         </form>
+      </section>
+      <section aria-labelledby="market-title">
+        <h2 id="market-title">Market</h2>
+        <table aria-labelledby="market-title">
+          <thead>
+            <tr>
+              <th scope="col">Goods</th>
+              <th scope="col">Stock</th>
+              <th scope="col">Price</th>
+              <th scope="col">Trend</th>
+            </tr>
+          </thead>
+          <tbody id="market-items"></tbody>
+        </table>
+        <h3>Recipes</h3>
+        <ul id="recipes"></ul>
+        <h3>At work</h3>
+        <ul id="crafts"></ul>
+        <h3>Caravan</h3>
+        <p id="caravan-next"></p>
+        <p id="caravan-last"></p>
       </section>
       <section aria-labelledby="orders-title">
         <h2 id="orders-title">Orders</h2>

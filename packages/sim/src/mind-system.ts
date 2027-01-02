@@ -1,6 +1,7 @@
-import type { ActivityDef, ActivityId, ActivityScores } from '@exiled-baron/content';
+import type { ActivityDef, ActivityId, ActivityScores, RecipeDef } from '@exiled-baron/content';
 import { appointmentOf } from './appointments.ts';
 import { weighBounty } from './bounty-reasons.ts';
+import { craftBlock, type EconomyReport, finishRecipe, weighRecipe } from './crafting.ts';
 import { type Bounty, expeditionFor, isAway, type Report, stopWaiting, volunteer } from './guild.ts';
 import { feelingFor, NEED_MAX, type Person, type Reason, remember, strongestReasons } from './minds.ts';
 import { finishHiring, finishSkimming, jobToGive, skimmableCoins } from './office.ts';
@@ -28,6 +29,7 @@ interface Option {
   readonly activity: ActivityDef;
   readonly companion: Person | null;
   readonly bounty: Bounty | null;
+  readonly recipe: RecipeDef | null;
   readonly reasons: readonly Reason[];
   readonly score: number;
 }
@@ -36,7 +38,12 @@ interface Option {
  * Lets everyone carry on with their activity. Whoever finishes picks the one with
  * the highest score. Randomness only breaks exact ties and sets how long it takes.
  */
-export function runMindSystem(world: WorldState, content: SimContent, report: Report): void {
+export function runMindSystem(
+  world: WorldState,
+  content: SimContent,
+  report: Report,
+  reportEconomy: (entry: EconomyReport) => void,
+): void {
   for (const person of world.people) {
     // Someone may also leave during this loop, when the last volunteer completes their party.
     if (!person.alive || isAway(world, person.id)) {
@@ -46,13 +53,18 @@ export function runMindSystem(world: WorldState, content: SimContent, report: Re
       person.ticksRemaining -= 1;
     }
     if (person.ticksRemaining === 0) {
-      finishActivity(world, content, person);
+      finishActivity(world, content, person, reportEconomy);
       startActivity(world, content, person, report);
     }
   }
 }
 
-function finishActivity(world: WorldState, content: SimContent, person: Person): void {
+function finishActivity(
+  world: WorldState,
+  content: SimContent,
+  person: Person,
+  reportEconomy: (entry: EconomyReport) => void,
+): void {
   const companion = world.people.find(({ id, alive }) => id === person.companionId && alive);
   const effect =
     person.activityId === null ? null : content.activityById.get(person.activityId)?.effect;
@@ -73,6 +85,9 @@ function finishActivity(world: WorldState, content: SimContent, person: Person):
       stopWaiting(world, person.id);
       remember(person, { tick: world.tick, code: 'party_not_formed', personId: null });
       break;
+    case 'run_recipe':
+      finishRecipe(world, content, person, reportEconomy);
+      break;
     default:
       if (companion) {
         finishTalk(world, content, person, companion);
@@ -89,9 +104,11 @@ function startActivity(
 ): void {
   const options = listOptions(world, content, person);
   const chosen = choose(world, options);
-  const { activity, companion, bounty, reasons } = chosen;
+  const { activity, companion, bounty, recipe, reasons } = chosen;
   person.activityId = activity.id;
-  person.ticksRemaining = nextInt(world.rng.activity, activity.minTicks, activity.maxTicks);
+  person.recipeId = recipe?.id ?? null;
+  person.ticksRemaining =
+    recipe?.workTicks ?? nextInt(world.rng.activity, activity.minTicks, activity.maxTicks);
   person.companionId = companion?.id ?? null;
   person.reasons = strongestReasons(reasons);
   rememberRefusal(world, person, options, chosen);
@@ -140,21 +157,26 @@ function choose(world: WorldState, options: readonly Option[]): Option {
   return chosen;
 }
 
-/** In a fixed order: by activity ID, then by the other person's or the bounty's ID. */
+/** In a fixed order: by activity ID, then by the ID of the other person, the bounty or the recipe. */
 function listOptions(world: WorldState, content: SimContent, person: Person): Option[] {
   const option = (
     activity: ActivityDef,
     companion: Person | null,
     bounty: Bounty | null = null,
+    recipe: RecipeDef | null = null,
   ): Option => {
     const reasons = weigh(world, content, person, activity, companion);
     if (bounty) {
       reasons.push(...weighBounty(world, content, person, bounty));
     }
+    if (recipe) {
+      reasons.push(...weighRecipe(world, content, recipe));
+    }
     return {
       activity,
       companion,
       bounty,
+      recipe,
       reasons,
       score: reasons.reduce((sum, { points }) => sum + points, 0),
     };
@@ -170,11 +192,12 @@ function listOptions(world: WorldState, content: SimContent, person: Person): Op
       ? available.filter(({ id }) => !appointmentOf(world.appointments, id))
       : [];
   return content.activities.flatMap((activity) => {
-    switch (activity.effect?.id) {
+    const { effect } = activity;
+    switch (effect?.id) {
       case 'appoint_helper':
         return unassigned.map((companion) => option(activity, companion));
       case 'skim_coins':
-        return appointment && skimmableCoins(world, appointment, activity.effect.coins) > 0
+        return appointment && skimmableCoins(world, appointment, effect.coins) > 0
           ? [option(activity, null)]
           : [];
       case 'join_party':
@@ -183,6 +206,13 @@ function listOptions(world: WorldState, content: SimContent, person: Person): Op
           .map((bounty) => option(activity, null, bounty));
       case 'be_away':
         return [];
+      case 'run_recipe':
+        return content.recipes
+          .filter(
+            (recipe) =>
+              recipe.kind === effect.kind && craftBlock(world, content, person, recipe) === null,
+          )
+          .map((recipe) => option(activity, null, null, recipe));
       default:
         return activity.needsCompany
           ? available.map((companion) => option(activity, companion))

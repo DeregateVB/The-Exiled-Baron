@@ -1,7 +1,7 @@
 import { createRngStream } from './rng.ts';
 
 /** Increase by one, with a migration below and an old-save test, whenever saved data changes shape. */
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 
 interface LooseSaveData {
   readonly world?: object;
@@ -44,6 +44,8 @@ const MIGRATIONS: readonly ((data: LooseSaveData) => LooseSaveData)[] = [
   (data) => ({ ...data, world: addMandates(Object(data.world)) }),
   // 3 to 4 (Batch 7): bounties, expeditions and a dungeon joined the world, and people can be hurt or die.
   (data) => ({ ...data, world: addGuild(Object(data.world)) }),
+  // 4 to 5 (Batch 8): goods got prices, people can craft, and a caravan comes by.
+  (data) => ({ ...data, world: addMarket(Object(data.world)) }),
 ];
 
 function addMinds(world: Record<string, unknown>): object {
@@ -124,6 +126,34 @@ function addGuild(world: Record<string, unknown>): object {
     nextBountyId: 1,
     expeditions: [],
     rng: { ...Object(rng), expedition: createRngStream(seed as number, 'expedition') },
+  };
+}
+
+/** Base prices when version 5 was released. */
+const VERSION_5_PRICES: Readonly<Record<string, number>> = {
+  'item.grain': 1,
+  'item.hide': 2,
+  'item.iron_blade': 30,
+  'item.iron_ingot': 8,
+  'item.leather': 6,
+  'item.rough_ore': 3,
+};
+const VERSION_5_CARAVAN_TICKS = 2400;
+
+function addMarket(world: Record<string, unknown>): object {
+  const { seed, tick, people, rng } = world;
+  return {
+    ...world,
+    people: entries(people).map((person) => ({ ...person, recipeId: null })),
+    marketPrice: { ...VERSION_5_PRICES },
+    priceHistory: Object.fromEntries(
+      Object.entries(VERSION_5_PRICES).map(([id, price]) => [id, [price]]),
+    ),
+    // Empty until the first visit, so that no coins appear out of a migration.
+    caravanReserve: 0,
+    nextCaravanTick: (tick as number) + VERSION_5_CARAVAN_TICKS,
+    lastCaravanVisit: null,
+    rng: { ...Object(rng), caravan: createRngStream(seed as number, 'caravan') },
   };
 }
 

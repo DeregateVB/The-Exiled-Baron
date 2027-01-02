@@ -2,6 +2,7 @@ import {
   type ActivityDef,
   type ActivityScores,
   type ContentPack,
+  type ItemQuantity,
   MANDATE_SCOPES,
   RISK_TOLERANCES,
 } from './types.ts';
@@ -45,10 +46,39 @@ export function validateContent(pack: ContentPack): string[] {
       problems.push(`${owner}: refers to unknown ${id}`);
     }
   };
+  const checkTier = (owner: string, field: string, value: number, minimum: number): void => {
+    checkInteger(owner, field, value, minimum);
+    if (value > 999) {
+      problems.push(`${owner}: ${field} is above 999`);
+    }
+  };
   const checkScores = (owner: string, scores: ActivityScores): void => {
     for (const [id, points] of Object.entries(scores)) {
       checkKnown(owner, activityIds, id);
       checkInteger(owner, `score of ${id}`, points);
+    }
+  };
+
+  /** Taking something apart never gives more than went into making it, or goods would multiply. */
+  const checkDismantling = (
+    owner: string,
+    inputs: readonly ItemQuantity[],
+    outputs: readonly ItemQuantity[],
+  ): void => {
+    const [source] = inputs;
+    if (!source || inputs.length > 1) {
+      problems.push(`${owner}: takes apart exactly one kind of item`);
+      return;
+    }
+    for (const maker of pack.recipes.filter(({ kind }) => kind === 'craft')) {
+      const made = maker.outputs.find(({ itemId }) => itemId === source.itemId)?.quantity ?? 0;
+      const returnsTooMuch = outputs.some(({ itemId, quantity }) => {
+        const spent = maker.inputs.find((input) => input.itemId === itemId)?.quantity ?? 0;
+        return quantity * made > spent * source.quantity;
+      });
+      if (made > 0 && returnsTooMuch) {
+        problems.push(`${owner}: gives back more than ${maker.id} uses`);
+      }
     }
   };
 
@@ -61,6 +91,14 @@ export function validateContent(pack: ContentPack): string[] {
     const count = pack.activities.filter(({ effect }) => effect?.id === effectId).length;
     if (count > 1 || (count === 0 && pack.dungeons.length > 0)) {
       problems.push(`activities: dungeons need exactly one activity with the effect ${effectId}`);
+    }
+  }
+  for (const kind of ['craft', 'dismantle'] as const) {
+    const count = pack.activities.filter(
+      ({ effect }) => effect?.id === 'run_recipe' && effect.kind === kind,
+    ).length;
+    if (count > 1 || (count === 0 && pack.recipes.some((recipe) => recipe.kind === kind))) {
+      problems.push(`activities: recipes need exactly one activity of the kind ${kind}`);
     }
   }
   checkInteger('content', 'ticksPerDay', pack.ticksPerDay, 1);
@@ -88,8 +126,68 @@ export function validateContent(pack: ContentPack): string[] {
     }
   }
 
-  for (const { id, label } of pack.items) {
+  for (const { id, label, basePrice, tier, targetStock } of pack.items) {
     checkEntry('item', id, label);
+    checkInteger(id, 'basePrice', basePrice, 1);
+    checkTier(id, 'tier', tier, 1);
+    checkInteger(id, 'targetStock', targetStock, 1);
+  }
+
+  const itemById = new Map(pack.items.map((item) => [item.id, item]));
+  for (const { id, label, kind, inputs, outputs, workTicks, jobIds: allowed, minTier } of pack.recipes) {
+    checkEntry('recipe', id, label);
+    checkInteger(id, 'workTicks', workTicks, 1);
+    checkTier(id, 'minTier', minTier, 1);
+    for (const [name, entries] of Object.entries({ inputs, outputs })) {
+      if (entries.length === 0) {
+        problems.push(`${id}: has no ${name}`);
+      }
+      for (const { itemId, quantity } of entries) {
+        checkKnown(id, itemIds, itemId);
+        checkInteger(id, `quantity of ${itemId}`, quantity, 1);
+      }
+    }
+    const used = [...inputs, ...outputs].map(({ itemId }) => itemId);
+    if (new Set(used).size !== used.length) {
+      problems.push(`${id}: names an item twice`);
+    }
+    if (allowed.length === 0) {
+      problems.push(`${id}: no job can do it`);
+    }
+    for (const jobId of allowed) {
+      checkKnown(id, jobIds, jobId);
+      if ((pack.jobs.find((job) => job.id === jobId)?.craftTier ?? minTier) < minTier) {
+        problems.push(`${id}: ${jobId} is not skilled enough for it`);
+      }
+    }
+    if (kind === 'craft' && outputs.some(({ itemId }) => (itemById.get(itemId)?.tier ?? 1) > minTier)) {
+      problems.push(`${id}: minTier is below the tier of what it makes`);
+    }
+    if (kind === 'dismantle') {
+      checkDismantling(id, inputs, outputs);
+    }
+  }
+
+  const { caravan } = pack;
+  for (const field of ['intervalTicks', 'goodsPerVisit', 'maxQuantity', 'reserve'] as const) {
+    checkInteger('caravan', field, caravan[field], 1);
+  }
+  for (const field of ['buyPercent', 'sellPercent', 'maxTreasuryPercent'] as const) {
+    checkInteger('caravan', field, caravan[field], 0);
+  }
+  if (caravan.buyPercent >= 100 || caravan.sellPercent <= 100) {
+    problems.push('caravan: it must pay less than the local price and ask for more');
+  }
+  if (caravan.maxTreasuryPercent > 100) {
+    problems.push('caravan: maxTreasuryPercent is above 100');
+  }
+  for (const list of [caravan.buys, caravan.sells]) {
+    for (const itemId of list) {
+      checkKnown('caravan', itemIds, itemId);
+    }
+    if (new Set(list).size !== list.length) {
+      problems.push('caravan: names an item twice');
+    }
   }
 
   for (const { id, label, risePerTick } of pack.needs) {
@@ -106,10 +204,11 @@ export function validateContent(pack: ContentPack): string[] {
     checkInteger(id, 'warmth', warmth);
   }
 
-  for (const { id, label, activityScores, readiness, dailyWage, appoints } of pack.jobs) {
+  for (const { id, label, activityScores, readiness, craftTier, dailyWage, appoints } of pack.jobs) {
     checkEntry('job', id, label);
     checkScores(id, activityScores);
     checkInteger(id, 'readiness', readiness, 0);
+    checkTier(id, 'craftTier', craftTier, 0);
     checkInteger(id, 'dailyWage', dailyWage, 0);
     if (appoints !== null) {
       checkKnown(id, jobIds, appoints);

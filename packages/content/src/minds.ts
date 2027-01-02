@@ -25,7 +25,7 @@ export const traits: readonly TraitDef[] = [
   {
     id: 'trait.hardworking',
     label: 'Hardworking',
-    activityScores: { 'activity.work': 120, 'activity.idle': -50 },
+    activityScores: { 'activity.craft': 120, 'activity.work': 120, 'activity.idle': -50 },
     warmth: 0,
   },
   {
@@ -38,6 +38,8 @@ export const traits: readonly TraitDef[] = [
     id: 'trait.lazy',
     label: 'Lazy',
     activityScores: {
+      'activity.craft': -150,
+      'activity.dismantle': -150,
       'activity.work': -150,
       'activity.idle': 100,
       'activity.muster': -150,
@@ -55,10 +57,20 @@ export const traits: readonly TraitDef[] = [
 
 export const jobs: readonly JobDef[] = [
   {
+    id: 'job.artisan',
+    label: 'Artisan',
+    activityScores: { 'activity.craft': 250, 'activity.dismantle': 250, 'activity.work': 40 },
+    readiness: 0,
+    craftTier: 300,
+    dailyWage: 4,
+    appoints: null,
+  },
+  {
     id: 'job.farmhand',
     label: 'Farmhand',
     activityScores: { 'activity.work': 80 },
     readiness: 0,
+    craftTier: 50,
     dailyWage: 2,
     appoints: null,
   },
@@ -67,6 +79,7 @@ export const jobs: readonly JobDef[] = [
     label: 'Foreman',
     activityScores: { 'activity.work': 100, 'activity.appoint': 150 },
     readiness: 0,
+    craftTier: 100,
     dailyWage: 4,
     appoints: 'job.farmhand',
   },
@@ -75,6 +88,7 @@ export const jobs: readonly JobDef[] = [
     label: 'Guard',
     activityScores: { 'activity.work': 80, 'activity.muster': 100 },
     readiness: 15,
+    craftTier: 0,
     dailyWage: 3,
     appoints: null,
   },
@@ -83,6 +97,7 @@ export const jobs: readonly JobDef[] = [
     label: 'Guard captain',
     activityScores: { 'activity.work': 100, 'activity.appoint': 150, 'activity.muster': 50 },
     readiness: 20,
+    craftTier: 0,
     dailyWage: 5,
     appoints: 'job.guard',
   },
@@ -91,6 +106,7 @@ export const jobs: readonly JobDef[] = [
     label: 'Steward',
     activityScores: { 'activity.work': 100, 'activity.appoint': 150, 'activity.muster': -100 },
     readiness: 0,
+    craftTier: 0,
     dailyWage: 6,
     appoints: 'job.foreman',
   },
@@ -104,20 +120,22 @@ export const routines: readonly RoutineDef[] = [
       { startTick: 0, activityScores: { 'activity.sleep': 500 } },
       { startTick: 700, activityScores: { 'activity.eat': 200, 'activity.idle': 100 } },
       { startTick: 900, activityScores: { 'activity.chat': 150, 'activity.idle': 150 } },
-      { startTick: 1500, activityScores: { 'activity.work': 250 } },
+      { startTick: 1500, activityScores: { 'activity.craft': 250, 'activity.dismantle': 250, 'activity.work': 250 } },
     ],
   },
   {
     id: 'routine.village_day',
     label: 'Village day',
     blocks: [
-      { startTick: 0, activityScores: { 'activity.work': 250 } },
+      { startTick: 0, activityScores: { 'activity.craft': 250, 'activity.dismantle': 250, 'activity.work': 250 } },
       { startTick: 700, activityScores: { 'activity.eat': 200, 'activity.chat': 100 } },
-      { startTick: 900, activityScores: { 'activity.work': 250 } },
+      { startTick: 900, activityScores: { 'activity.craft': 250, 'activity.dismantle': 250, 'activity.work': 250 } },
       {
         startTick: 1500,
         activityScores: {
           'activity.chat': 200,
+          'activity.craft': -150,
+          'activity.dismantle': -150,
           'activity.eat': 150,
           'activity.idle': 150,
           'activity.work': -150,

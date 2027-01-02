@@ -147,7 +147,7 @@ td {
   font: inherit;
 }
 
-section[aria-labelledby='guild-title'] :is(h3, p, ul) {
+section:is([aria-labelledby='guild-title'], [aria-labelledby='market-title']) :is(h3, p, ul) {
   margin: 0;
   padding: 0;
   font-size: 1rem;
@@ -156,9 +156,22 @@ section[aria-labelledby='guild-title'] :is(h3, p, ul) {
   list-style: none;
 }
 
-section[aria-labelledby='guild-title'] h3 {
+section:is([aria-labelledby='guild-title'], [aria-labelledby='market-title']) h3 {
   margin-top: 0.75rem;
   color: var(--muted);
+}
+
+section[aria-labelledby='market-title'] table {
+  font-variant-numeric: tabular-nums;
+}
+
+section[aria-labelledby='market-title'] thead th {
+  color: var(--muted);
+}
+
+section[aria-labelledby='market-title'] :is(th, td):is(:nth-child(2), :nth-child(3)) {
+  padding-right: 1rem;
+  text-align: right;
 }
 
 #dungeons progress {

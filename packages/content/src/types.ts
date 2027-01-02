@@ -7,6 +7,7 @@ export type TraitId = `trait.${string}`;
 export type JobId = `job.${string}`;
 export type RoutineId = `routine.${string}`;
 export type DungeonId = `dungeon.${string}`;
+export type RecipeId = `recipe.${string}`;
 /** Used only within content. A person in a running world has a numeric ID. */
 export type CastId = `cast.${string}`;
 
@@ -48,11 +49,60 @@ export type ActivityEffect =
   /** Volunteers for a bounty. Offered once per open bounty; finishing it means that no party formed. */
   | { readonly id: 'join_party' }
   /** What a party does while it is away. Nobody chooses it; it starts when a party is complete. */
-  | { readonly id: 'be_away' };
+  | { readonly id: 'be_away' }
+  /** Turns goods from the village stock into others. Offered once per recipe of this kind that the person can do. */
+  | { readonly id: 'run_recipe'; readonly kind: RecipeKind };
+
+export type RecipeKind = 'craft' | 'dismantle';
 
 export interface ItemDef {
   readonly id: ItemId;
   readonly label: string;
+  /** Coins it costs when the village has exactly `targetStock`. */
+  readonly basePrice: number;
+  /** How demanding it is to make, from 1 to 999. Raw goods have 1. */
+  readonly tier: number;
+  /** Units the village would like to have. */
+  readonly targetStock: number;
+}
+
+export interface ItemQuantity {
+  readonly itemId: ItemId;
+  readonly quantity: number;
+}
+
+/** Turns goods into others, in one step when the work is done. */
+export interface RecipeDef {
+  readonly id: RecipeId;
+  readonly label: string;
+  readonly kind: RecipeKind;
+  readonly inputs: readonly ItemQuantity[];
+  readonly outputs: readonly ItemQuantity[];
+  readonly workTicks: number;
+  /** Only holders of these jobs can do it. */
+  readonly jobIds: readonly JobId[];
+  /** The `craftTier` it takes, from 1 to 999. */
+  readonly minTier: number;
+}
+
+/** A trader who comes by at fixed times. */
+export interface CaravanDef {
+  readonly intervalTicks: number;
+  /** How many kinds of goods it is interested in per visit, drawn at random. */
+  readonly goodsPerVisit: number;
+  /** What it takes off the village's hands, above the target stock. */
+  readonly buys: readonly ItemId[];
+  /** What it brings when the village has less than half the target stock. */
+  readonly sells: readonly ItemId[];
+  /** Of the local price. It pays less than it asks, so trading back and forth never pays. */
+  readonly buyPercent: number;
+  readonly sellPercent: number;
+  /** Units per kind of goods and visit. */
+  readonly maxQuantity: number;
+  /** Coins it carries whenever it arrives. */
+  readonly reserve: number;
+  /** The share of the treasury that one visit may cost at most. */
+  readonly maxTreasuryPercent: number;
 }
 
 /** A need runs from 0 (content) to 10,000 (desperate). */
@@ -76,6 +126,8 @@ export interface JobDef {
   readonly activityScores: ActivityScores;
   /** Added to how well its holder fights. */
   readonly readiness: number;
+  /** How skilled its holder is at crafting, from 0 (not at all) to 999. */
+  readonly craftTier: number;
   /** Coins per day, paid out of the budget of the patron who gave the job. */
   readonly dailyWage: number;
   /** The job its holder may give to others. Null if none. */
@@ -157,6 +209,8 @@ export interface ContentPack {
   readonly jobs: readonly JobDef[];
   readonly routines: readonly RoutineDef[];
   readonly dungeons: readonly DungeonDef[];
+  readonly recipes: readonly RecipeDef[];
+  readonly caravan: CaravanDef;
   /** The order matters, unlike in the other lists: the first member becomes person 1. */
   readonly cast: readonly CastMember[];
   readonly ticksPerDay: number;

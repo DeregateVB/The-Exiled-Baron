@@ -1,6 +1,7 @@
 import type { ContentPack, DungeonId, ItemId } from '@exiled-baron/content';
 import type { Appointment } from './appointments.ts';
 import type { Bounty, Expedition } from './guild.ts';
+import type { CaravanVisit } from './market.ts';
 import type { Person } from './minds.ts';
 import { appoint } from './office.ts';
 import { createRngStream, nextInt, type RngState } from './rng.ts';
@@ -11,6 +12,8 @@ export const RNG_STREAMS = [
   'activity',
   /** Whether skimming is noticed. */
   'audit',
+  /** What the caravan is interested in. */
+  'caravan',
   /** How long parties delve, how it goes, who is hurt and what they bring home. */
   'expedition',
   /** Ties between equally good choices, and how needy people are when a world starts. */
@@ -44,6 +47,15 @@ export interface WorldState {
   nextBountyId: number;
   /** Parties that are away, in the order in which they left. */
   readonly expeditions: Expedition[];
+  /** Coins per unit. An item that is missing costs its base price. */
+  readonly marketPrice: Record<ItemId, number>;
+  /** Samples of `marketPrice`, oldest first, at most PRICE_SAMPLES_KEPT per item. */
+  readonly priceHistory: Record<ItemId, number[]>;
+  /** Coins the caravan carries, between its visits too. */
+  caravanReserve: number;
+  nextCaravanTick: number;
+  /** Null before the first one. */
+  lastCaravanVisit: CaravanVisit | null;
 }
 
 export interface WorldOptions {
@@ -88,6 +100,7 @@ export function createWorld({
   const rng = {
     activity: createRngStream(seed, 'activity'),
     audit: createRngStream(seed, 'audit'),
+    caravan: createRngStream(seed, 'caravan'),
     expedition: createRngStream(seed, 'expedition'),
     mind: createRngStream(seed, 'mind'),
     talk: createRngStream(seed, 'talk'),
@@ -109,6 +122,11 @@ export function createWorld({
     bounties: [],
     nextBountyId: 1,
     expeditions: [],
+    marketPrice: Object.fromEntries(content.items.map(({ id, basePrice }) => [id, basePrice])),
+    priceHistory: Object.fromEntries(content.items.map(({ id, basePrice }) => [id, [basePrice]])),
+    caravanReserve: 0,
+    nextCaravanTick: content.caravan.intervalTicks,
+    lastCaravanVisit: null,
   };
   appointCast(world, content);
   return world;
@@ -125,6 +143,7 @@ function createPerson(id: number, content: ContentPack, rng: RngState): Person {
     name: member?.name ?? null,
     alive: true,
     activityId: null,
+    recipeId: null,
     ticksRemaining: 0,
     companionId: null,
     needs,

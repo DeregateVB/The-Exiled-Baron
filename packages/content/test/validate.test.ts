@@ -43,12 +43,74 @@ const valid = {
       allowsCompany: false,
       effect: { id: 'be_away' },
     },
+    {
+      id: 'activity.cook',
+      label: 'Cook',
+      minTicks: 1,
+      maxTicks: 1,
+      baseScore: 0,
+      workPriorityScore: 0,
+      injuredScore: 0,
+      relief: {},
+      needsCompany: false,
+      allowsCompany: false,
+      effect: { id: 'run_recipe', kind: 'craft' },
+    },
+    {
+      id: 'activity.unpick',
+      label: 'Unpick',
+      minTicks: 1,
+      maxTicks: 1,
+      baseScore: 0,
+      workPriorityScore: 0,
+      injuredScore: 0,
+      relief: {},
+      needsCompany: false,
+      allowsCompany: false,
+      effect: { id: 'run_recipe', kind: 'dismantle' },
+    },
   ],
-  items: [{ id: 'item.turnip', label: 'Turnip' }],
+  items: [
+    { id: 'item.soup', label: 'Soup', basePrice: 9, tier: 5, targetStock: 1 },
+    { id: 'item.turnip', label: 'Turnip', basePrice: 2, tier: 1, targetStock: 3 },
+  ],
   needs: [{ id: 'need.test', label: 'Test', risePerTick: 1 }],
   traits: [{ id: 'trait.test', label: 'Test', activityScores: { 'activity.test': -5 }, warmth: -1 }],
-  jobs: [{ id: 'job.test', label: 'Test', activityScores: {}, readiness: 1, dailyWage: 1, appoints: 'job.test' }],
+  jobs: [{ id: 'job.test', label: 'Test', activityScores: {}, readiness: 1, craftTier: 5, dailyWage: 1, appoints: 'job.test' }],
   routines: [{ id: 'routine.test', label: 'Test', blocks: [{ startTick: 0, activityScores: {} }] }],
+  recipes: [
+    {
+      id: 'recipe.soup',
+      label: 'Soup',
+      kind: 'craft',
+      inputs: [{ itemId: 'item.turnip', quantity: 2 }],
+      outputs: [{ itemId: 'item.soup', quantity: 1 }],
+      workTicks: 1,
+      jobIds: ['job.test'],
+      minTier: 5,
+    },
+    {
+      id: 'recipe.strain_soup',
+      label: 'Strain soup',
+      kind: 'dismantle',
+      inputs: [{ itemId: 'item.soup', quantity: 1 }],
+      outputs: [{ itemId: 'item.turnip', quantity: 2 }],
+      workTicks: 1,
+      jobIds: ['job.test'],
+      minTier: 1,
+    },
+  ],
+  caravan: {
+    intervalTicks: 1,
+    goodsPerVisit: 1,
+    buys: ['item.soup'],
+    sells: ['item.turnip'],
+    buyPercent: 99,
+    sellPercent: 101,
+    maxQuantity: 1,
+    reserve: 1,
+    maxTreasuryPercent: 100,
+  },
   dungeons: [
     {
       id: 'dungeon.test',
@@ -95,7 +157,9 @@ const valid = {
 } as const satisfies ContentPack;
 
 const [activity, wait, away] = valid.activities;
-const [item] = valid.items;
+const [soup, item] = valid.items;
+const [cooking, straining] = valid.recipes;
+const { caravan } = valid;
 const [need] = valid.needs;
 const [trait] = valid.traits;
 const [job] = valid.jobs;
@@ -180,6 +244,45 @@ describe('content validation', () => {
       'dungeons need exactly one activity with the effect be_away',
     ],
     ['a negative readiness', { jobs: [{ ...job, readiness: -1 }] }, 'readiness must be an integer of at least 0'],
+    ['a free item', { items: [soup, { ...item, basePrice: 0 }] }, 'basePrice must be an integer of at least 1'],
+    ['an item off the scale', { items: [{ ...soup, tier: 1000 }, item] }, 'item.soup: tier is above 999'],
+    ['a fractional target', { items: [soup, { ...item, targetStock: 1.5 }] }, 'targetStock must be an integer'],
+    ['a recipe from nothing', { recipes: [{ ...cooking, inputs: [] }] }, 'recipe.soup: has no inputs'],
+    [
+      'a recipe with an unknown item',
+      { recipes: [{ ...cooking, outputs: [{ itemId: 'item.gone', quantity: 1 }] }] },
+      'recipe.soup: refers to unknown item.gone',
+    ],
+    [
+      'a recipe with a negative quantity',
+      { recipes: [{ ...cooking, inputs: [{ itemId: 'item.turnip', quantity: -2 }] }] },
+      'quantity of item.turnip must be an integer of at least 1',
+    ],
+    [
+      'a recipe that uses what it makes',
+      { recipes: [{ ...cooking, outputs: [...cooking.inputs] }] },
+      'recipe.soup: names an item twice',
+    ],
+    ['an instant recipe', { recipes: [{ ...cooking, workTicks: 0 }] }, 'workTicks must be'],
+    ['a recipe for nobody', { recipes: [{ ...cooking, jobIds: [] }] }, 'no job can do it'],
+    ['a recipe for an unknown job', { recipes: [{ ...cooking, jobIds: ['job.gone'] }] }, 'unknown job.gone'],
+    ['a recipe beyond its jobs', { recipes: [{ ...cooking, minTier: 6 }] }, 'job.test is not skilled enough'],
+    ['a recipe easier than its goods', { recipes: [{ ...cooking, minTier: 4 }] }, 'below the tier of what it makes'],
+    [
+      'goods that multiply',
+      { recipes: [cooking, { ...straining, outputs: [{ itemId: 'item.turnip', quantity: 3 }] }] },
+      'gives back more than recipe.soup uses',
+    ],
+    [
+      'recipes without an activity',
+      { activities: [activity, wait, away] },
+      'recipes need exactly one activity of the kind craft',
+    ],
+    ['a caravan without coins', { caravan: { ...caravan, reserve: 0 } }, 'caravan: reserve must be'],
+    ['a caravan without a margin', { caravan: { ...caravan, buyPercent: 100 } }, 'pay less than the local price'],
+    ['a caravan that empties more than the treasury', { caravan: { ...caravan, maxTreasuryPercent: 101 } }, 'above 100'],
+    ['a caravan with unknown goods', { caravan: { ...caravan, buys: ['item.gone'] } }, 'caravan: refers to unknown item.gone'],
+    ['a craft tier off the scale', { jobs: [{ ...job, craftTier: 1000 }] }, 'craftTier is above 999'],
     ['a nameless cast member', { cast: [{ ...ann, name: '' }] }, 'cast.ann: name is empty'],
     ['an unknown trait', { cast: [{ ...ann, traits: ['trait.gone'] }] }, 'unknown trait.gone'],
     [

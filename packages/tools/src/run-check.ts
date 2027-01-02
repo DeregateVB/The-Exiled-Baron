@@ -24,7 +24,8 @@ for (let seed = 1; seed <= seeds; seed++) {
   const expeditions = Object.entries(result.outcomes)
     .map(([outcome, count]) => `${outcome}:${count}`)
     .join(',');
-  const summary = `seed=${seed} population=${population} tick=${result.ticks} commands=${result.commands} living=${result.living} expeditions=${expeditions}`;
+  const { crafted, skipped, caravans } = result.economy;
+  const summary = `seed=${seed} population=${population} tick=${result.ticks} commands=${result.commands} living=${result.living} expeditions=${expeditions} crafted=${crafted} skipped=${skipped} caravans=${caravans}`;
   if (result.problems.length === 0) {
     console.log(`PASS ${summary} hash=${result.hash}`);
   } else {

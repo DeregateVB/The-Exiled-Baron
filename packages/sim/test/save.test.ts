@@ -248,6 +248,11 @@ describe('rejected saves', () => {
     ],
     ['a broken chain of office', ({ data }) => data.world.appointments.shift()],
     ['an unknown mandate', ({ data }) => Object.assign(data.world.appointments[0] ?? {}, { mandateScope: 'x' })],
+    ['a price of 0', ({ data }) => (data.world.marketPrice = { 'item.turnip': 0 })],
+    ['too many prices', ({ data }) => (data.world.priceHistory = { 'item.turnip': Array(25).fill(4) })],
+    ['a caravan in debt', ({ data }) => (data.world.caravanReserve = -1)],
+    ['a visit without a tick', ({ data }) => (data.world.lastCaravanVisit = { bought: {}, sold: {} })],
+    ['an unknown kind of recipe', (e) => (first(e).recipeId = 'soup')],
     ['a negative purse', (e) => (first(e).purse = -1)],
     ['a missing purse', (e) => Reflect.deleteProperty(first(e), 'purse')],
     ['loyalty beyond its limit', (e) => (firstRole(e).loyalty = 101)],
@@ -265,26 +270,29 @@ describe('rejected saves', () => {
 describe('old saves', () => {
   // Real files, never edited: each was written by running the merged code of its batch.
   // Version 0 (commit d3c51f5) used this package's test activities and 8 people,
-  // versions 1 (commit bae7b00), 2 (commit bfbfe22) and 3 (commit 9edc51b) the shipped game with 10 people.
+  // versions 1 (commit bae7b00), 2 (commit bfbfe22), 3 (commit 9edc51b) and 4 (commit ea75d83) the shipped
+  // game with 10 people.
   // All have 2 orders waiting.
   const v0 = readFixture('save-v0.json');
   const v1 = readFixture('save-v1.json');
   const v2 = readFixture('save-v2.json');
   const v3 = readFixture('save-v3.json');
+  const v4 = readFixture('save-v4.json');
   const v0Content = { ...gameContent, activities: fixtureContent.activities };
   const cases = [
-    { version: 0, save: v0, content: v0Content, migratedHash: '2e28ab889eadc450', hashInVersion3: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
-    { version: 1, save: v1, content: gameContent, migratedHash: 'c791e844d6e8d8fa', hashInVersion3: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
-    { version: 2, save: v2, content: gameContent, migratedHash: 'd4b09ab72919881b', hashInVersion3: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
-    { version: 3, save: v3, content: gameContent, migratedHash: 'ebec0ba1f12bf003', hashInVersion3: 'a675b7e0cd9a7e4a', hashInVersion2: null },
+    { version: 0, save: v0, content: v0Content, migratedHash: '9904f0c30ee91b83', hashInVersion4: '2e28ab889eadc450', hashInVersion3: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
+    { version: 1, save: v1, content: gameContent, migratedHash: 'ca3738760a93128a', hashInVersion4: 'c791e844d6e8d8fa', hashInVersion3: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
+    { version: 2, save: v2, content: gameContent, migratedHash: 'd914d09f33b8e7c8', hashInVersion4: 'd4b09ab72919881b', hashInVersion3: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
+    { version: 3, save: v3, content: gameContent, migratedHash: 'fec3570cd953e4d8', hashInVersion4: 'ebec0ba1f12bf003', hashInVersion3: 'a675b7e0cd9a7e4a', hashInVersion2: null },
+    { version: 4, save: v4, content: gameContent, migratedHash: '0a5ac18412d0b7fb', hashInVersion4: 'fd4dd4d48986019b', hashInVersion3: null, hashInVersion2: null },
   ];
 
   it('covers every version before the current one', () => {
     expect(cases.map(({ version }) => version)).toEqual([...Array(SAVE_VERSION).keys()]);
-    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2, 3]);
+    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2, 3, 4]);
   });
 
-  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion3, hashInVersion2 }) => {
+  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion4, hashInVersion3, hashInVersion2 }) => {
     const old = JSON.parse(save).data.world;
     const load = (): Simulation => new Simulation({ save, content: packed });
 
@@ -306,9 +314,37 @@ describe('old saves', () => {
       expect(simulation.pendingCommandCount).toBe(2);
     });
 
+    /** The migrated world without what version 5 added. */
+    const asVersion4 = (): Envelope['data']['world'] & { rng: Record<string, unknown> } => {
+      const world = structuredClone(load().world) as unknown as ReturnType<typeof asVersion4>;
+      for (const person of world.people) {
+        Reflect.deleteProperty(person, 'recipeId');
+      }
+      for (const field of ['marketPrice', 'priceHistory', 'caravanReserve', 'nextCaravanTick', 'lastCaravanVisit']) {
+        Reflect.deleteProperty(world, field);
+      }
+      Reflect.deleteProperty(world.rng, 'caravan');
+      return world;
+    };
+
+    it('adds base prices and a caravan that has not come yet to what version 4 held, and nothing else', () => {
+      const { world } = load();
+      expect(world).toMatchObject({
+        marketPrice: Object.fromEntries(gameContent.items.map(({ id, basePrice }) => [id, basePrice])),
+        priceHistory: Object.fromEntries(gameContent.items.map(({ id, basePrice }) => [id, [basePrice]])),
+        caravanReserve: 0,
+        nextCaravanTick: old.tick + 2400,
+        lastCaravanVisit: null,
+      });
+      expect(world.people.every(({ recipeId }) => recipeId === null)).toBe(true);
+      expect(world.rng.caravan).toEqual(createRngStream(old.seed, 'caravan'));
+      // The hash that the released version 4 code gave this world.
+      expect(hashState(asVersion4())).toBe(hashInVersion4);
+    });
+
     /** The migrated world without what version 4 added. */
-    const asVersion3 = (): Envelope['data']['world'] & { rng: Record<string, unknown> } => {
-      const world = structuredClone(load().world) as unknown as ReturnType<typeof asVersion3>;
+    const asVersion3 = (): ReturnType<typeof asVersion4> => {
+      const world = asVersion4();
       for (const person of world.people) {
         for (const field of ['alive', 'injuredTicks', 'lastRefusal']) {
           Reflect.deleteProperty(person, field);
@@ -321,21 +357,23 @@ describe('old saves', () => {
       return world;
     };
 
-    it('adds a quiet dungeon, no bounties and everyone alive and well to what version 3 held, and nothing else', () => {
-      const { world } = load();
-      expect(world).toMatchObject({
-        dungeonPressure: { 'dungeon.thornwald_cellar': 0 },
-        bounties: [],
-        nextBountyId: 1,
-        expeditions: [],
+    if (version < 4) {
+      it('adds a quiet dungeon, no bounties and everyone alive and well to what version 3 held, and nothing else', () => {
+        const { world } = load();
+        expect(world).toMatchObject({
+          dungeonPressure: { 'dungeon.thornwald_cellar': 0 },
+          bounties: [],
+          nextBountyId: 1,
+          expeditions: [],
+        });
+        for (const person of world.people) {
+          expect(person).toMatchObject({ alive: true, injuredTicks: 0, lastRefusal: null });
+        }
+        expect(world.rng.expedition).toEqual(createRngStream(old.seed, 'expedition'));
+        // The hash that the released version 3 code gave this world.
+        expect(hashState(asVersion3())).toBe(hashInVersion3);
       });
-      for (const person of world.people) {
-        expect(person).toMatchObject({ alive: true, injuredTicks: 0, lastRefusal: null });
-      }
-      expect(world.rng.expedition).toEqual(createRngStream(old.seed, 'expedition'));
-      // The hash that the released version 3 code gave this world.
-      expect(hashState(asVersion3())).toBe(hashInVersion3);
-    });
+    }
 
     if (version < 3) {
       it('adds empty purses and a default mandate to what version 2 held, and nothing else', () => {
@@ -411,6 +449,24 @@ describe('old saves', () => {
       });
     }
 
+    if (version === 4) {
+      it('keeps the dead, the injured, the party that is away, and every coin', () => {
+        const { people, expeditions, bounties, appointments, moneyIssued, ...world } = load().world;
+        expect(people.filter(({ alive }) => !alive).map(({ name }) => name)).toEqual(['Runa']);
+        expect(people.map(({ injuredTicks }) => injuredTicks)).toEqual([0, 0, 0, 0, 0, 0, 1177, 639, 0, 0]);
+        expect({ expeditions, bounties, appointments }).toEqual({
+          expeditions: old.expeditions,
+          bounties: old.bounties,
+          appointments: old.appointments,
+        });
+        expect(expeditions).toMatchObject([{ bountyId: 7, partyIds: [2, 5], phase: 'travel' }]);
+        expect(world.stock).toEqual({ 'item.hide': 8, 'item.rough_ore': 8 });
+        expect(moneyIssued).toBe(old.moneyIssued);
+        const held = [...people.map(({ purse }) => purse), ...bounties.map(({ reward }) => reward), world.treasury];
+        expect(held.reduce((sum, coins) => sum + coins, 0)).toBe(moneyIssued);
+      });
+    }
+
     it('always migrates to the same world', () => {
       expect(load().hash()).toBe(migratedHash);
     });
@@ -437,7 +493,7 @@ describe('old saves', () => {
       }
       runTicks(simulation, 999);
       expect(simulation.commandLog).toHaveLength(2);
-      expect(simulation.world.people.every(({ reasons }) => reasons.length > 0)).toBe(true);
+      expect(simulation.world.people.every(({ alive, reasons }) => !alive || reasons.length > 0)).toBe(true);
       const replayed = replay({ save, content: packed }, simulation.commandLog, old.tick + 1000);
       expect(replayed.hash()).toBe(simulation.hash());
     });
@@ -489,7 +545,7 @@ describe('content removed since the save', () => {
 
   it('closes the gap in the chain of office when a job is gone, and forgets traits, needs and routines', () => {
     const jobs = [
-      { id: 'job.helper', label: 'Helper', activityScores: {}, readiness: 0, dailyWage: 3, appoints: null },
+      { id: 'job.helper', label: 'Helper', activityScores: {}, readiness: 0, craftTier: 0, dailyWage: 3, appoints: null },
     ] as const;
     const loaded = new Simulation({ save, content: { ...content, jobs, needs: [], traits: [], routines: [] } });
     expect(new Set(loaded.repairs.map(({ type }) => type))).toEqual(

@@ -1,5 +1,11 @@
-import type { ActivityId, ContentPack, DungeonId, ItemId, JobId } from '@exiled-baron/content';
-import type { Command, CommandRejection, ExpeditionReport, SkippedBackup } from '@exiled-baron/sim';
+import type { ActivityId, ContentPack, DungeonId, ItemId, JobId, RecipeId } from '@exiled-baron/content';
+import type {
+  Command,
+  CommandRejection,
+  EconomyReport,
+  ExpeditionReport,
+  SkippedBackup,
+} from '@exiled-baron/sim';
 import type { Persistence } from '../platform/persistent-storage.ts';
 import type {
   BlockedReason,
@@ -8,6 +14,7 @@ import type {
   SimEvent,
   WorldOrigin,
 } from '../protocol.ts';
+import { caravanDeals } from './market-text.ts';
 import { coins, listNames } from './words.ts';
 
 /** Turns simulation data into the words on the desk. No DOM, so it can be tested anywhere. */
@@ -18,6 +25,7 @@ export interface Formatter {
   /** Empty for people without a role. */
   job(id: JobId | null): string;
   dungeon(id: DungeonId): string;
+  recipe(id: RecipeId): string;
   /** "2 Hide and 1 Rough ore". Empty if there is nothing. */
   goods(stock: Readonly<Record<ItemId, number>>): string;
   event(event: TickerEvent): string;
@@ -36,6 +44,24 @@ export function createFormatter(
 
   const itemLabels = new Map(content.items.map(({ id, label }) => [id, label]));
   const dungeonLabels = new Map(content.dungeons.map(({ id, label }) => [id, label]));
+
+  const recipeById = new Map(content.recipes.map((recipe) => [recipe.id, recipe]));
+
+  const economy = (report: EconomyReport): string => {
+    if (report.type === 'caravan') {
+      return `The caravan came and ${caravanDeals(report.visit, formatter)}`;
+    }
+    const person = formatter.person(report.personId);
+    const recipe = recipeById.get(report.recipeId);
+    if (report.type === 'craftSkipped' || !recipe) {
+      return `${person} ran out of materials for ${formatter.recipe(report.recipeId)}`;
+    }
+    const goods = (entries: typeof recipe.inputs): string =>
+      formatter.goods(Object.fromEntries(entries.map(({ itemId, quantity }) => [itemId, quantity])));
+    return recipe.kind === 'craft'
+      ? `${person} made ${goods(recipe.outputs)}`
+      : `${person} took ${goods(recipe.inputs)} apart for ${goods(recipe.outputs)}`;
+  };
 
   const order = (command: Command): string => {
     switch (command.type) {
@@ -90,6 +116,7 @@ export function createFormatter(
     activity: (id) => (id === null ? 'Arriving' : (labels.get(id) ?? id)),
     job: (id) => (id === null ? '' : (jobLabels.get(id) ?? id)),
     dungeon: (id) => dungeonLabels.get(id) ?? id,
+    recipe: (id) => recipeById.get(id)?.label ?? id,
     goods(stock) {
       // In the order of content, then anything that content no longer has.
       const ids = new Set([...content.items.map(({ id }) => id), ...(Object.keys(stock) as ItemId[])]);
@@ -103,6 +130,11 @@ export function createFormatter(
       switch (event.type) {
         case 'expedition':
           return `${formatter.gameTime(event.report.tick)} ${expedition(event.report)}`;
+        case 'economy': {
+          const { report } = event;
+          const tick = report.type === 'caravan' ? report.visit.tick : report.tick;
+          return `${formatter.gameTime(tick)} ${economy(report)}`;
+        }
         case 'activityChanged': {
           const change = `${formatter.activity(event.to)} (was ${formatter.activity(event.from)})`;
           return `${formatter.gameTime(event.tick)} ${formatter.person(event.personId)}: ${change}`;

@@ -21,6 +21,7 @@ import {
   findGuildProblems,
   MAX_PARTY_SIZE,
 } from './guild.ts';
+import { type CaravanVisit, PRICE_SAMPLES_KEPT } from './market.ts';
 import {
   FEELING_MAX,
   type Memory,
@@ -161,7 +162,7 @@ const reasons = atMost(
   list(
     object<Reason>({
       code: oneOf(REASON_CODES),
-      contentId: nullable(text(/^(need|trait|job|routine|dungeon)\./)),
+      contentId: nullable(text(/^(need|trait|job|routine|dungeon|recipe|item)\./)),
       personId: nullable(personId),
       points,
     }),
@@ -173,6 +174,7 @@ const person = object<Person>({
   alive: flag,
   name: nullable(text(/\S/)),
   activityId: nullable(text(/^activity\./)),
+  recipeId: nullable(text(/^recipe\./)),
   ticksRemaining: count,
   companionId: nullable(personId),
   needs: quantities(/^need\./, NEED_MAX),
@@ -234,6 +236,25 @@ const appointment = object<Appointment>({
   appointedAtTick: count,
 });
 
+/** By item ID. */
+const byItem =
+  (check: Check): Check =>
+  (value, path) => {
+    assertObject(value, path);
+    for (const [id, entry] of Object.entries(value)) {
+      text(/^item\./)(id, `${path} key "${id}"`);
+      check(entry, `${path}.${id}`);
+    }
+  };
+
+const caravanVisit = object<CaravanVisit>({
+  tick: count,
+  bought: byItem(atLeastOne),
+  coinsPaid: count,
+  sold: byItem(atLeastOne),
+  coinsEarned: count,
+});
+
 const worldFields = object<WorldState>({
   seed: integer(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
   tick: count,
@@ -243,6 +264,7 @@ const worldFields = object<WorldState>({
   rng: object<Record<RngStreamName, unknown>>({
     activity: list(uint32, 4),
     audit: list(uint32, 4),
+    caravan: list(uint32, 4),
     expedition: list(uint32, 4),
     mind: list(uint32, 4),
     talk: list(uint32, 4),
@@ -254,6 +276,11 @@ const worldFields = object<WorldState>({
   bounties: list(bounty),
   nextBountyId: bountyId,
   expeditions: list(expedition),
+  marketPrice: byItem(atLeastOne),
+  priceHistory: byItem(atMost(PRICE_SAMPLES_KEPT, list(atLeastOne))),
+  caravanReserve: count,
+  nextCaravanTick: count,
+  lastCaravanVisit: nullable(caravanVisit),
 });
 
 /** Also checks that everyone people refer to exists, and that the chain of office holds together. */

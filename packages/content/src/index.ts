@@ -1,8 +1,10 @@
 import { activities } from './activities.ts';
+import { caravan } from './caravan.ts';
 import { cast } from './cast.ts';
 import { dungeons } from './dungeons.ts';
 import { items } from './items.ts';
 import { jobs, needs, routines, ticksPerDay, traits } from './minds.ts';
+import { recipes } from './recipes.ts';
 import type { ContentPack } from './types.ts';
 
 export type {
@@ -10,6 +12,7 @@ export type {
   ActivityEffect,
   ActivityId,
   ActivityScores,
+  CaravanDef,
   CastId,
   CastMember,
   CastRole,
@@ -18,12 +21,16 @@ export type {
   DungeonId,
   ItemDef,
   ItemId,
+  ItemQuantity,
   JobDef,
   JobId,
   LootEntry,
   MandateScope,
   NeedDef,
   NeedId,
+  RecipeDef,
+  RecipeId,
+  RecipeKind,
   RiskTolerance,
   RoutineBlock,
   RoutineDef,
@@ -41,6 +48,8 @@ export const content: ContentPack = {
   jobs,
   routines,
   dungeons,
+  recipes,
+  caravan,
   cast,
   ticksPerDay,
 };
