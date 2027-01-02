@@ -22,6 +22,14 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 | `join_party` | Volunteers for a bounty. Offered once per open bounty; the party leaves when it is complete, and finishing the activity means that it did not form. The field `effect` of activities | none | Active (Batch 7) |
 | `be_away` | Marks the activity of a party that is away. Nobody can choose it, and the expedition decides how long it lasts. The field `effect` of activities | none | Active (Batch 7) |
 | `run_recipe` | Finishing the activity turns goods from the village stock into others, as one of the recipes of this kind says. Offered once per recipe that the person can do; the recipe decides how long it takes. The field `effect` of activities | `kind` (`craft` or `dismantle`) | Active (Batch 8) |
+| `build_project` | Adds a tick of work to the oldest building project in every tick. Only offered while there is one and fewer than 3 people build. The field `effect` of activities | none | Active (Batch 9) |
+| `heat` | Changes the land value, noise and hazard of a plot. Zones count on their own plot, buildings also with half on the plots next to it. A field of zones and buildings | `landValue`, `noise`, `hazard` (may be negative) | Active (Batch 9) |
+| `beds` | How many people can live in a building. A field of buildings | count | Active (Batch 9) |
+| `welcome_newcomer` | Someone new arrives, if there is a free bed and the tier allows it. The field `effect` of events | none | Active (Batch 9) |
+| `tax_purses` | Moves a share of every living person's purse to the treasury. The field `effect` of events | `percent` | Active (Batch 9) |
+| `mint_toll` | Creates coins in the treasury, more with a higher land value along the roads, and raises `moneyIssued`. The field `effect` of events | `coins`, `landValuePerCoin` | Active (Batch 9) |
+| `lose_stock` | Takes some units of one of these goods, never more than there are. The field `effect` of events | `itemIds`, `maxQuantity` | Active (Batch 9) |
+| `raise_pressure` | Raises the pressure of a dungeon, up to its `maxPressure`. The field `effect` of events | `dungeonId`, `points` | Active (Batch 9) |
 | `injured_score` | Points for or against an activity while someone is injured. The field `injuredScore` of activities | points | Active (Batch 7) |
 | `readiness` | Adds to the strength of whoever holds the job. A field of jobs | points | Active (Batch 7) |
 | `craft_tier` | How skilled the holder of a job is. Recipes ask for at least their `minTier`. The field `craftTier` of jobs | points from 0 to 999 | Active (Batch 8) |

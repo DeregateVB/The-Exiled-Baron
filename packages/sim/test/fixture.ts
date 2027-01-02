@@ -110,6 +110,23 @@ export const fixtureContent = {
     reserve: 40,
     maxTreasuryPercent: 25,
   },
+  // One small plot of land, where nothing happens by itself.
+  zones: [],
+  buildings: [],
+  tiers: [{ id: 'tier.camp', label: 'Camp', minPopulation: 0, minBuildings: 0, maxHazard: 100, populationLimit: 20 }],
+  village: {
+    columns: 1,
+    rows: 1,
+    roads: [],
+    rivers: [],
+    start: [],
+    baseHeat: { landValue: 10, noise: 0, hazard: 10 },
+    roadHeat: { landValue: 8, noise: 6, hazard: 0 },
+    riverHeat: { landValue: 4, noise: 0, hazard: 4 },
+  },
+  newcomers: { names: [], traitIds: [], maxTraits: 0, routineIds: [] },
+  events: [],
+  eventIntervalTicks: 50,
   cast: [
     {
       id: 'cast.ann',
@@ -312,5 +329,75 @@ export const marketContent: ContentPack = {
     maxQuantity: 3,
     reserve: 40,
     maxTreasuryPercent: 25,
+  },
+};
+
+/**
+ * The same village with some land, where everyone builds whenever they can. No events by default.
+ * A road leads along the upper row, a river down the eastern edge:
+ *   1 2 3
+ *   4 5 6
+ */
+export const districtContent: ContentPack = {
+  ...fixtureContent,
+  activities: [
+    ...fixtureContent.activities,
+    {
+      id: 'activity.raise',
+      label: 'Raise',
+      minTicks: 5,
+      maxTicks: 8,
+      baseScore: 2000,
+      workPriorityScore: 0,
+      injuredScore: -3000,
+      relief: {},
+      needsCompany: false,
+      allowsCompany: false,
+      effect: { id: 'build_project' },
+    },
+  ],
+  zones: [
+    { id: 'zone.craft', label: 'Craft', heat: { landValue: 2, noise: 6, hazard: 2 } },
+    { id: 'zone.home', label: 'Home', heat: { landValue: 4, noise: 2, hazard: -2 } },
+  ],
+  buildings: [
+    {
+      id: 'building.hut',
+      label: 'Hut',
+      zoneId: 'zone.home',
+      coinCost: 11,
+      stockCost: [{ itemId: 'item.turnip', quantity: 3 }],
+      workTicks: 30,
+      beds: 4,
+      heat: { landValue: 6, noise: 3, hazard: -5 },
+    },
+    {
+      id: 'building.kiln',
+      label: 'Kiln',
+      zoneId: 'zone.craft',
+      coinCost: 20,
+      stockCost: [],
+      workTicks: 60,
+      beds: 0,
+      heat: { landValue: 1, noise: 90, hazard: 9 },
+    },
+  ],
+  tiers: [
+    { id: 'tier.camp', label: 'Camp', minPopulation: 0, minBuildings: 0, maxHazard: 100, populationLimit: 7 },
+    { id: 'tier.hamlet', label: 'Hamlet', minPopulation: 4, minBuildings: 2, maxHazard: 9, populationLimit: 20 },
+  ],
+  village: {
+    ...fixtureContent.village,
+    columns: 3,
+    rows: 2,
+    roads: [[1, 2], [2, 3]],
+    rivers: [[3, 6]],
+    start: [{ plotId: 2, buildingId: 'building.hut' }],
+  },
+  newcomers: {
+    names: ['Yan', 'Zoe'],
+    traitIds: ['trait.busy', 'trait.warm'],
+    maxTraits: 2,
+    routineIds: ['routine.plain'],
   },
 };

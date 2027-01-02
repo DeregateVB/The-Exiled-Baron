@@ -16,16 +16,29 @@ export {
 export {
   type AppointCommand,
   type CancelBountyCommand,
+  type CancelBuildCommand,
   type Command,
   CommandError,
   type CommandRejection,
   type DismissCommand,
   type LoggedCommand,
   type PostBountyCommand,
+  type QueueBuildCommand,
   type SetWorkPriorityCommand,
+  type SetZoneCommand,
   type UpdateMandateCommand,
 } from './commands.ts';
+export { MAX_BUILDERS } from './construction.ts';
 export type { CraftBlock, CraftOption, EconomyReport } from './crafting.ts';
+export {
+  coinsInProjects,
+  type DistrictReport,
+  findDistrictProblems,
+  HEAT_MAX,
+  type Plot,
+  type Project,
+  type VillageStats,
+} from './district.ts';
 export { SAFE_VILLAGE_SIZE } from './expedition-system.ts';
 export {
   type Bounty,
@@ -59,6 +72,7 @@ export {
 } from './minds.ts';
 export type { SaveRepair } from './save.ts';
 export { SaveError, type SaveErrorReason } from './save-error.ts';
+export { type EventReport, MAX_PEOPLE } from './settlement-system.ts';
 export {
   MAX_TICKS_PER_ADVANCE,
   MS_PER_TICK,

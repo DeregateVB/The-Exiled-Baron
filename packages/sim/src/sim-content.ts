@@ -2,21 +2,29 @@ import type {
   ActivityDef,
   ActivityId,
   ActivityScores,
+  BuildingDef,
+  BuildingId,
   CaravanDef,
   ContentPack,
   DungeonDef,
   DungeonId,
+  EventDef,
   ItemDef,
   ItemId,
   JobDef,
   JobId,
   NeedDef,
+  NewcomersDef,
   RecipeDef,
   RecipeId,
   RoutineDef,
   RoutineId,
+  TierDef,
   TraitDef,
   TraitId,
+  VillageDef,
+  ZoneDef,
+  ZoneId,
 } from '@exiled-baron/content';
 
 /** Content arranged for the tick loop. */
@@ -28,6 +36,11 @@ export interface SimContent {
   readonly items: readonly ItemDef[];
   readonly recipes: readonly RecipeDef[];
   readonly caravan: CaravanDef;
+  readonly events: readonly EventDef[];
+  /** In the order of content: from the smallest to the largest. */
+  readonly tiers: readonly TierDef[];
+  readonly village: VillageDef;
+  readonly newcomers: NewcomersDef;
   readonly activityById: ReadonlyMap<ActivityId, ActivityDef>;
   readonly traitById: ReadonlyMap<TraitId, TraitDef>;
   readonly jobById: ReadonlyMap<JobId, JobDef>;
@@ -35,7 +48,10 @@ export interface SimContent {
   readonly dungeonById: ReadonlyMap<DungeonId, DungeonDef>;
   readonly itemById: ReadonlyMap<ItemId, ItemDef>;
   readonly recipeById: ReadonlyMap<RecipeId, RecipeDef>;
+  readonly zoneById: ReadonlyMap<ZoneId, ZoneDef>;
+  readonly buildingById: ReadonlyMap<BuildingId, BuildingDef>;
   readonly ticksPerDay: number;
+  readonly eventIntervalTicks: number;
 }
 
 export function arrangeContent(pack: ContentPack): SimContent {
@@ -46,6 +62,10 @@ export function arrangeContent(pack: ContentPack): SimContent {
     items: sortedById(pack.items),
     recipes: sortedById(pack.recipes),
     caravan: pack.caravan,
+    events: sortedById(pack.events),
+    tiers: pack.tiers,
+    village: pack.village,
+    newcomers: pack.newcomers,
     activityById: new Map(pack.activities.map((entry) => [entry.id, entry])),
     traitById: new Map(pack.traits.map((entry) => [entry.id, entry])),
     jobById: new Map(pack.jobs.map((entry) => [entry.id, entry])),
@@ -53,7 +73,10 @@ export function arrangeContent(pack: ContentPack): SimContent {
     dungeonById: new Map(pack.dungeons.map((entry) => [entry.id, entry])),
     itemById: new Map(pack.items.map((entry) => [entry.id, entry])),
     recipeById: new Map(pack.recipes.map((entry) => [entry.id, entry])),
+    zoneById: new Map(pack.zones.map((entry) => [entry.id, entry])),
+    buildingById: new Map(pack.buildings.map((entry) => [entry.id, entry])),
     ticksPerDay: pack.ticksPerDay,
+    eventIntervalTicks: pack.eventIntervalTicks,
   };
 }
 

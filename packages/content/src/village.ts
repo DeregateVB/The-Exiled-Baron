@@ -1,0 +1,149 @@
+import type { BuildingDef, NewcomersDef, TierDef, VillageDef, ZoneDef } from './types.ts';
+
+export const zones: readonly ZoneDef[] = [
+  { id: 'zone.farm', label: 'Farm', heat: { landValue: 2, noise: 0, hazard: -2 } },
+  { id: 'zone.housing', label: 'Housing', heat: { landValue: 4, noise: 2, hazard: -2 } },
+  { id: 'zone.market', label: 'Market', heat: { landValue: 6, noise: 6, hazard: 0 } },
+  { id: 'zone.outskirt', label: 'Outskirt', heat: { landValue: -2, noise: 0, hazard: 2 } },
+  { id: 'zone.workshop', label: 'Workshop', heat: { landValue: 2, noise: 6, hazard: 2 } },
+];
+
+export const buildings: readonly BuildingDef[] = [
+  {
+    id: 'building.cottage',
+    label: 'Cottage',
+    zoneId: 'zone.housing',
+    coinCost: 30,
+    stockCost: [],
+    workTicks: 600,
+    beds: 4,
+    heat: { landValue: 4, noise: 2, hazard: -2 },
+  },
+  {
+    id: 'building.farmstead',
+    label: 'Farmstead',
+    zoneId: 'zone.farm',
+    coinCost: 25,
+    stockCost: [],
+    workTicks: 600,
+    beds: 2,
+    heat: { landValue: 4, noise: 2, hazard: -4 },
+  },
+  {
+    id: 'building.guild_hall',
+    label: 'Guild hall',
+    zoneId: 'zone.workshop',
+    coinCost: 60,
+    stockCost: [{ itemId: 'item.leather', quantity: 2 }],
+    workTicks: 1200,
+    beds: 0,
+    heat: { landValue: 8, noise: 8, hazard: -6 },
+  },
+  {
+    id: 'building.longhouse',
+    label: 'Longhouse',
+    zoneId: 'zone.housing',
+    coinCost: 90,
+    stockCost: [{ itemId: 'item.leather', quantity: 4 }],
+    workTicks: 1800,
+    beds: 12,
+    heat: { landValue: 6, noise: 6, hazard: -4 },
+  },
+  {
+    id: 'building.market_square',
+    label: 'Market square',
+    zoneId: 'zone.market',
+    coinCost: 50,
+    stockCost: [],
+    workTicks: 900,
+    beds: 0,
+    heat: { landValue: 12, noise: 12, hazard: 0 },
+  },
+  {
+    id: 'building.smithy',
+    label: 'Smithy',
+    zoneId: 'zone.workshop',
+    coinCost: 40,
+    stockCost: [{ itemId: 'item.iron_ingot', quantity: 2 }],
+    workTicks: 900,
+    beds: 0,
+    heat: { landValue: 4, noise: 16, hazard: 4 },
+  },
+  {
+    id: 'building.watchtower',
+    label: 'Watchtower',
+    zoneId: 'zone.outskirt',
+    coinCost: 35,
+    stockCost: [{ itemId: 'item.leather', quantity: 1 }],
+    workTicks: 900,
+    beds: 0,
+    heat: { landValue: 2, noise: 0, hazard: -16 },
+  },
+  {
+    id: 'building.well',
+    label: 'Well',
+    zoneId: 'zone.housing',
+    coinCost: 15,
+    stockCost: [],
+    workTicks: 300,
+    beds: 0,
+    heat: { landValue: 8, noise: 2, hazard: -2 },
+  },
+];
+
+/** From the smallest to the largest. The first asks for nothing, so there is always one that fits. */
+export const tiers: readonly TierDef[] = [
+  { id: 'tier.hamlet', label: 'Hamlet', minPopulation: 0, minBuildings: 0, maxHazard: 100, populationLimit: 14 },
+  { id: 'tier.village', label: 'Village', minPopulation: 12, minBuildings: 4, maxHazard: 9, populationLimit: 20 },
+  { id: 'tier.town', label: 'Town', minPopulation: 18, minBuildings: 8, maxHazard: 7, populationLimit: 26 },
+  { id: 'tier.march', label: 'March', minPopulation: 24, minBuildings: 13, maxHazard: 5, populationLimit: 30 },
+];
+
+/**
+ * Plots are numbered row by row from the top left, starting at 1. Only new worlds read this layout:
+ * a running one keeps its own. The migration to save version 6 holds a copy for older saves.
+ */
+export const village: VillageDef = {
+  columns: 5,
+  rows: 4,
+  // From west to east, with a branch to the south.
+  roads: [
+    [6, 7],
+    [7, 8],
+    [8, 9],
+    [9, 10],
+    [8, 13],
+    [13, 18],
+  ],
+  // Along the eastern edge, under a bridge at plot 10.
+  rivers: [
+    [5, 10],
+    [10, 15],
+    [15, 20],
+  ],
+  start: [{ plotId: 8, buildingId: 'building.longhouse' }],
+  baseHeat: { landValue: 10, noise: 0, hazard: 10 },
+  roadHeat: { landValue: 8, noise: 6, hazard: 0 },
+  riverHeat: { landValue: 4, noise: 0, hazard: 4 },
+};
+
+export const newcomers: NewcomersDef = {
+  // Enough for everyone who can ever arrive in one world.
+  names: [
+    'Adela', 'Alric', 'Anselm', 'Bertram', 'Brida', 'Cuno', 'Dietmar', 'Edda', 'Ekkehard', 'Emma',
+    'Falk', 'Frieda', 'Gerda', 'Giselher', 'Gudrun', 'Hanno', 'Hedwig', 'Heilwig', 'Hilda', 'Ingram',
+    'Irmgard', 'Isolde', 'Jorg', 'Jutta', 'Konrad', 'Kunigunde', 'Lambert', 'Leofric', 'Lina', 'Ludolf',
+    'Mathilda', 'Meinhard', 'Notker', 'Oda', 'Ortwin', 'Otto', 'Reinhild', 'Roswitha', 'Rudiger', 'Sieglinde',
+    'Sigbert', 'Swanhild', 'Theoderic', 'Thora', 'Ulrich', 'Uta', 'Volker', 'Walburga', 'Wendel', 'Wolfram',
+  ],
+  traitIds: [
+    'trait.greedy',
+    'trait.gruff',
+    'trait.hardworking',
+    'trait.hearty_eater',
+    'trait.lazy',
+    'trait.sociable',
+  ],
+  maxTraits: 2,
+  routineIds: ['routine.night_watch', 'routine.village_day'],
+};

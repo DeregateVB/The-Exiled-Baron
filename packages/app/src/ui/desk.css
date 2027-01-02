@@ -127,27 +127,35 @@ td {
 }
 
 #office-form:not([hidden]),
-#bounty-form {
+#bounty-form,
+#plot-form:not([hidden]) {
   display: grid;
   gap: 0.25rem;
   margin-top: 0.5rem;
 }
 
 #office-form label,
-#bounty-form label {
+#bounty-form label,
+#plot-form label {
   display: grid;
   grid-template-columns: 8rem minmax(0, 1fr);
   align-items: center;
 }
 
 #office-form :is(select, input),
-#bounty-form :is(select, input) {
+#bounty-form :is(select, input),
+#plot-form select {
   box-sizing: border-box;
   width: 100%;
   font: inherit;
 }
 
-section:is([aria-labelledby='guild-title'], [aria-labelledby='market-title']) :is(h3, p, ul) {
+section:is(
+    [aria-labelledby='guild-title'],
+    [aria-labelledby='market-title'],
+    [aria-labelledby='districts-title']
+  )
+  :is(h3, p, ul, ol) {
   margin: 0;
   padding: 0;
   font-size: 1rem;
@@ -156,7 +164,12 @@ section:is([aria-labelledby='guild-title'], [aria-labelledby='market-title']) :i
   list-style: none;
 }
 
-section:is([aria-labelledby='guild-title'], [aria-labelledby='market-title']) h3 {
+section:is(
+    [aria-labelledby='guild-title'],
+    [aria-labelledby='market-title'],
+    [aria-labelledby='districts-title']
+  )
+  h3 {
   margin-top: 0.75rem;
   color: var(--muted);
 }
@@ -172,6 +185,51 @@ section[aria-labelledby='market-title'] thead th {
 section[aria-labelledby='market-title'] :is(th, td):is(:nth-child(2), :nth-child(3)) {
   padding-right: 1rem;
   text-align: right;
+}
+
+section[aria-labelledby='districts-title'] {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+/* Scrolls sideways on narrow screens, so that the map keeps its shape. */
+#plots {
+  display: grid;
+  grid-template-columns: repeat(var(--columns, 5), minmax(8.5rem, 1fr));
+  gap: 0.25rem;
+  margin-top: 0.75rem;
+  overflow-x: auto;
+}
+
+#plots button {
+  display: grid;
+  grid-template-rows: auto auto 1.25rem auto;
+  align-content: start;
+  padding: 0.5rem;
+  border: 1px solid var(--line);
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#plots button[aria-pressed='true'] {
+  outline: 2px solid currentcolor;
+  outline-offset: -2px;
+}
+
+#plots span:nth-child(2) {
+  font-weight: bold;
+}
+
+#plots span:nth-child(n + 3) {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#plot-form {
+  max-width: 28rem;
 }
 
 #dungeons progress {

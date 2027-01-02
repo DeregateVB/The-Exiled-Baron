@@ -1,11 +1,11 @@
 import { readFile } from 'node:fs/promises';
 import { content } from '@exiled-baron/content';
-import { MS_PER_TICK, replay, Simulation } from '@exiled-baron/sim';
+import { type LoggedCommand, MS_PER_TICK, replay, Simulation } from '@exiled-baron/sim';
 import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Response } from '../../app/src/protocol.ts';
 import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
 
-/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3) and 7 (version 4). */
+/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3), 7 (version 4) and 8 (version 5). */
 const oldSave = (version: number): URL =>
   new URL(`../../sim/test/fixtures/save-v${version}.json`, import.meta.url);
 
@@ -30,7 +30,9 @@ export async function checkSaves(browser: Browser, url: string, report: Report):
     checkVersion2Save,
     checkVersion3Save,
     checkVersion4Save,
+    checkVersion5Save,
     checkMarket,
+    checkDistricts,
     checkHandOver,
     checkCrashedTab,
     checkHungTab,
@@ -211,10 +213,127 @@ async function checkVersion4Save(context: BrowserContext, url: string, report: R
   );
 }
 
+async function checkVersion5Save(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await continueOldSave(context, url, report, 5);
+  const districts = page.getByRole('region', { name: 'Districts' });
+  await districts.getByText('Hamlet: 10 people, 12 beds, 1 building, average hazard').waitFor();
+  const plots = await districts.getByRole('group', { name: 'Plots' }).getByRole('button').count();
+  const { people, bounties, village } = await latestSnapshot(page);
+  report(
+    plots === 20 &&
+      village.plots[7]?.buildingId === 'building.longhouse' &&
+      people[1]?.recipeId === 'recipe.tan_leather' &&
+      bounties.some(({ id, expedition }) => id === 6 && expedition !== null),
+    'districts: a version 5 save keeps its work in progress and its party, and gets 20 plots with a longhouse',
+  );
+}
+
+/** Orders buildings through the page, then plays the moments in which one is finished and someone arrives. */
+async function checkDistricts(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const save = await readFile(oldSave(3), 'utf8');
+  const page = await openTab(context, url);
+  await waitForTick(page, 10);
+  await pause(page);
+  await importSave(page, save);
+  await waitForReady(page, 2);
+  const districts = page.getByRole('region', { name: 'Districts' });
+  const choose = async (plot: number): Promise<void> => {
+    await districts.getByRole('button', { name: new RegExp(`^${plot} `) }).click();
+    await districts.getByRole('heading', { name: `Plot ${plot},` }).waitFor();
+  };
+  const order = async (plot: number, building: RegExp): Promise<void> => {
+    await choose(plot);
+    await districts.getByLabel('Zone').selectOption('Housing');
+    await districts.getByRole('button', { name: 'Set zone' }).click();
+    const label = (await districts.getByLabel('Building').locator('option').allTextContents()).find(
+      (text) => building.test(text),
+    );
+    await districts.getByLabel('Building').selectOption(label ?? '');
+    await districts.getByRole('button', { name: 'Queue build' }).click();
+  };
+  await order(7, /^Well/);
+  await order(9, /^Cottage/);
+  // Two more were waiting in that save.
+  await page.getByText('Paused, 6 orders take effect when you press Play').waitFor();
+  await page.locator('#toggle').click();
+  await districts.getByText('Cottage on plot 9: 0% done, waiting its turn').waitFor();
+  await districts.getByRole('button', { name: 'Cancel build' }).click();
+  await districts.getByText('Cottage on plot 9').waitFor({ state: 'detached' });
+  await pause(page);
+  const { treasury, village } = await latestSnapshot(page);
+  const end = await worldHash(page);
+  const inNode = replay({ save, content }, await appliedCommands(page), end.tick);
+  report(
+    inNode.hash() === end.hash &&
+      treasury === inNode.world.treasury &&
+      village.projects.length === 1 &&
+      village.plots[8]?.zoneId === 'zone.housing',
+    `districts: two buildings ordered and one cancelled, node=${inNode.hash()} chromium=${end.hash}`,
+  );
+
+  const moments = [
+    { before: beforeNews(save, ({ type }) => type === 'built'), news: 'Well finished on plot 7' },
+    { before: beforeNews(save, (entry) => entry.type === 'event' && entry.newcomer !== null), news: 'came to live here' },
+  ];
+  for (const [index, { before, news }] of moments.entries()) {
+    await importSave(page, before);
+    await waitForReady(page, index + 3);
+    const people = await page.locator('#people tr').count();
+    await page.locator('#toggle').click();
+    await page.locator('#ticker').getByText(news).waitFor();
+    await pause(page);
+    const reached = await worldHash(page);
+    const again = replay({ save: before, content }, [], reached.tick);
+    const rows = await page.locator('#people tr').count();
+    report(
+      again.hash() === reached.hash && rows === again.world.people.length && rows === people + index,
+      `districts: "${news}" with ${rows} people listed, node=${again.hash()} chromium=${reached.hash}`,
+    );
+  }
+}
+
+/** Builds a well and plays on until shortly before the first news of this kind. */
+function beforeNews(
+  save: string,
+  isIt: (entry: Simulation['districtReports'][number]) => boolean,
+): string {
+  const LEAD_TICKS = 20;
+  const MAX_TICKS = 100_000;
+  const start = (): Simulation => {
+    const simulation = new Simulation({ save, content });
+    simulation.enqueue({ type: 'setZone', plotId: 7, zoneId: 'zone.housing' });
+    simulation.enqueue({ type: 'queueBuild', plotId: 7, buildingId: 'building.well' });
+    simulation.resume();
+    return simulation;
+  };
+  const scout = start();
+  const firstTick = scout.world.tick;
+  while (!scout.districtReports.some(isIt)) {
+    if (scout.world.tick > firstTick + MAX_TICKS) {
+      throw new Error('That news never comes');
+    }
+    scout.advance(MS_PER_TICK);
+  }
+  const simulation = start();
+  while (simulation.world.tick < scout.world.tick - LEAD_TICKS) {
+    simulation.advance(MS_PER_TICK);
+  }
+  return simulation.exportSave();
+}
+
+/** What the page was told about its own orders, for a replay. */
+async function appliedCommands(page: Page): Promise<LoggedCommand[]> {
+  return (await responses(page)).flatMap((response) =>
+    response.type === 'event' && response.event.type === 'commandApplied'
+      ? [{ tick: response.event.tick, command: response.event.command }]
+      : [],
+  );
+}
+
 /** Plays the last moments before the caravan comes, in which someone also finishes a piece of work. */
 async function checkMarket(context: BrowserContext, url: string, report: Report): Promise<void> {
-  // Made around noon, so that the caravan also comes while people are at work.
-  const save = beforeCaravan(await readFile(oldSave(1), 'utf8'));
+  // Berta and Tilda are at work in it, and the caravan is due.
+  const save = beforeCaravan(await readFile(oldSave(5), 'utf8'));
   const page = await openTab(context, url);
   await waitForTick(page, 10);
   await pause(page);

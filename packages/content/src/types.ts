@@ -8,6 +8,10 @@ export type JobId = `job.${string}`;
 export type RoutineId = `routine.${string}`;
 export type DungeonId = `dungeon.${string}`;
 export type RecipeId = `recipe.${string}`;
+export type ZoneId = `zone.${string}`;
+export type BuildingId = `building.${string}`;
+export type TierId = `tier.${string}`;
+export type EventId = `event.${string}`;
 /** Used only within content. A person in a running world has a numeric ID. */
 export type CastId = `cast.${string}`;
 
@@ -51,7 +55,9 @@ export type ActivityEffect =
   /** What a party does while it is away. Nobody chooses it; it starts when a party is complete. */
   | { readonly id: 'be_away' }
   /** Turns goods from the village stock into others. Offered once per recipe of this kind that the person can do. */
-  | { readonly id: 'run_recipe'; readonly kind: RecipeKind };
+  | { readonly id: 'run_recipe'; readonly kind: RecipeKind }
+  /** Adds a tick of work to the oldest building project in every tick. Only offered while there is one. */
+  | { readonly id: 'build_project' };
 
 export type RecipeKind = 'craft' | 'dismantle';
 
@@ -201,6 +207,102 @@ export interface CastRole {
   readonly riskTolerance: RiskTolerance;
 }
 
+/** What a place is like, or how something changes that. Whole numbers, and changes may be negative. */
+export interface Heat {
+  readonly landValue: number;
+  readonly noise: number;
+  readonly hazard: number;
+}
+
+/** What a plot is meant for. Free to change until something stands or is planned there. */
+export interface ZoneDef {
+  readonly id: ZoneId;
+  readonly label: string;
+  /** Added on the plot itself. */
+  readonly heat: Heat;
+}
+
+export interface BuildingDef {
+  readonly id: BuildingId;
+  readonly label: string;
+  /** The only zone it may stand in. */
+  readonly zoneId: ZoneId;
+  readonly coinCost: number;
+  readonly stockCost: readonly ItemQuantity[];
+  /** Ticks for one builder. Two builders need half as long. */
+  readonly workTicks: number;
+  /** How many people can live in it. */
+  readonly beds: number;
+  /** Added on its plot, and half of it on each plot next to it. */
+  readonly heat: Heat;
+}
+
+/** How far the settlement has come. */
+export interface TierDef {
+  readonly id: TierId;
+  readonly label: string;
+  /** People alive. */
+  readonly minPopulation: number;
+  /** Finished ones. */
+  readonly minBuildings: number;
+  /** The average over all plots, rounded down. */
+  readonly maxHazard: number;
+  /** Nobody new arrives beyond this many people alive. */
+  readonly populationLimit: number;
+}
+
+/** A road or river between two plots that touch. */
+export type PlotLink = readonly [number, number];
+
+/** The land a new world starts with. */
+export interface VillageDef {
+  readonly columns: number;
+  readonly rows: number;
+  readonly roads: readonly PlotLink[];
+  readonly rivers: readonly PlotLink[];
+  /** Buildings that stand from the start. Their plots get the right zone. */
+  readonly start: readonly { readonly plotId: number; readonly buildingId: BuildingId }[];
+  /** What every plot has, and what a road or river adds on the plots it touches. */
+  readonly baseHeat: Heat;
+  readonly roadHeat: Heat;
+  readonly riverHeat: Heat;
+}
+
+/** What people who arrive later are made of. */
+export interface NewcomersDef {
+  /** Each is used at most once per world. */
+  readonly names: readonly string[];
+  readonly traitIds: readonly TraitId[];
+  readonly maxTraits: number;
+  readonly routineIds: readonly RoutineId[];
+}
+
+/** Something that happens to the village by itself. It is never offered while it could not change anything. */
+export interface EventDef {
+  readonly id: EventId;
+  readonly label: string;
+  /** Percent per interval. */
+  readonly chance: number;
+  /** Added to the chance for each point of average hazard. */
+  readonly chancePerHazard: number;
+  /** Needs at least this tier. Null if any will do. */
+  readonly minTierId: TierId | null;
+  readonly effect: EventEffect;
+}
+
+/** The IDs are effect primitives from `effect_primitives_registry.md`. */
+export type EventEffect =
+  /** Someone new arrives, if there is a free bed and the tier allows it. */
+  | { readonly id: 'welcome_newcomer' }
+  /** Moves this share of every living person's purse to the treasury. */
+  | { readonly id: 'tax_purses'; readonly percent: number }
+  /** New coins for the treasury, and one more for so many points of land value along the roads. */
+  | { readonly id: 'mint_toll'; readonly coins: number; readonly landValuePerCoin: number }
+  /** Takes some units of one of these goods, never more than there are. */
+  | { readonly id: 'lose_stock'; readonly itemIds: readonly ItemId[]; readonly maxQuantity: number }
+  /** Makes a dungeon more restless, up to its `maxPressure`. */
+  | { readonly id: 'raise_pressure'; readonly dungeonId: DungeonId; readonly points: number };
+
 export interface ContentPack {
   readonly activities: readonly ActivityDef[];
   readonly items: readonly ItemDef[];
@@ -211,6 +313,15 @@ export interface ContentPack {
   readonly dungeons: readonly DungeonDef[];
   readonly recipes: readonly RecipeDef[];
   readonly caravan: CaravanDef;
+  readonly zones: readonly ZoneDef[];
+  readonly buildings: readonly BuildingDef[];
+  /** From the smallest to the largest: here the order matters too. */
+  readonly tiers: readonly TierDef[];
+  readonly village: VillageDef;
+  readonly newcomers: NewcomersDef;
+  readonly events: readonly EventDef[];
+  /** One roll for an event in this many ticks. */
+  readonly eventIntervalTicks: number;
   /** The order matters, unlike in the other lists: the first member becomes person 1. */
   readonly cast: readonly CastMember[];
   readonly ticksPerDay: number;

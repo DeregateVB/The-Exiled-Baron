@@ -451,7 +451,7 @@ describe('a village that runs itself', () => {
   };
   const source = { ...officeOptions, treasury: 0, content: grabby };
   /** As in determinism.test.ts: changes only together with behaviour or the state shape, on purpose. */
-  const REFERENCE_HASH = '63ac4d62bd7f1212';
+  const REFERENCE_HASH = 'f802b9aa1c60745b';
 
   it('matches the stored reference hash, whatever the order of entries in content', () => {
     const shuffled: ContentPack = {

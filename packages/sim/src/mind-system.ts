@@ -1,6 +1,7 @@
 import type { ActivityDef, ActivityId, ActivityScores, RecipeDef } from '@exiled-baron/content';
 import { appointmentOf } from './appointments.ts';
 import { weighBounty } from './bounty-reasons.ts';
+import { weighBuilding } from './construction.ts';
 import { craftBlock, type EconomyReport, finishRecipe, weighRecipe } from './crafting.ts';
 import { type Bounty, expeditionFor, isAway, type Report, stopWaiting, volunteer } from './guild.ts';
 import { feelingFor, NEED_MAX, type Person, type Reason, remember, strongestReasons } from './minds.ts';
@@ -164,8 +165,10 @@ function listOptions(world: WorldState, content: SimContent, person: Person): Op
     companion: Person | null,
     bounty: Bounty | null = null,
     recipe: RecipeDef | null = null,
+    extra: readonly Reason[] = [],
   ): Option => {
     const reasons = weigh(world, content, person, activity, companion);
+    reasons.push(...extra);
     if (bounty) {
       reasons.push(...weighBounty(world, content, person, bounty));
     }
@@ -206,6 +209,10 @@ function listOptions(world: WorldState, content: SimContent, person: Person): Op
           .map((bounty) => option(activity, null, bounty));
       case 'be_away':
         return [];
+      case 'build_project': {
+        const extra = weighBuilding(world, content, person);
+        return extra ? [option(activity, null, null, null, extra)] : [];
+      }
       case 'run_recipe':
         return content.recipes
           .filter(

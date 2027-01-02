@@ -8,7 +8,7 @@ import {
   TICKS_PER_SECOND,
   type WorldState,
 } from '@exiled-baron/sim';
-import type { BountySnapshot, Request, Response, SimEvent, Snapshot, WorldOrigin } from '../protocol.ts';
+import type { BountySnapshot, Request, Response, SimEvent, Snapshot, VillageSnapshot, WorldOrigin } from '../protocol.ts';
 import { inspectPerson } from './inspect.ts';
 
 /** What the running world itself answers. */
@@ -35,6 +35,7 @@ export class SimHost {
   #announcedCommands = 0;
   #announcedReports = 0;
   #announcedEconomy = 0;
+  #announcedDistrict = 0;
   #inspectedId: number | null = null;
 
   constructor({ now, send }: SimHostOptions) {
@@ -49,6 +50,7 @@ export class SimHost {
     this.#announcedCommands = 0;
     this.#announcedReports = 0;
     this.#announcedEconomy = 0;
+    this.#announcedDistrict = 0;
     this.#inspectedId = null;
     const { seed } = simulation.world;
     this.#sendEvent({ type: 'ready', seed, ticksPerSecond: TICKS_PER_SECOND, origin, skipped });
@@ -117,6 +119,7 @@ export class SimHost {
     this.#announceActivities(simulation, before);
     this.#announceExpeditions(simulation);
     this.#announceEconomy(simulation);
+    this.#announceDistrict(simulation);
     this.#sendSnapshot(simulation);
   }
 
@@ -161,6 +164,14 @@ export class SimHost {
     }
   }
 
+  #announceDistrict(simulation: Simulation): void {
+    const news = simulation.districtReports.slice(this.#announcedDistrict);
+    this.#announcedDistrict += news.length;
+    for (const report of news) {
+      this.#sendEvent({ type: 'district', report });
+    }
+  }
+
   /** Compares before and after the wake-up, so two changes within one wake-up count as one. */
   #announceActivities(simulation: Simulation, before: readonly (ActivityId | null)[]): void {
     const { tick, people } = simulation.world;
@@ -200,6 +211,7 @@ export class SimHost {
         nextCaravanTick: world.nextCaravanTick,
         lastVisit: world.lastCaravanVisit,
       }),
+      village: describeVillage(simulation),
       inspected:
         this.#inspectedId === null
           ? null
@@ -211,6 +223,29 @@ export class SimHost {
   #sendEvent(event: SimEvent): void {
     this.#send({ type: 'event', event });
   }
+}
+
+function describeVillage(simulation: Simulation): VillageSnapshot {
+  const { tierId, plots, projects } = simulation.world;
+  const heat = simulation.plotHeat();
+  return {
+    tierId,
+    ...simulation.villageStats(),
+    plots: plots.map((plot, index) => ({
+      ...plot,
+      roadTo: [...plot.roadTo],
+      riverTo: [...plot.riverTo],
+      landValue: heat[index]?.landValue ?? 0,
+      noise: heat[index]?.noise ?? 0,
+      hazard: heat[index]?.hazard ?? 0,
+    })),
+    projects: projects.map(({ plotId, buildingId, workDone, workTicks }) => ({
+      plotId,
+      buildingId,
+      workDone,
+      workTicks,
+    })),
+  };
 }
 
 function listBounties({ bounties, expeditions }: Readonly<WorldState>): BountySnapshot[] {

@@ -2,10 +2,15 @@ import {
   type ActivityDef,
   type ActivityScores,
   type ContentPack,
+  type Heat,
   type ItemQuantity,
   MANDATE_SCOPES,
+  type PlotLink,
   RISK_TOLERANCES,
 } from './types.ts';
+
+/** Heat runs from 0 to this on every plot. */
+export const HEAT_MAX = 100;
 
 /** Returns every problem found; an empty list means the pack is valid. */
 export function validateContent(pack: ContentPack): string[] {
@@ -101,7 +106,12 @@ export function validateContent(pack: ContentPack): string[] {
       problems.push(`activities: recipes need exactly one activity of the kind ${kind}`);
     }
   }
+  const builderActivities = pack.activities.filter(({ effect }) => effect?.id === 'build_project').length;
+  if (builderActivities > 1 || (builderActivities === 0 && pack.buildings.length > 0)) {
+    problems.push('activities: buildings need exactly one activity with the effect build_project');
+  }
   checkInteger('content', 'ticksPerDay', pack.ticksPerDay, 1);
+  checkInteger('content', 'eventIntervalTicks', pack.eventIntervalTicks, 1);
 
   for (const activity of pack.activities) {
     const { id } = activity;
@@ -258,6 +268,155 @@ export function validateContent(pack: ContentPack): string[] {
         problems.push(`${id}: maxQty of ${itemId} is below minQty`);
       }
     }
+  }
+
+  const checkHeat = (owner: string, heat: Heat): void => {
+    for (const field of ['landValue', 'noise', 'hazard'] as const) {
+      checkInteger(owner, field, heat[field]);
+    }
+  };
+
+  const zoneIds = idsOf(pack.zones);
+  for (const { id, label, heat } of pack.zones) {
+    checkEntry('zone', id, label);
+    checkHeat(id, heat);
+  }
+
+  const buildingIds = idsOf(pack.buildings);
+  for (const { id, label, zoneId, coinCost, stockCost, workTicks, beds, heat } of pack.buildings) {
+    checkEntry('building', id, label);
+    checkKnown(id, zoneIds, zoneId);
+    checkInteger(id, 'coinCost', coinCost, 1);
+    checkInteger(id, 'workTicks', workTicks, 1);
+    checkInteger(id, 'beds', beds, 0);
+    checkHeat(id, heat);
+    for (const { itemId, quantity } of stockCost) {
+      checkKnown(id, itemIds, itemId);
+      checkInteger(id, `quantity of ${itemId}`, quantity, 1);
+    }
+    if (new Set(stockCost.map(({ itemId }) => itemId)).size !== stockCost.length) {
+      problems.push(`${id}: names an item twice`);
+    }
+  }
+
+  const tierIds = idsOf(pack.tiers);
+  const [lowest] = pack.tiers;
+  if (!lowest || lowest.minPopulation !== 0 || lowest.minBuildings !== 0 || lowest.maxHazard !== HEAT_MAX) {
+    problems.push(`tiers: the first must fit any settlement, with maxHazard ${HEAT_MAX}`);
+  }
+  pack.tiers.forEach((tier, index) => {
+    const { id, label } = tier;
+    checkEntry('tier', id, label);
+    for (const field of ['minPopulation', 'minBuildings', 'maxHazard', 'populationLimit'] as const) {
+      checkInteger(id, field, tier[field], 0);
+    }
+    const previous = pack.tiers[index - 1];
+    if (
+      previous &&
+      (tier.minPopulation < previous.minPopulation ||
+        tier.minBuildings < previous.minBuildings ||
+        tier.maxHazard > previous.maxHazard ||
+        tier.populationLimit < previous.populationLimit)
+    ) {
+      problems.push(`${id}: asks for less or allows less than ${previous.id}`);
+    }
+    if (previous && tier.minPopulation > previous.populationLimit) {
+      problems.push(`${id}: cannot be reached, because ${previous.id} allows too few people`);
+    }
+  });
+
+  const { columns, rows, roads, rivers, start } = pack.village;
+  checkInteger('village', 'columns', columns, 1);
+  checkInteger('village', 'rows', rows, 1);
+  checkHeat('village', pack.village.baseHeat);
+  checkHeat('village', pack.village.roadHeat);
+  checkHeat('village', pack.village.riverHeat);
+  const isPlot = (id: number): boolean => Number.isSafeInteger(id) && id >= 1 && id <= columns * rows;
+  const checkLinks = (name: string, links: readonly PlotLink[]): void => {
+    const known = new Set<string>();
+    for (const [a, b] of links) {
+      const isSideBySide = b - a === 1 && a % columns !== 0;
+      if (!isPlot(a) || !isPlot(b) || !(isSideBySide || b - a === columns)) {
+        problems.push(`village: the ${name} from ${a} to ${b} must lead to the next plot east or south`);
+      }
+      if (known.has(`${a}-${b}`)) {
+        problems.push(`village: the ${name} from ${a} to ${b} is there twice`);
+      }
+      known.add(`${a}-${b}`);
+    }
+  };
+  checkLinks('road', roads);
+  checkLinks('river', rivers);
+  for (const { plotId, buildingId } of start) {
+    checkKnown('village', buildingIds, buildingId);
+    if (!isPlot(plotId)) {
+      problems.push(`village: there is no plot ${plotId} for ${buildingId}`);
+    }
+  }
+  if (new Set(start.map(({ plotId }) => plotId)).size !== start.length) {
+    problems.push('village: two buildings start on the same plot');
+  }
+
+  const { newcomers } = pack;
+  checkInteger('newcomers', 'maxTraits', newcomers.maxTraits, 0);
+  if (newcomers.maxTraits > newcomers.traitIds.length) {
+    problems.push('newcomers: maxTraits is above the number of traits');
+  }
+  const names = [...newcomers.names, ...pack.cast.map(({ name }) => name)];
+  if (new Set(names).size !== names.length || names.some((name) => name.trim() === '')) {
+    problems.push('newcomers: names must be unique, also among the cast, and not empty');
+  }
+  newcomers.traitIds.forEach((id) => {
+    checkKnown('newcomers', traitIds, id);
+  });
+  newcomers.routineIds.forEach((id) => {
+    checkKnown('newcomers', routineIds, id);
+  });
+  if (new Set(newcomers.traitIds).size !== newcomers.traitIds.length) {
+    problems.push('newcomers: names a trait twice');
+  }
+
+  const dungeonIds = idsOf(pack.dungeons);
+  for (const { id, label, chance, chancePerHazard, minTierId, effect } of pack.events) {
+    checkEntry('event', id, label);
+    checkInteger(id, 'chance', chance, 1);
+    checkInteger(id, 'chancePerHazard', chancePerHazard, 0);
+    if (minTierId !== null) {
+      checkKnown(id, tierIds, minTierId);
+    }
+    switch (effect.id) {
+      case 'welcome_newcomer':
+        if (newcomers.routineIds.length === 0) {
+          problems.push(`${id}: newcomers have no routine to choose from`);
+        }
+        break;
+      case 'tax_purses':
+        checkInteger(id, 'percent', effect.percent, 1);
+        if (effect.percent > 100) {
+          problems.push(`${id}: percent is above 100`);
+        }
+        break;
+      case 'mint_toll':
+        checkInteger(id, 'coins', effect.coins, 1);
+        checkInteger(id, 'landValuePerCoin', effect.landValuePerCoin, 1);
+        break;
+      case 'lose_stock':
+        checkInteger(id, 'maxQuantity', effect.maxQuantity, 1);
+        if (effect.itemIds.length === 0) {
+          problems.push(`${id}: names no goods`);
+        }
+        effect.itemIds.forEach((itemId) => {
+          checkKnown(id, itemIds, itemId);
+        });
+        break;
+      case 'raise_pressure':
+        checkKnown(id, dungeonIds, effect.dungeonId);
+        checkInteger(id, 'points', effect.points, 1);
+        break;
+    }
+  }
+  if (pack.events.reduce((sum, { chance }) => sum + chance, 0) > 100) {
+    problems.push('events: together the chances are above 100');
   }
 
   const earlierWithRole = new Set<string>();

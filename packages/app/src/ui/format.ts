@@ -2,7 +2,9 @@ import type { ActivityId, ContentPack, DungeonId, ItemId, JobId, RecipeId } from
 import type {
   Command,
   CommandRejection,
+  DistrictReport,
   EconomyReport,
+  EventReport,
   ExpeditionReport,
   SkippedBackup,
 } from '@exiled-baron/sim';
@@ -14,6 +16,7 @@ import type {
   SimEvent,
   WorldOrigin,
 } from '../protocol.ts';
+import { createDistrictText } from './district-text.ts';
 import { caravanDeals } from './market-text.ts';
 import { coins, listNames } from './words.ts';
 
@@ -63,6 +66,36 @@ export function createFormatter(
       : `${person} took ${goods(recipe.inputs)} apart for ${goods(recipe.outputs)}`;
   };
 
+  const district = createDistrictText(content);
+
+  const villageNews = (report: DistrictReport | EventReport): string => {
+    switch (report.type) {
+      case 'built':
+        return `${district.building(report.buildingId)} finished on plot ${report.plotId}`;
+      case 'tierChanged': {
+        const rank = (id: string): number => content.tiers.findIndex((tier) => tier.id === id);
+        const change = rank(report.to) > rank(report.from) ? 'grew into' : 'fell back to';
+        return `The settlement ${change}: ${district.tier(report.to)}`;
+      }
+      case 'event':
+        return eventNews(report);
+    }
+  };
+
+  /** Says what an event changed, whatever it is called. */
+  const eventNews = ({ eventId, coins: gained, goodsLost, pressure, newcomer }: EventReport): string => {
+    const event = content.events.find(({ id }) => id === eventId);
+    const lost = formatter.goods(goodsLost);
+    const place = event?.effect.id === 'raise_pressure' ? formatter.dungeon(event.effect.dungeonId) : '';
+    const changes = [
+      ...(newcomer ? [`${newcomer.name ?? `Person ${newcomer.id}`} came to live here`] : []),
+      ...(gained > 0 ? [`${coins(gained)} for the treasury`] : []),
+      ...(lost ? [`${lost} gone`] : []),
+      ...(pressure > 0 ? [`pressure of ${place} up by ${pressure}`] : []),
+    ];
+    return `${event?.label ?? eventId}: ${listNames(changes)}`;
+  };
+
   const order = (command: Command): string => {
     switch (command.type) {
       case 'setWorkPriority':
@@ -77,6 +110,12 @@ export function createFormatter(
         return `You posted a bounty of ${coins(command.reward)} for ${formatter.dungeon(command.dungeonId)}`;
       case 'cancelBounty':
         return `You cancelled bounty ${command.bountyId}`;
+      case 'setZone':
+        return `You zoned plot ${command.plotId}: ${district.zone(command.zoneId)}`;
+      case 'queueBuild':
+        return `You ordered a building on plot ${command.plotId}: ${district.building(command.buildingId)}`;
+      case 'cancelBuild':
+        return `You cancelled the building on plot ${command.plotId}`;
     }
   };
 
@@ -135,6 +174,8 @@ export function createFormatter(
           const tick = report.type === 'caravan' ? report.visit.tick : report.tick;
           return `${formatter.gameTime(tick)} ${economy(report)}`;
         }
+        case 'district':
+          return `${formatter.gameTime(event.report.tick)} ${villageNews(event.report)}`;
         case 'activityChanged': {
           const change = `${formatter.activity(event.to)} (was ${formatter.activity(event.from)})`;
           return `${formatter.gameTime(event.tick)} ${formatter.person(event.personId)}: ${change}`;
@@ -170,6 +211,13 @@ const REFUSALS: Record<CommandRejection, string> = {
   insufficient_treasury: 'the treasury does not hold that many coins',
   unknown_bounty: 'that bounty is no longer there',
   bounty_active: 'a party is already away for that bounty',
+  unknown_plot: 'there is no such plot',
+  unknown_zone: 'there is no such zone',
+  unknown_building: 'there is no such building',
+  plot_occupied: 'something already stands or is planned on that plot',
+  zone_mismatch: 'that building belongs in another zone',
+  insufficient_stock: 'the goods it takes are not in store',
+  no_project: 'nothing is being built on that plot',
 };
 
 const REJECTIONS: Record<ImportRejection, string> = {
