@@ -1,6 +1,7 @@
 import { content } from '@exiled-baron/content';
 import { requestPersistentStorage } from './platform/persistent-storage.ts';
-import type { BlockedReason, Response } from './protocol.ts';
+import type { BlockedReason, History, Response } from './protocol.ts';
+import { type ChronicleText, createChronicleText } from './ui/chronicle-text.ts';
 import { Desk } from './ui/desk.ts';
 import { downloadText } from './ui/download.ts';
 import {
@@ -20,7 +21,11 @@ const POPULATION = content.cast.length;
 
 let format: Formatter | null = null;
 let inspectorText: ReturnType<typeof createInspectorText> | null = null;
-/** From the latest snapshot. */
+let chronicleText: ChronicleText | null = null;
+let history: History | null = null;
+/** It waits for the snapshot that follows it. */
+let isHistoryNew = false;
+/** Of everyone in the latest snapshot and the archive. */
 let names: ReadonlyMap<number, string | null> = new Map();
 let worldSeed = 0;
 let canSave = true;
@@ -94,6 +99,8 @@ function show(response: Response): void {
     names = new Map();
     format = createFormatter(content, ticksPerSecond, (id) => names.get(id) ?? null);
     inspectorText = createInspectorText(content, format);
+    chronicleText = createChronicleText(content, format);
+    history = null;
     worldSeed = response.event.seed;
     desk.showWorld(worldSeed, worldStarted(origin, skipped));
     return;
@@ -106,12 +113,20 @@ function show(response: Response): void {
     desk.showNotice(importRejected(response.reason));
     return;
   }
-  if (!format || !inspectorText) {
+  if (!format || !inspectorText || !chronicleText) {
     return;
   }
-  if (response.type === 'snapshot') {
+  if (response.type === 'history') {
+    history = response.history;
+    isHistoryNew = true;
+  } else if (response.type === 'snapshot') {
     const { snapshot } = response;
-    names = new Map(snapshot.people.map(({ id, name }) => [id, name]));
+    names = new Map([...(history?.archive ?? []), ...snapshot.people].map(({ id, name }) => [id, name]));
+    // Only now are all names known.
+    if (history && isHistoryNew) {
+      isHistoryNew = false;
+      desk.showHistory(history, chronicleText);
+    }
     const { inspected } = snapshot;
     const person = snapshot.people.find(({ id }) => id === inspected?.id);
     desk.showSnapshot(

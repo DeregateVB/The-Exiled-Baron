@@ -7,6 +7,7 @@ export const cast: readonly CastMember[] = [
     name: 'Osric',
     traits: ['trait.hardworking'],
     routineId: 'routine.village_day',
+    skills: { 'skill.appraising': 22, 'skill.stewardship': 38 },
     role: {
       jobId: 'job.steward',
       appointedBy: null,
@@ -20,6 +21,7 @@ export const cast: readonly CastMember[] = [
     name: 'Berta',
     traits: ['trait.gruff', 'trait.hardworking'],
     routineId: 'routine.village_day',
+    skills: { 'skill.carpentry': 24, 'skill.teaching': 22 },
     role: {
       jobId: 'job.foreman',
       appointedBy: 'cast.osric',
@@ -33,6 +35,7 @@ export const cast: readonly CastMember[] = [
     name: 'Wat',
     traits: ['trait.hearty_eater'],
     routineId: 'routine.village_day',
+    skills: { 'skill.tanning': 18 },
     role: {
       jobId: 'job.farmhand',
       appointedBy: 'cast.berta',
@@ -46,6 +49,7 @@ export const cast: readonly CastMember[] = [
     name: 'Ida',
     traits: ['trait.sociable'],
     routineId: 'routine.village_day',
+    skills: { 'skill.survival': 18 },
     role: {
       jobId: 'job.farmhand',
       appointedBy: 'cast.berta',
@@ -59,6 +63,7 @@ export const cast: readonly CastMember[] = [
     name: 'Gerold',
     traits: ['trait.greedy', 'trait.gruff'],
     routineId: 'routine.village_day',
+    skills: { 'skill.blade': 34, 'skill.shield': 28 },
     role: {
       jobId: 'job.guard_captain',
       appointedBy: null,
@@ -72,6 +77,7 @@ export const cast: readonly CastMember[] = [
     name: 'Runa',
     traits: [],
     routineId: 'routine.night_watch',
+    skills: { 'skill.scouting': 20, 'skill.shield': 20 },
     role: {
       jobId: 'job.guard',
       appointedBy: 'cast.gerold',
@@ -85,6 +91,7 @@ export const cast: readonly CastMember[] = [
     name: 'Tilda',
     traits: ['trait.sociable'],
     routineId: 'routine.village_day',
+    skills: { 'skill.appraising': 16 },
     role: null,
   },
   {
@@ -92,6 +99,7 @@ export const cast: readonly CastMember[] = [
     name: 'Hob',
     traits: ['trait.lazy'],
     routineId: 'routine.village_day',
+    skills: { 'skill.smithing': 20 },
     role: null,
   },
   {
@@ -99,6 +107,7 @@ export const cast: readonly CastMember[] = [
     name: 'Marek',
     traits: ['trait.hearty_eater', 'trait.lazy'],
     routineId: 'routine.village_day',
+    skills: { 'skill.survival': 14 },
     role: null,
   },
   {
@@ -106,6 +115,7 @@ export const cast: readonly CastMember[] = [
     name: 'Elsbeth',
     traits: ['trait.hardworking', 'trait.sociable'],
     routineId: 'routine.village_day',
+    skills: { 'skill.carpentry': 20 },
     role: null,
   },
 ];

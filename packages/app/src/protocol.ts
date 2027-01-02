@@ -2,17 +2,22 @@ import type {
   ActivityId,
   BuildingId,
   DungeonId,
+  GiftId,
   ItemId,
   JobId,
   NeedId,
+  PerkId,
   RecipeId,
   RoutineId,
+  SkillId,
+  StatId,
   TierId,
   TraitId,
   ZoneId,
 } from '@exiled-baron/content';
 import type {
   Appointment,
+  ArchivedPerson,
   CaravanVisit,
   Command,
   CommandRejection,
@@ -23,6 +28,8 @@ import type {
   ExpeditionPhase,
   ExpeditionReport,
   Memory,
+  Milestone,
+  Progress,
   Reason,
   Refusal,
   Relationship,
@@ -59,6 +66,8 @@ export type Request =
 /** Worker to page. */
 export type Response =
   | { readonly type: 'snapshot'; readonly snapshot: Snapshot }
+  /** For a world that starts and whenever something was added, always right before a snapshot. */
+  | { readonly type: 'history'; readonly history: History }
   | { readonly type: 'event'; readonly event: SimEvent }
   | { readonly type: 'worldHash'; readonly tick: number; readonly hash: string }
   /** No world runs here until the player decides or the reason goes away. `ready` ends it. */
@@ -174,6 +183,17 @@ export interface PersonSnapshot {
   readonly jobId: JobId | null;
 }
 
+/** Apart from the snapshots, because it is large and rarely changes. */
+export interface History {
+  /** Oldest first. */
+  readonly chronicle: readonly Milestone[];
+  /** In the order in which they were archived. */
+  readonly archive: readonly DepartedPerson[];
+}
+
+/** Without their gift, because nobody may ever have found out about it. */
+export type DepartedPerson = Omit<ArchivedPerson, 'giftId'>;
+
 /** IDs, codes and points only. The page finds the words. */
 export interface PersonDetail {
   readonly id: number;
@@ -186,6 +206,19 @@ export interface PersonDetail {
   /** Oldest first. */
   readonly memories: readonly Memory[];
   readonly relationships: readonly Readonly<Relationship>[];
+  /** When they came. Null if nobody knows any more. */
+  readonly joinedTick: number | null;
+  /** `xpCost` is what the next point takes. */
+  readonly level: Readonly<Progress> & { readonly xpCost: number };
+  /** From 1 to 999. How far they can still get stays hidden. */
+  readonly stats: Readonly<Record<StatId, number>>;
+  readonly skills: Readonly<Record<SkillId, number>>;
+  /** What follows from all of that at this moment. */
+  readonly derivedStats: Readonly<Record<StatId, number>>;
+  /** Null also for a gift that nobody knows about yet. */
+  readonly giftId: GiftId | null;
+  /** In the order in which they were earned. */
+  readonly perkIds: readonly PerkId[];
   /** Coins of their own. */
   readonly purse: number;
   /** Until they have recovered. */

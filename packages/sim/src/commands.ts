@@ -211,6 +211,9 @@ export function checkCommand(world: WorldState, content: SimContent, command: Co
 }
 
 function assertPersonExists(world: WorldState, personId: number): void {
+  if (world.archive.some(({ id }) => id === personId)) {
+    throw new CommandError('person_dead', `Person ${personId} died long ago`);
+  }
   if (!world.people.some(({ id }) => id === personId)) {
     throw new CommandError('unknown_person', `There is no person ${personId}`);
   }
@@ -277,7 +280,7 @@ export function applyCommand(
   const { personId } = command;
   const person = world.people.find(({ id }) => id === personId);
   if (!person) {
-    return 'unknown_person';
+    return world.archive.some(({ id }) => id === personId) ? 'person_dead' : 'unknown_person';
   }
   if (!person.alive) {
     return 'person_dead';

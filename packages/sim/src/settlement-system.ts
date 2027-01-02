@@ -1,11 +1,13 @@
 import type { EventDef, EventId, ItemId, NewcomersDef, RoutineId, TierDef, TraitId } from '@exiled-baron/content';
+import { chronicle } from './chronicle.ts';
 import { type DistrictReport, heatOfPlots, villageStats } from './district.ts';
 import { createPerson, NEED_MAX, type Person, remember } from './minds.ts';
+import { rollGrowth, rollTalent, statOf } from './progression.ts';
 import { nextInt, type RngState } from './rng.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
 
-/** Of a world, the dead included, until they are archived. Keeps saves small and every tick fast. */
+/** At one time, the dead included until they are archived. Keeps saves small and every tick fast. */
 export const MAX_PEOPLE = 60;
 /** They had a long way, but nobody arrives desperate. */
 const MAX_ARRIVAL_NEED = NEED_MAX / 2;
@@ -38,7 +40,9 @@ export function runSettlement(
     const from = world.tierId;
     const to = tierFor(world, content).id;
     if (to !== from) {
+      const rank = (id: string): number => content.tiers.findIndex((tier) => tier.id === id);
       world.tierId = to;
+      chronicle(world, 'tier_changed', { contentId: to, value: rank(to) > rank(from) ? 1 : -1 });
       report({ type: 'tierChanged', tick, from, to });
     }
   }
@@ -108,7 +112,7 @@ function isPossible(world: WorldState, content: SimContent, { minTierId, effect 
 function happen(
   world: WorldState,
   content: SimContent,
-  { effect }: EventDef,
+  { id: eventId, effect }: EventDef,
 ): Partial<Pick<EventReport, 'coins' | 'goodsLost' | 'pressure' | 'newcomer'>> {
   switch (effect.id) {
     case 'welcome_newcomer': {
@@ -140,7 +144,14 @@ function happen(
       const inStock = effect.itemIds.filter((id) => (world.stock[id] ?? 0) > 0);
       const itemId = pick(world.rng.events, inStock);
       const stock = world.stock[itemId] ?? 0;
-      const quantity = Math.min(nextInt(world.rng.events, 1, effect.maxQuantity), stock);
+      const wanted = nextInt(world.rng.events, 1, effect.maxQuantity);
+      const vigilance = Math.max(
+        0,
+        ...world.people
+          .filter(({ alive }) => alive)
+          .map((person) => statOf(content, person, 'stat.vigilance', { tick: world.tick })),
+      );
+      const quantity = Math.min(Math.max(wanted - vigilance, 1), stock);
       world.stock[itemId] = stock - quantity;
       return { goodsLost: { [itemId]: quantity } };
     }
@@ -150,6 +161,10 @@ function happen(
       const maxPressure = content.dungeonById.get(dungeonId)?.maxPressure ?? 0;
       const after = Math.min(before + points, maxPressure);
       world.dungeonPressure[dungeonId] = after;
+      for (const expedition of world.expeditions) {
+        expedition.omen ||= expedition.dungeonId === dungeonId;
+      }
+      chronicle(world, 'rare_omen', { contentId: eventId, value: after - before });
       return { pressure: after - before };
     }
   }
@@ -163,8 +178,11 @@ function taxOf({ alive, purse }: Person, percent: number): number {
 function welcome(world: WorldState, content: SimContent): Person {
   const { events: rng } = world.rng;
   const { names, traitIds, maxTraits, routineIds }: NewcomersDef = content.newcomers;
-  const taken = new Set(world.people.map(({ name }) => name));
-  const free = names.filter((name) => !taken.has(name));
+  const present = new Set(world.people.map(({ name }) => name));
+  const archived = new Set(world.archive.map(({ name }) => name));
+  const unused = names.filter((name) => !present.has(name) && !archived.has(name));
+  // Only once every name has been used does one come back.
+  const free = unused.length > 0 ? unused : names.filter((name) => !present.has(name));
   const candidates: TraitId[] = [...traitIds];
   const traits: TraitId[] = [];
   for (let left = nextInt(rng, 0, maxTraits); left > 0; left--) {
@@ -175,13 +193,15 @@ function welcome(world: WorldState, content: SimContent): Person {
     needs[id] = nextInt(rng, 0, MAX_ARRIVAL_NEED);
   }
   const person = createPerson({
-    // IDs are never reused, because nobody ever leaves the list.
-    id: (world.people.at(-1)?.id ?? 0) + 1,
+    id: world.nextPersonId,
     name: free.length > 0 ? pick(rng, free) : null,
     traits: traits.sort(),
     routineId: pick<RoutineId>(rng, routineIds),
     needs,
+    joinedTick: world.tick,
+    ...rollGrowth(world.rng.progression, content, rollTalent(world.rng.progression, content)),
   });
+  world.nextPersonId += 1;
   remember(person, { tick: world.tick, code: 'arrived', personId: null });
   world.people.push(person);
   return person;

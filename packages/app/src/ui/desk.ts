@@ -1,6 +1,8 @@
 import type { ContentPack } from '@exiled-baron/content';
 import type { Command } from '@exiled-baron/sim';
-import type { PersonSnapshot, Snapshot } from '../protocol.ts';
+import type { History, PersonSnapshot, Snapshot } from '../protocol.ts';
+import { ChronicleBoard } from './chronicle-board.ts';
+import type { ChronicleText } from './chronicle-text.ts';
 import { DistrictBoard } from './district-board.ts';
 import { find, setText } from './dom.ts';
 import type { Formatter } from './format.ts';
@@ -25,6 +27,7 @@ export interface DeskActions {
 
 /** The parts of a person's row that change. */
 interface PersonRow {
+  readonly row: HTMLElement;
   readonly name: HTMLButtonElement;
   readonly job: HTMLElement;
   readonly activity: HTMLElement;
@@ -50,6 +53,7 @@ export class Desk {
   readonly #guild: GuildBoard;
   readonly #market: MarketBoard;
   readonly #districts: DistrictBoard;
+  readonly #chronicle = new ChronicleBoard();
   readonly #actions: DeskActions;
   readonly #rows = new Map<number, PersonRow>();
   #started = false;
@@ -101,6 +105,7 @@ export class Desk {
     this.#office.show(null);
     this.#guild.clear();
     this.#districts.clear();
+    this.#chronicle.clear();
     this.#ticker.replaceChildren();
     this.#blocked.hidden = true;
     this.#export.disabled = false;
@@ -163,6 +168,10 @@ export class Desk {
     this.#districts.show(snapshot, format);
   }
 
+  showHistory(history: History, text: ChronicleText): void {
+    this.#chronicle.show(history, text);
+  }
+
   /** Important news outlasts everyday news, which would otherwise push it out within seconds. */
   addToTicker(text: string, important = false): void {
     const entry = document.createElement('li');
@@ -196,6 +205,14 @@ export class Desk {
     inspectedId: number | null,
     format: Formatter,
   ): void {
+    // Nobody comes back from the archive.
+    const present = new Set(people.map(({ id }) => id));
+    for (const [id, { row }] of this.#rows) {
+      if (!present.has(id)) {
+        row.remove();
+        this.#rows.delete(id);
+      }
+    }
     for (const { id, alive, injured, activityId, jobId } of people) {
       let row = this.#rows.get(id);
       if (!row) {
@@ -229,7 +246,7 @@ export class Desk {
     const row = document.createElement('tr');
     row.append(heading, activity);
     this.#people.append(row);
-    return { name, job, activity };
+    return { row, name, job, activity };
   }
 }
 

@@ -30,7 +30,11 @@
         <p id="inspector-hint">Choose a person to see why they do what they do.</p>
         <div id="inspector-person" hidden>
           <h3 id="inspector-name"></h3>
+          <p id="inspector-rank"></p>
           <p id="inspector-activity"></p>
+          <p id="inspector-level"></p>
+          <progress id="inspector-experience" max="1" aria-labelledby="inspector-level"></progress>
+          <p id="inspector-stats"></p>
           <h4>Why</h4>
           <ol id="inspector-reasons"></ol>
           <h4 id="inspector-refusal-title">Why not the bounty</h4>
@@ -39,6 +43,12 @@
           <ul id="inspector-crafting"></ul>
           <h4>Needs (100% is desperate)</h4>
           <ul id="inspector-needs"></ul>
+          <h4>Skills</h4>
+          <ul id="inspector-skills"></ul>
+          <h4>Abilities</h4>
+          <ul id="inspector-abilities"></ul>
+          <h4>Gift and perks</h4>
+          <ul id="inspector-gifts"></ul>
           <h4>Character</h4>
           <ul id="inspector-character"></ul>
           <h4>Chain of office</h4>
@@ -132,6 +142,19 @@
             <button id="plot-cancel" type="button">Cancel build</button>
           </div>
         </form>
+      </section>
+      <section aria-labelledby="chronicle-title">
+        <h2 id="chronicle-title">Chronicle</h2>
+        <div id="chronicle-filters" role="group" aria-label="Show">
+          <button type="button" value="">All</button>
+          <button type="button" value="people">People</button>
+          <button type="button" value="guild">Guild</button>
+          <button type="button" value="village">Village</button>
+        </div>
+        <p id="chronicle-none">Nothing to tell yet</p>
+        <ol id="chronicle" tabindex="0" aria-labelledby="chronicle-title"></ol>
+        <h3 id="departed-title">Departed</h3>
+        <ul id="departed" tabindex="0" aria-labelledby="departed-title"></ul>
       </section>
       <section aria-labelledby="orders-title">
         <h2 id="orders-title">Orders</h2>

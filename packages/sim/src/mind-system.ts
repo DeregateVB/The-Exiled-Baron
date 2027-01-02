@@ -2,10 +2,11 @@ import type { ActivityDef, ActivityId, ActivityScores, RecipeDef } from '@exiled
 import { appointmentOf } from './appointments.ts';
 import { weighBounty } from './bounty-reasons.ts';
 import { weighBuilding } from './construction.ts';
-import { craftBlock, type EconomyReport, finishRecipe, weighRecipe } from './crafting.ts';
+import { craftBlock, craftTicks, type EconomyReport, finishRecipe, weighRecipe } from './crafting.ts';
 import { type Bounty, expeditionFor, isAway, type Report, stopWaiting, volunteer } from './guild.ts';
 import { feelingFor, NEED_MAX, type Person, type Reason, remember, strongestReasons } from './minds.ts';
 import { finishHiring, finishSkimming, jobToGive, skimmableCoins } from './office.ts';
+import { countDeed, train } from './progression.ts';
 import { nextInt } from './rng.ts';
 import { routineScores, type SimContent } from './sim-content.ts';
 import { finishTalk } from './talk.ts';
@@ -69,10 +70,14 @@ function finishActivity(
   const companion = world.people.find(({ id, alive }) => id === person.companionId && alive);
   const effect =
     person.activityId === null ? null : content.activityById.get(person.activityId)?.effect;
+  const fellows = world.people.filter(
+    (other) => other !== person && other.activityId === person.activityId,
+  );
   switch (effect?.id) {
     case 'mint_coins':
       world.treasury += effect.coins;
       world.moneyIssued += effect.coins;
+      finishShift(world, content, person, fellows);
       break;
     case 'appoint_helper':
       if (companion) {
@@ -87,14 +92,30 @@ function finishActivity(
       remember(person, { tick: world.tick, code: 'party_not_formed', personId: null });
       break;
     case 'run_recipe':
-      finishRecipe(world, content, person, reportEconomy);
+      finishRecipe(world, content, person, fellows, reportEconomy);
       break;
     default:
       if (companion) {
         finishTalk(world, content, person, companion);
       }
   }
+  if (person.activityId !== null) {
+    train(world, content, person, content.activityById.get(person.activityId)?.training ?? {}, fellows);
+  }
   person.companionId = null;
+}
+
+/** Ordinary work teaches what the job is about. */
+function finishShift(
+  world: WorldState,
+  content: SimContent,
+  person: Person,
+  fellows: readonly Person[],
+): void {
+  const jobId = appointmentOf(world.appointments, person.id)?.jobId;
+  const job = jobId === undefined ? undefined : content.jobById.get(jobId);
+  train(world, content, person, job?.training ?? {}, fellows);
+  countDeed(world, content, person, 'deed.shifts');
 }
 
 function startActivity(
@@ -108,8 +129,9 @@ function startActivity(
   const { activity, companion, bounty, recipe, reasons } = chosen;
   person.activityId = activity.id;
   person.recipeId = recipe?.id ?? null;
-  person.ticksRemaining =
-    recipe?.workTicks ?? nextInt(world.rng.activity, activity.minTicks, activity.maxTicks);
+  person.ticksRemaining = recipe
+    ? craftTicks(world, content, person, recipe)
+    : nextInt(world.rng.activity, activity.minTicks, activity.maxTicks);
   person.companionId = companion?.id ?? null;
   person.reasons = strongestReasons(reasons);
   rememberRefusal(world, person, options, chosen);

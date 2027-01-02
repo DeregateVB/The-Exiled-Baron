@@ -1,12 +1,16 @@
 # Development State
-- Milestone: first half of Step 4. Batch 9 (Zoning, District Growth & Events) is complete with its PR. Step 0 (Batches 1 to 4), Step 1 (Batches 5 and 6), the thin Step 2 (Batch 7) and the thin Step 3 (Batch 8) are merged as PRs 1 to 8.
+- Milestone: Step 4. Batch 10 (Progression, Chronicle & Archiving) is complete with its PR. Step 0 (Batches 1 to 4), Step 1 (Batches 5 and 6), the thin Step 2 (Batch 7), the thin Step 3 (Batch 8) and the first half of Step 4 (Batch 9) are merged as PRs 1 to 9.
 - Verified commands (Node 22.24, after `npm ci`): `npm run typecheck`, `npm run lint`, `npm run test`, `npm run build`, `npm run sim:check`; `npm run verify` runs all five.
-- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It also opens the inspector, gives orders about jobs through its form, continues saves of versions 1 to 5, posts and cancels bounties until a party sets out, and plays through a caravan visit while someone finishes a piece of work, and orders and cancels buildings, sees one finished and someone new arrive. It needs `npx playwright install chromium` once.
+- Browser check, separate from `verify`: `npm run check:browser` builds the page, compares world hashes between Chromium and Node, plays the built page through a pause with waiting orders, and checks backups, export/import and the one-tab rule, including a crashed and a hung tab. It also opens the inspector, gives orders about jobs through its form, continues saves of versions 1 to 6, posts and cancels bounties until a party sets out, and plays through a caravan visit while someone finishes a piece of work, and orders and cancels buildings, sees one finished and someone new arrive, and sees someone who died long ago move to the archive. It needs `npx playwright install chromium` once.
 - Manual and still unverified: Firefox, Safari, and a window that is really minimized for 1 minute. Nobody has checked these yet; the automated checks cover Chromium only.
 - Notes from PRs 4 and 5 that still hold:
   - Closing or reloading a visible tab can lose up to 2 minutes, and the desk opens only the newest backup (see below).
   - PR 5 changed two tests of the checker itself (`packages/tools/test/invariants.test.ts`): they tamper with a run differently, because their old changes no longer affected the final state.
   - PR 5 split one browser check: the page check no longer waits for an activity change in a random world. The version 1 save check covers activity changes in the ticker instead.
+- Notes from PR 9 that still hold:
+  - With 30 people a tick took 0.02 ms on average and 1.2 ms at most over 24,000 ticks.
+  - The browser check of the market starts from a version 5 save instead of a version 4 one.
+- Tick timing after Batch 10, in Node with 30 people over 24,000 ticks: two seeds, measured with nothing else running, took 0.007 and 0.006 ms on average and 1.1 and 0.9 ms at most. With other work on the same machine single ticks took up to 7 ms.
 - Headless tools:
   - `npm run sim:headless -- --seed 1 --ticks 10000` prints the final state hash.
   - `npm run sim:check -- --seeds 5 --ticks 10000 --population 10` checks the state rules after every tick, then replay and save/reload hashes. It exits with 1 if anything fails. The rules are listed in `schema_contract_snapshot.md`.
@@ -40,10 +44,10 @@
   - Taking a bounty is an activity like any other. Besides traits, job, routine and base score, these count: the share of the reward compared with the purse, the strength of the party compared with the danger, loyalty to the patron, injuries, and memories of the last day. Work at a high work priority often wins, so a lower priority or a higher reward sends more people.
   - Each person keeps why they last refused a bounty: its points, those of what they did instead, and the three strongest reasons. Without this the inspector could only explain what people chose.
   - A bounty asks for 1 to 4 people. Volunteers wait 30 to 40 seconds for the party to fill. If it does not, they give up and hold off for a day.
-  - A party is as strong as its members: 10 each, 25 for a guard, 30 for the guard captain, and half of that while injured. Equal strength and danger win in 50% of cases, and each point of difference adds or takes 2% (from 5 to 95%).
+  - A party is as strong as its members: about 10 each, 25 for a guard and 30 for the guard captain at the start, more as they grow, and half of that while injured. Equal strength and danger win in 50% of cases, and each point of difference adds or takes 2% (from 5 to 95%).
   - Every expedition has exactly one outcome. Only a success pays, brings loot (one draw per member) and lowers the pressure. After a retreat, injury or death the others come home with nothing, and the bounty is open again with its escrow.
   - Injuries last half a day to one and a half days, and make work and expeditions less attractive.
-  - The dead stay in the list and keep their purse, so those coins are out of reach for now. Their job ends as in a dismissal, and those they appointed move up.
+  - The dead stay in the list for a day and then move to the archive (see below). Their job ends as in a dismissal, and those they appointed move up.
   - No soft-lock: with 5 or fewer people alive, an injury takes the place of a death. So the village can shrink to 5 but never below, and newcomers can fill it up again.
   - Pressure rises by 10 per day up to 100, where the dungeon is twice as dangerous. A monster omen adds 15 at once.
   - Tuning runs (20 seeds, 5 days each, always one bounty open): 0 to 4% of expeditions ended in a death, and at least 8 of 10 people were alive at the end. Guards and their captain go most often.
@@ -52,7 +56,7 @@
 - Gerold is greedy in new worlds only; in older saves he keeps his traits.
 - Crafting (`packages/sim/src/crafting.ts`, recipes in `packages/content/src/recipes.ts`): hide becomes leather, rough ore becomes iron ingots, and ingots with leather become an iron blade. A blade can be dismantled for one ingot.
   - Crafting and dismantling are activities like any other, offered once per recipe. Besides job, routine, work priority and injuries, these count: what the goods are worth compared with the materials, how much the village lacks the goods, and how plentiful the materials are.
-  - Farmhands and foremen can tan and smelt. Blades take an artisan, a job that only the player gives. Nobody is an artisan when a world starts. How skilled a job is (`craftTier`) is a fixed number until skills arrive in Batch 10.
+  - Farmhands and foremen can tan and smelt. Blades take an artisan, a job that only the player gives. Nobody is an artisan when a world starts. How skilled a job is (`craftTier`) is a fixed number, and the skill of the crafter is added to it.
   - Materials stay in stock until the work is done, and then everything changes hands in one step. People leave out materials that someone else is working with. If some are gone by the end anyway (the caravan can buy them), nothing is used up, they remember it and choose again.
   - Dismantling has a base score of -350, so that it only happens when there are more blades than anyone wants. Without this, artisans in tuning runs took most blades apart again right away.
   - Crafting brings the crafter nothing but their wage. Blades are trade goods: they do not make anyone stronger yet. `item.grain` is still a placeholder.
@@ -66,17 +70,32 @@
 - Land (`packages/sim/src/district.ts`, content in `packages/content/src/village.ts`): 5 by 4 plots with fixed roads and a river. A new world and a migrated save start with one longhouse (12 beds) on plot 8.
   - Zoning is free, but a plot with a building or a project cannot be rezoned, and there is no demolition yet. Every building belongs in one zone.
   - Guild, market and crafting work without their buildings. Buildings count for beds, heat and the tier, nothing else yet.
-  - Land value, noise and hazard are worked out from the plots whenever they are needed: what is on the plot, plus half of the buildings next to it. They are not saved. Land value raises the road toll and hazard makes poaching likelier and holds the tier back; noise does nothing yet.
+  - Land value, noise and hazard are worked out from the plots whenever they are needed: what is on the plot, plus half of the buildings next to it. They are not saved. Land value raises the road toll and hazard makes poaching likelier and holds the tier back; noise does nothing yet. Batch 10 left that out on purpose, as its spec allows. `gift.quiet_hands` therefore only makes people more precise.
   - The layout belongs to the world, so changing it in content affects new worlds only.
 - Building (`packages/sim/src/construction.ts`): only the player orders buildings; the steward does not do it yet. Costs leave the treasury and the stock at once.
   - Helping is an activity like any other, for at most 3 people at a time, and each one already there makes it less attractive. Everyone works on the oldest project.
   - Coins leave the world when the building is finished. Cancelling gives back coins and goods for the work that is left, rounded down.
 - Tiers and events (`packages/sim/src/settlement-system.ts`, `packages/content/src/events.ts`): Hamlet, Village, Town and March depend on living people, finished buildings and average hazard. They are compared at the start of each day and can fall again. Each tier allows more people, up to 30.
   - Twice per day one roll decides whether something happens: a newcomer, tax day, a road toll (from Village on), poaching or a monster omen. An event that could not change anything is left out of the roll.
-  - Newcomers need a free bed, have a name of their own and arrive without a job. A world holds at most 60 people including the dead, until Batch 10 archives them.
+  - Newcomers need a free bed, have a name of their own and arrive without a job. A world holds at most 60 people at a time, not counting the archived.
   - Tuning runs (6 seeds, 20 days each, always building and posting bounties): Village after 2 to 9 days, Town after 10 to 19 in five of six runs, March in one; 17 to 25 people at the end. Once everything is built the treasury grows without an end (300 to 1000 coins).
+- Growth (`packages/sim/src/progression.ts`, all numbers in `packages/content/src/progression.ts`): everyone has a level, 5 stats and 10 skills from 1 to 999. New villagers start with stats of 5 to 20 and skills of 3 to 12, and are better at some of them (15 to 29).
+  - People learn from what they finish: work, crafts, buildings, expeditions (half as much without a success) and deals with the caravan. Each point costs more than the one before. A hidden ceiling stops it, for most people between 40 and 149; the desk never shows it.
+  - Whoever does something together with someone of a higher rank in the skill learns faster, and the other one learns to teach. Without such a person they learn at the normal speed; nothing stalls when a master dies.
+  - Ranks run from Novice to Transcendent (`rank.*`). They are names for values and have nothing to do with the tiers of the settlement.
+  - Strength doubles every 100 points. A typical villager at the start is worth exactly what their job brings, so the balance of Batch 7 holds at the start.
+  - Skill counts on top of the job for what someone may craft, and saves time. It never brings more goods.
+  - The best bargainer at home gets up to 10 percentage points better prices. The caravan still always pays less than it asks.
+  - Stats and skills also shorten injuries, make a lucky escape likelier, find more loot and build faster.
+- Gifts, perks and scars: 30% of people are born with one of 6 gifts, which stays hidden until something brings it out. 7 perks and scars are earned by what people did, which is counted per person, and are kept for life. Two new traits are flaws: overconfident people think dungeons easier than they are, and bitter mentors only teach friends.
+  - All of them are lists of effects that one resolver adds up. Code never asks for a certain gift or perk.
+  - `perk.survived_the_tide` needs an expedition that was under way to a dungeon when an omen struck it.
+- Archive (`packages/sim/src/archive.ts`): a day after their death, people leave the list for a short record. Their coins go to the treasury, feelings for them are dropped, and memories of them stay. Their ID is never used again. Their name only comes back once all others are taken.
+- Chronicle (`packages/sim/src/chronicle.ts`): the newest 200 milestones, as codes and IDs. A new rank is news for the first one in the village to reach it, and always from Master on.
+- Tuning runs for Batch 10 (6 seeds, 40 days each, always building and posting bounties), compared with Batch 9: everyone ended as a March with 30 people, with about as many successes, injuries, deaths (0 to 2), crafts and coins (3300 to 4400). The best skill was 44 to 53, so nobody became an Expert in 40 days. Saves took 89 to 97 KB instead of 55 to 62 KB.
 - App: `npm run dev` starts the page. `packages/app/src/worker` runs the simulation in a Web Worker; `packages/app/src/ui` is the Alpha Desk. They share only `packages/app/src/protocol.ts`, and lint keeps the page from running sim code. Plain TypeScript and DOM, no UI framework.
-- Inspector: choosing a person on the desk shows their activity, reasons, needs, traits, routine, chain of office, relationships, memories, mandate, loyalty and purse. A form below the chain of office appoints them, changes their mandate or dismisses them; it only sends orders to the worker. People who were there from the start beyond the cast are shown as "Person 11" and so on.
+- Chronicle on the desk: milestones with the newest first, a filter for people, guild and village, and a list of those who are gone.
+- Inspector: choosing a person on the desk shows their activity, rank, level, stats, skills, abilities, gift (once known), perks, reasons, needs, traits, routine, chain of office, relationships, memories, mandate, loyalty and purse. A form below the chain of office appoints them, changes their mandate or dismisses them; it only sends orders to the worker. People who were there from the start beyond the cast are shown as "Person 11" and so on.
 - Minimized or background tab: the game keeps running. The worker wakes about every 50 ms and passes in the real elapsed time; one wake-up runs at most 1 second of game time (`MAX_TICKS_PER_ADVANCE`).
   - Woken once per second, as browsers may do to background workers: full speed, or slightly slower if wake-ups come late.
   - Woken less often, frozen, or computer asleep: the time beyond 1 second per wake-up is dropped, never caught up.

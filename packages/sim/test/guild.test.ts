@@ -213,7 +213,7 @@ describe('parties', () => {
     runTicks(simulation, 1);
     expect(world.bounties[0]?.volunteerIds).toEqual([]);
     expect(world.expeditions).toEqual([
-      { bountyId: 1, dungeonId: PIT, partyIds: [4, 6], phase: 'travel', ticksRemaining: 5 },
+      { bountyId: 1, dungeonId: PIT, partyIds: [4, 6], phase: 'travel', ticksRemaining: 5, omen: false },
     ]);
     expect([person(4), person(6)].map(({ activityId }) => activityId)).toEqual([
       'activity.away',
@@ -340,11 +340,15 @@ describe('outcomes', () => {
       ),
     ).toEqual(['person_dead', 'person_dead', 'person_dead']);
     free(world.people.filter(({ alive }) => alive), null);
-    for (let i = 0; i < 300; i++) {
+    // A day after the death, Ben leaves the list for the archive.
+    for (let i = 0; i < 90; i++) {
       runTicks(simulation, 1);
       expect(world.people.some(({ companionId }) => companionId === 2)).toBe(false);
     }
     expect(person(2)).toEqual(dead);
+    runTicks(simulation, 20);
+    expect(world.people.some(({ id }) => id === 2)).toBe(false);
+    expect(world.archive).toMatchObject([{ id: 2, name: 'Ben', lastJobId: 'job.helper', estate: 3 }]);
   });
 
   it('with five people left, nobody dies any more', () => {
@@ -509,7 +513,7 @@ describe('determinism and saves', () => {
     const run = busyRun();
     expect(returns(run).length).toBeGreaterThan(5);
     expectSound(run.world as WorldState);
-    expect(run.hash()).toBe('a8e898c6d597381c');
+    expect(run.hash()).toBe('eaa06a2c51c09d9b');
     const shuffled = {
       ...guildContent,
       activities: [...guildContent.activities].reverse(),

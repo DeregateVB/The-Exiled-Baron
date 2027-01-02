@@ -1,11 +1,15 @@
 import type { ContentPack, DungeonId, ItemId, TierId } from '@exiled-baron/content';
 import type { Appointment } from './appointments.ts';
+import type { ArchivedPerson } from './archive.ts';
+import type { Milestone } from './chronicle.ts';
 import { layOutPlots, type Plot, type Project } from './district.ts';
 import type { Bounty, Expedition } from './guild.ts';
 import type { CaravanVisit } from './market.ts';
 import { createPerson, type Person } from './minds.ts';
 import { appoint } from './office.ts';
+import { bestSkillOf, rollGrowth } from './progression.ts';
 import { createRngStream, nextInt, type RngState } from './rng.ts';
+import { arrangeContent, type SimContent } from './sim-content.ts';
 
 /** One random stream per system. Add a name here when a new system needs randomness. */
 export const RNG_STREAMS = [
@@ -21,6 +25,8 @@ export const RNG_STREAMS = [
   'expedition',
   /** Ties between equally good choices, and how needy people are when a world starts. */
   'mind',
+  /** What people are born with: how good they are, how far they can get, and their gifts. */
+  'progression',
   /** How talks go. */
   'talk',
 ] as const;
@@ -32,8 +38,16 @@ export interface WorldState {
   tick: number;
   /** 0 to 100. Nudges how often people choose work; never orders anyone directly. */
   workPriority: number;
-  /** In ascending ID order, the dead included. */
+  /** In ascending ID order, the dead included until they are archived. */
   readonly people: Person[];
+  /** IDs are never reused, because memories, the archive and the chronicle name people by them. */
+  nextPersonId: number;
+  /** In the order in which they were archived. Only grows, and nothing reads it in an ordinary tick. */
+  readonly archive: ArchivedPerson[];
+  /** Oldest first, at most MILESTONES_KEPT. */
+  readonly chronicle: Milestone[];
+  /** The highest value that anyone ever reached in a skill. */
+  bestSkill: number;
   /** The roles people hold, in ascending order of the holder's ID. */
   readonly appointments: Appointment[];
   readonly rng: Record<RngStreamName, RngState>;
@@ -117,16 +131,22 @@ export function createWorld({
     events: createRngStream(seed, 'events'),
     expedition: createRngStream(seed, 'expedition'),
     mind: createRngStream(seed, 'mind'),
+    progression: createRngStream(seed, 'progression'),
     talk: createRngStream(seed, 'talk'),
   };
+  const arranged = arrangeContent(content);
   const people = Array.from({ length: population }, (_, index) =>
-    createCastMember(index + 1, content, rng.mind),
+    createCastMember(index + 1, content, arranged, rng),
   );
   const world: WorldState = {
     seed,
     tick: 0,
     workPriority: DEFAULT_WORK_PRIORITY,
     people,
+    nextPersonId: population + 1,
+    archive: [],
+    chronicle: [],
+    bestSkill: Math.max(1, ...people.map((person) => bestSkillOf(person)?.value ?? 1)),
     appointments: [],
     rng,
     treasury,
@@ -152,11 +172,16 @@ export function createWorld({
   return world;
 }
 
-function createCastMember(id: number, content: ContentPack, rng: RngState): Person {
+function createCastMember(
+  id: number,
+  content: ContentPack,
+  arranged: SimContent,
+  rng: Record<'mind' | 'progression', RngState>,
+): Person {
   const member = content.cast[id - 1];
   const needs: Person['needs'] = {};
   for (const needId of content.needs.map((need) => need.id).sort()) {
-    needs[needId] = nextInt(rng, 0, MAX_STARTING_NEED);
+    needs[needId] = nextInt(rng.mind, 0, MAX_STARTING_NEED);
   }
   return createPerson({
     id,
@@ -164,6 +189,8 @@ function createCastMember(id: number, content: ContentPack, rng: RngState): Pers
     needs,
     traits: [...(member?.traits ?? [])],
     routineId: member?.routineId ?? null,
+    joinedTick: 0,
+    ...rollGrowth(rng.progression, arranged, member?.skills),
   });
 }
 

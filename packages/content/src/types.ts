@@ -12,6 +12,11 @@ export type ZoneId = `zone.${string}`;
 export type BuildingId = `building.${string}`;
 export type TierId = `tier.${string}`;
 export type EventId = `event.${string}`;
+export type StatId = `stat.${string}`;
+export type SkillId = `skill.${string}`;
+export type RankId = `rank.${string}`;
+export type GiftId = `gift.${string}`;
+export type PerkId = `perk.${string}`;
 /** Used only within content. A person in a running world has a numeric ID. */
 export type CastId = `cast.${string}`;
 
@@ -20,6 +25,9 @@ export type CastId = `cast.${string}`;
  * For comparison: a need at its worst is worth 1000 points.
  */
 export type ActivityScores = Readonly<Record<ActivityId, number>>;
+
+/** Experience for stats and skills, each time something is finished. */
+export type Training = Readonly<Record<StatId | SkillId, number>>;
 
 /** All numbers are integers. Durations are in simulation ticks. */
 export interface ActivityDef {
@@ -40,6 +48,8 @@ export interface ActivityDef {
   readonly allowsCompany: boolean;
   /** What finishing it does, apart from relief and talks. */
   readonly effect: ActivityEffect | null;
+  /** What finishing it teaches, whoever does it. */
+  readonly training: Training;
 }
 
 /** The IDs are effect primitives from `effect_primitives_registry.md`. */
@@ -87,8 +97,12 @@ export interface RecipeDef {
   readonly workTicks: number;
   /** Only holders of these jobs can do it. */
   readonly jobIds: readonly JobId[];
-  /** The `craftTier` it takes, from 1 to 999. */
+  /** The craft level it takes, from 1 to 999: the `craftTier` of the job plus the skill. */
   readonly minTier: number;
+  /** Makes the work faster, and adds to the craft level. */
+  readonly skillId: SkillId | null;
+  /** What finishing it teaches. */
+  readonly training: Training;
 }
 
 /** A trader who comes by at fixed times. */
@@ -109,6 +123,8 @@ export interface CaravanDef {
   readonly reserve: number;
   /** The share of the treasury that one visit may cost at most. */
   readonly maxTreasuryPercent: number;
+  /** What a visit with at least one deal teaches whoever bargains for the village. */
+  readonly training: Training;
 }
 
 /** A need runs from 0 (content) to 10,000 (desperate). */
@@ -124,6 +140,7 @@ export interface TraitDef {
   readonly activityScores: ActivityScores;
   /** Added to what this person feels about someone after each talk. May be negative. */
   readonly warmth: number;
+  readonly effects: readonly PersonEffect[];
 }
 
 export interface JobDef {
@@ -138,6 +155,8 @@ export interface JobDef {
   readonly dailyWage: number;
   /** The job its holder may give to others. Null if none. */
   readonly appoints: JobId | null;
+  /** What a finished shift of ordinary work teaches its holder. */
+  readonly training: Training;
 }
 
 export interface RoutineDef {
@@ -170,6 +189,8 @@ export interface DungeonDef {
   readonly maxDelveTicks: number;
   /** Each member of a successful party brings home one entry. */
   readonly lootTable: readonly LootEntry[];
+  /** What a success teaches each member. Any other outcome teaches the survivors half of it. */
+  readonly training: Training;
 }
 
 export interface LootEntry {
@@ -194,6 +215,8 @@ export interface CastMember {
   readonly name: string;
   readonly traits: readonly TraitId[];
   readonly routineId: RoutineId;
+  /** What they are good at from the start. Everything else is drawn like for anyone else. */
+  readonly skills: Readonly<Record<SkillId, number>>;
   readonly role: CastRole | null;
 }
 
@@ -303,6 +326,134 @@ export type EventEffect =
   /** Makes a dungeon more restless, up to its `maxPressure`. */
   | { readonly id: 'raise_pressure'; readonly dungeonId: DungeonId; readonly points: number };
 
+/** Grows with use, from 1 to 999. */
+export interface StatDef {
+  readonly id: StatId;
+  readonly label: string;
+  readonly short: string;
+}
+
+export interface SkillDef {
+  readonly id: SkillId;
+  readonly label: string;
+}
+
+/** Follows from stats, skills and effects. What each one does is up to the system that asks for it. */
+export interface DerivedStatDef {
+  readonly id: StatId;
+  readonly label: string;
+  readonly unit: '' | '%';
+  readonly base: number;
+  /** Weights. Their weighted average is the score. */
+  readonly sources: Readonly<Record<StatId | SkillId, number>>;
+  /** Points added for every 100 points of the score. */
+  readonly percent: number;
+}
+
+/** What a value of a stat or skill is called. */
+export interface RankDef {
+  readonly id: RankId;
+  readonly label: string;
+  readonly minValue: number;
+  /** Goes into the chronicle for everyone who reaches it, not only for the first. */
+  readonly alwaysNews: boolean;
+}
+
+/** What people are counted for. A dungeon stands for the expeditions won there. */
+export const DEED_IDS = [
+  /** Someone of their party, or a friend, was injured or died. */
+  'deed.ally_losses',
+  /** Buildings finished while they were helping. */
+  'deed.builds',
+  'deed.crafts',
+  /** Came home alive, whatever the outcome. */
+  'deed.expeditions',
+  /** Injuries that healed. */
+  'deed.recoveries',
+  'deed.shifts',
+  /** Came home alive although an omen struck the dungeon in the meantime. */
+  'deed.tides',
+  /** Pieces of work finished, and caravan visits they bargained with. */
+  'deed.trades',
+] as const;
+export type DeedId = (typeof DEED_IDS)[number] | DungeonId;
+
+export interface DeedCount {
+  readonly deed: DeedId;
+  readonly count: number;
+}
+
+/** When an effect counts. */
+export type EffectCondition =
+  | { readonly id: 'in_dungeon'; readonly dungeonId: DungeonId }
+  /** Someone of their party, or a friend, was injured or died within this many ticks. */
+  | { readonly id: 'ally_harmed'; readonly ticks: number }
+  /** Towards someone who is not a friend. */
+  | { readonly id: 'towards_stranger' };
+
+/** What traits, gifts and perks do. The IDs are primitives from `effect_primitives_registry.md`. */
+export type PersonEffect =
+  | {
+      readonly id: 'modify_stat';
+      /** Also a skill, or a derived stat. */
+      readonly statId: StatId | SkillId;
+      readonly mode: 'flat' | 'pct';
+      readonly value: number;
+      readonly when: EffectCondition | null;
+    }
+  /** More or less experience, as long as the stat or skill is below a value. */
+  | { readonly id: 'skill_gain'; readonly percent: number; readonly belowValue: number }
+  /** Raises how far someone can get. */
+  | { readonly id: 'modify_ceiling'; readonly points: number }
+  /** Turns a death into an injury, at most once in so many ticks. */
+  | { readonly id: 'on_fatal'; readonly cooldownTicks: number }
+  /** Added to what others feel about this person after each talk. */
+  | { readonly id: 'peer_feeling'; readonly points: number };
+
+export interface GiftDef {
+  readonly id: GiftId;
+  readonly label: string;
+  /** What brings it to light. Null if only its own effect does. */
+  readonly reveal: DeedCount | null;
+  readonly effects: readonly PersonEffect[];
+}
+
+export interface PerkDef {
+  readonly id: PerkId;
+  readonly label: string;
+  readonly kind: 'perk' | 'scar';
+  readonly unlock: DeedCount;
+  readonly effects: readonly PersonEffect[];
+}
+
+export interface IntegerRange {
+  readonly min: number;
+  readonly max: number;
+}
+
+export interface ProgressionDef {
+  /** What a value multiplies strength by, in percent, for 0, 100, 200 up to 1000. In between it is a straight line. */
+  readonly powerSteps: readonly number[];
+  /** At this power, someone is worth exactly what their job brings. */
+  readonly referencePower: number;
+  /** Experience from value v to v + 1: base + perPoint * v + v * v / squareDivisor, rounded down. */
+  readonly xpCurve: {
+    readonly base: number;
+    readonly perPoint: number;
+    readonly squareDivisor: number;
+  };
+  readonly startStat: IntegerRange;
+  readonly startSkill: IntegerRange;
+  /** The one skill that a newcomer is best at. */
+  readonly talent: IntegerRange;
+  /** How far people can get. Hidden from the player. */
+  readonly ceilings: readonly (IntegerRange & { readonly weight: number })[];
+  /** How many people have a gift. */
+  readonly giftPercent: number;
+  /** What teaching someone teaches the teacher. */
+  readonly teacherTraining: Training;
+}
+
 export interface ContentPack {
   readonly activities: readonly ActivityDef[];
   readonly items: readonly ItemDef[];
@@ -315,6 +466,14 @@ export interface ContentPack {
   readonly caravan: CaravanDef;
   readonly zones: readonly ZoneDef[];
   readonly buildings: readonly BuildingDef[];
+  readonly stats: readonly StatDef[];
+  readonly derivedStats: readonly DerivedStatDef[];
+  readonly skills: readonly SkillDef[];
+  /** From the lowest to the highest, so the order matters, as for tiers. */
+  readonly ranks: readonly RankDef[];
+  readonly gifts: readonly GiftDef[];
+  readonly perks: readonly PerkDef[];
+  readonly progression: ProgressionDef;
   /** From the smallest to the largest: here the order matters too. */
   readonly tiers: readonly TierDef[];
   readonly village: VillageDef;

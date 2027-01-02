@@ -68,6 +68,26 @@ describe('state rules', () => {
       ({ people }) => people[0] && people.push({ ...people[0] }),
       'person ID 1 is out of order or duplicated',
     ],
+    [
+      'a skill beyond its limit',
+      (w) => {
+        w.bestSkill = 1000;
+        damagePerson({ skills: { 'skill.blade': { value: 1000, xp: 0 } } })(w);
+      },
+      'skill.blade at 1000',
+    ],
+    ['experience that should have counted', damagePerson({ level: { value: 1, xp: 23 } }), 'level at 1 with 23 experience'],
+    ['an unknown skill', damagePerson({ skills: { 'skill.gone': { value: 1, xp: 0 } } }), 'unknown skill.gone'],
+    ['a skill better than the best', damagePerson({ skills: { 'skill.blade': { value: 900, xp: 0 } } }), 'person 1 is better than the best skill of'],
+    ['an unknown gift', damagePerson({ giftId: 'gift.gone' }), 'has the gift gift.gone'],
+    ['a perk earned twice', damagePerson({ perkIds: ['perk.rat_slayer', 'perk.rat_slayer'] }), 'perk.rat_slayer, perk.rat_slayer'],
+    ['a death without a date', damagePerson({ diedTick: 1 }), 'person 1 came at 0 and died at 1'],
+    ['an ID that nobody has', (w) => (w.nextPersonId = 3), '3 people are known, but 2 IDs were given out'],
+    [
+      'news about nobody',
+      (w) => w.chronicle.push({ tick: 1, code: 'perk_earned', personId: 99, contentId: null, value: 0 }),
+      'perk_earned names unknown person 99',
+    ],
     ['a need beyond its limit', damagePerson({ needs: { 'need.food': 10_001 } }), 'has need.food at 10001'],
     ['an unknown trait', damagePerson({ traits: ['trait.gone'] }), 'refers to unknown trait.gone'],
     ['an unknown routine', damagePerson({ routineId: 'routine.gone' }), 'unknown routine.gone'],
@@ -228,12 +248,31 @@ describe('state rules', () => {
 describe('the dead', () => {
   it('may not hold a role, be busy or leave the village too empty', () => {
     const world = worldAfterOneTick();
-    damagePerson({ alive: false })(world);
+    damagePerson({ alive: false, diedTick: 1 })(world);
     expect(findViolations(world, content)).toEqual([
       'person 1 is dead but holds a role',
       'person 1 is dead but still does or suffers something',
       'only 2 people are left',
     ]);
+  });
+});
+
+describe('the archive', () => {
+  it('counts for the rule that 5 people survive, although the list of people gets shorter', () => {
+    const world = worldAfterOneTick();
+    for (const id of [4, 5]) {
+      world.archive.push({
+        id, name: null, joinedTick: 0, diedTick: 0, cause: 'expedition', lastJobId: null,
+        bestSkillId: null, bestSkillValue: 0, perkIds: [], giftId: null, estate: 0,
+      });
+    }
+    world.nextPersonId = 6;
+    // Of five people who ever lived here, all should still be alive.
+    expect(findViolations(world, content)).toEqual(['only 3 people are left']);
+    damagePerson({ memories: [{ tick: 0, code: 'quarrel', personId: 4 }] })(world);
+    expect(findViolations(world, content)).toEqual(['only 3 people are left']);
+    damagePerson({ relationships: [{ personId: 4, feeling: 1 }] })(world);
+    expect(findViolations(world, content)).toContainEqual(expect.stringContaining('unknown person 4'));
   });
 });
 
@@ -247,6 +286,22 @@ describe('a checked run', () => {
     expect(result.economy.crafted).toBeGreaterThan(0);
     expect(result.economy.caravans).toBe(1);
     expect(result.village.built).toBeGreaterThan(0);
+  });
+
+  it('archives the dead in deadly times without breaking a rule or losing a coin', () => {
+    // Far too dangerous, and everyone wants to go all the same.
+    const dungeons = content.dungeons.map((dungeon) => ({ ...dungeon, dangerRating: 100 }));
+    const activities = content.activities.map((activity) =>
+      activity.effect?.id === 'join_party'
+        ? { ...activity, baseScore: activity.baseScore + 600 }
+        : activity,
+    );
+    const deadly = { seed: 1, population: 10, treasury: 5000, content: { ...content, dungeons, activities } };
+    const result = checkRun(deadly, 12_000);
+    expect(result.problems).toEqual([]);
+    expect(result.outcomes.death).toBeGreaterThan(0);
+    expect(result.history.archived).toBeGreaterThan(0);
+    expect(result.living).toBeGreaterThanOrEqual(5);
   });
 
   it('passes for the real simulation and applies commands along the way', () => {

@@ -7,18 +7,29 @@ import type {
   CaravanDef,
   ContentPack,
   DungeonDef,
+  DerivedStatDef,
   DungeonId,
   EventDef,
+  GiftDef,
+  GiftId,
   ItemDef,
   ItemId,
   JobDef,
   JobId,
   NeedDef,
   NewcomersDef,
+  PerkDef,
+  PerkId,
+  ProgressionDef,
+  RankDef,
   RecipeDef,
   RecipeId,
   RoutineDef,
   RoutineId,
+  SkillDef,
+  SkillId,
+  StatDef,
+  StatId,
   TierDef,
   TraitDef,
   TraitId,
@@ -41,6 +52,18 @@ export interface SimContent {
   readonly tiers: readonly TierDef[];
   readonly village: VillageDef;
   readonly newcomers: NewcomersDef;
+  readonly stats: readonly StatDef[];
+  readonly skills: readonly SkillDef[];
+  /** All skills, then all stats. */
+  readonly trainableIds: readonly (SkillId | StatId)[];
+  /** In the order of content: from the lowest to the highest. */
+  readonly ranks: readonly RankDef[];
+  readonly gifts: readonly GiftDef[];
+  readonly perks: readonly PerkDef[];
+  readonly progression: ProgressionDef;
+  readonly derivedStatById: ReadonlyMap<StatId, DerivedStatDef>;
+  readonly giftById: ReadonlyMap<GiftId, GiftDef>;
+  readonly perkById: ReadonlyMap<PerkId, PerkDef>;
   readonly activityById: ReadonlyMap<ActivityId, ActivityDef>;
   readonly traitById: ReadonlyMap<TraitId, TraitDef>;
   readonly jobById: ReadonlyMap<JobId, JobDef>;
@@ -55,6 +78,8 @@ export interface SimContent {
 }
 
 export function arrangeContent(pack: ContentPack): SimContent {
+  const stats = sortedById(pack.stats);
+  const skills = sortedById(pack.skills);
   return {
     activities: sortedById(pack.activities),
     needs: sortedById(pack.needs),
@@ -66,6 +91,16 @@ export function arrangeContent(pack: ContentPack): SimContent {
     tiers: pack.tiers,
     village: pack.village,
     newcomers: pack.newcomers,
+    stats,
+    skills,
+    trainableIds: [...skills, ...stats].map(({ id }) => id),
+    ranks: pack.ranks,
+    gifts: sortedById(pack.gifts),
+    perks: sortedById(pack.perks),
+    progression: pack.progression,
+    derivedStatById: new Map(pack.derivedStats.map((entry) => [entry.id, entry])),
+    giftById: new Map(pack.gifts.map((entry) => [entry.id, entry])),
+    perkById: new Map(pack.perks.map((entry) => [entry.id, entry])),
     activityById: new Map(pack.activities.map((entry) => [entry.id, entry])),
     traitById: new Map(pack.traits.map((entry) => [entry.id, entry])),
     jobById: new Map(pack.jobs.map((entry) => [entry.id, entry])),

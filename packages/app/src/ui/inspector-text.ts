@@ -1,13 +1,24 @@
-import type { ContentPack, MandateScope, RiskTolerance } from '@exiled-baron/content';
+import type { ContentPack, MandateScope, RiskTolerance, SkillDef, SkillId } from '@exiled-baron/content';
 import type { CraftOption, Memory, Reason, Refusal } from '@exiled-baron/sim';
 import type { PersonDetail, PersonSnapshot } from '../protocol.ts';
 import type { Formatter } from './format.ts';
-import { coins, listNames } from './words.ts';
+import { coins, listNames, rankLabel } from './words.ts';
 
 /** Everything the inspector says about one person. Lists are ready to show line by line. */
 export interface InspectorText {
   readonly name: string;
   readonly activity: string;
+  /** Of their best skill. */
+  readonly rank: string;
+  readonly level: string;
+  /** How far they are towards the next level, from 0 to 1. */
+  readonly experience: number;
+  readonly stats: string;
+  /** What their stats and skills come to. */
+  readonly abilities: readonly string[];
+  readonly skills: readonly string[];
+  /** The gift, then perks and scars. */
+  readonly gifts: readonly string[];
   readonly reasons: readonly string[];
   /** Empty if they refused no bounty. */
   readonly refusal: readonly string[];
@@ -44,6 +55,9 @@ export function createInspectorText(
       ...content.dungeons,
       ...content.recipes,
       ...content.items,
+      ...content.gifts,
+      ...content.perks,
+      ...content.skills,
     ].map(({ id, label }) => [id, label]),
   );
   // Content may have changed since; then the ID still says something.
@@ -152,6 +166,28 @@ export function createInspectorText(
     ...reasons.map(explain),
   ];
 
+  const skillLines = ({ skills }: PersonDetail): string[] =>
+    content.skills
+      .map(({ id, label: name }) => ({ name, value: skills[id] ?? 1 }))
+      // Stable, so equal ones keep the order of content.
+      .sort((a, b) => b.value - a.value)
+      .map(({ name, value }) => `${name}: ${value}, ${rankLabel(content, value)}`);
+
+  const abilities = ({ derivedStats }: PersonDetail): string[] =>
+    content.derivedStats
+      .map((def) => ({ ...def, value: derivedStats[def.id] ?? 0 }))
+      // Some are 0 for everyone without a certain trait, gift or perk.
+      .filter(({ value, sources }) => value !== 0 || Object.keys(sources).length > 0)
+      .map(({ label: name, value, unit }) => `${name}: ${plain(value)}${unit}`);
+
+  const gifts = ({ giftId, perkIds }: PersonDetail): string[] => [
+    `Gift: ${giftId === null ? 'none known' : label(giftId)}`,
+    ...perkIds.map((id) => {
+      const isScar = content.perks.find((perk) => perk.id === id)?.kind === 'scar';
+      return `${isScar ? 'Scar' : 'Perk'}: ${label(id)}`;
+    }),
+  ];
+
   const office = ({ appointment, patrons, appointeeIds, purse }: PersonDetail): string[] => {
     const ownCoins = purse > 0 ? [`Purse: ${coins(purse)}`] : [];
     if (!appointment) {
@@ -185,6 +221,13 @@ export function createInspectorText(
       detail.injuredTicks > 0 ? `, injured for another ${format.gameTime(detail.injuredTicks)}` : '';
     return {
       name: format.person(person.id),
+      rank: bestRank(content, detail.skills),
+      level: `Level ${detail.level.value}, ${detail.level.xp} of ${detail.level.xpCost} experience`,
+      experience: detail.level.xp / detail.level.xpCost,
+      stats: content.stats.map(({ id, short }) => `${short} ${detail.stats[id] ?? 1}`).join(', '),
+      abilities: abilities(detail),
+      skills: skillLines(detail),
+      gifts: gifts(detail),
       activity: `${activity}${recipe}${company}${health}`,
       reasons: orNone(
         detail.reasons.map(explain),
@@ -206,6 +249,7 @@ export function createInspectorText(
       character: [
         `Traits: ${detail.traits.map(label).join(', ') || 'none'}`,
         `Routine: ${detail.routineId === null ? 'none' : label(detail.routineId)}`,
+        lifeStart(detail.joinedTick, format),
       ],
       office: office(detail),
       relationships: orNone(
@@ -222,9 +266,26 @@ export function createInspectorText(
   };
 }
 
+/** "Expert in Smithing". */
+function bestRank({ skills, ranks }: ContentPack, values: PersonDetail['skills']): string {
+  const valueOf = (id: SkillId): number => values[id] ?? 1;
+  const best = skills.reduce<SkillDef | null>(
+    (found, skill) => (found && valueOf(found.id) >= valueOf(skill.id) ? found : skill),
+    null,
+  );
+  return best ? `${rankLabel({ ranks }, valueOf(best.id))} in ${best.label}` : '';
+}
+
+function lifeStart(joinedTick: number | null, format: Formatter): string {
+  if (joinedTick === null) {
+    return 'Nobody remembers when they came';
+  }
+  return joinedTick === 0 ? 'Here from the start' : `Came at ${format.gameTime(joinedTick)}`;
+}
+
 const CRAFT_BLOCKS: Record<NonNullable<CraftOption['blockedBy']>, string> = {
   wrong_job: 'not part of their job',
-  tier_too_low: 'their job is not skilled enough',
+  tier_too_low: 'their job and skill do not reach that far yet',
   no_materials: 'materials are missing',
 };
 

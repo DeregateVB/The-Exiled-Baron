@@ -1,12 +1,17 @@
 import {
+  DEED_IDS,
   type ActivityDef,
   type ActivityScores,
   type ContentPack,
+  type DeedCount,
   type Heat,
   type ItemQuantity,
   MANDATE_SCOPES,
+  type IntegerRange,
+  type PersonEffect,
   type PlotLink,
   RISK_TOLERANCES,
+  type Training,
 } from './types.ts';
 
 /** Heat runs from 0 to this on every plot. */
@@ -61,6 +66,55 @@ export function validateContent(pack: ContentPack): string[] {
     for (const [id, points] of Object.entries(scores)) {
       checkKnown(owner, activityIds, id);
       checkInteger(owner, `score of ${id}`, points);
+    }
+  };
+
+  const dungeonIds = idsOf(pack.dungeons);
+  const skillIds = idsOf(pack.skills);
+  /** What grows with use. */
+  const trainable = new Set([...idsOf(pack.stats), ...skillIds]);
+  const numbers = new Set([...trainable, ...idsOf(pack.derivedStats)]);
+  const checkTraining = (owner: string, training: Training): void => {
+    for (const [id, xp] of Object.entries(training)) {
+      checkKnown(owner, trainable, id);
+      checkInteger(owner, `training of ${id}`, xp, 1);
+    }
+  };
+  const checkDeed = (owner: string, { deed, count }: DeedCount): void => {
+    checkKnown(owner, new Set<string>([...DEED_IDS, ...dungeonIds]), deed);
+    checkInteger(owner, `count of ${deed}`, count, 1);
+  };
+  const checkRange = (owner: string, { min, max }: IntegerRange): void => {
+    checkTier(owner, 'min', min, 1);
+    checkTier(owner, 'max', max, 1);
+    if (max < min) {
+      problems.push(`${owner}: max is below min`);
+    }
+  };
+  const checkEffects = (owner: string, effects: readonly PersonEffect[]): void => {
+    for (const effect of effects) {
+      switch (effect.id) {
+        case 'modify_stat':
+          checkKnown(owner, numbers, effect.statId);
+          checkInteger(owner, `value for ${effect.statId}`, effect.value);
+          if (effect.when?.id === 'in_dungeon') {
+            checkKnown(owner, dungeonIds, effect.when.dungeonId);
+          } else if (effect.when?.id === 'ally_harmed') {
+            checkInteger(owner, 'ticks of ally_harmed', effect.when.ticks, 1);
+          }
+          break;
+        case 'skill_gain':
+          checkInteger(owner, 'percent of skill_gain', effect.percent, -100);
+          checkTier(owner, 'belowValue of skill_gain', effect.belowValue, 1);
+          break;
+        case 'modify_ceiling':
+        case 'peer_feeling':
+          checkInteger(owner, `points of ${effect.id}`, effect.points);
+          break;
+        case 'on_fatal':
+          checkInteger(owner, 'cooldownTicks of on_fatal', effect.cooldownTicks, 1);
+          break;
+      }
     }
   };
 
@@ -131,6 +185,7 @@ export function validateContent(pack: ContentPack): string[] {
     if (activity.effect && 'coins' in activity.effect) {
       checkInteger(id, `coins of ${activity.effect.id}`, activity.effect.coins, 1);
     }
+    checkTraining(id, activity.training);
     if (activity.effect && activity.needsCompany !== (activity.effect.id === 'appoint_helper')) {
       problems.push(`${id}: needs company exactly if its effect is appoint_helper`);
     }
@@ -144,8 +199,12 @@ export function validateContent(pack: ContentPack): string[] {
   }
 
   const itemById = new Map(pack.items.map((item) => [item.id, item]));
-  for (const { id, label, kind, inputs, outputs, workTicks, jobIds: allowed, minTier } of pack.recipes) {
+  for (const { id, label, kind, inputs, outputs, workTicks, jobIds: allowed, minTier, skillId, training } of pack.recipes) {
     checkEntry('recipe', id, label);
+    checkTraining(id, training);
+    if (skillId !== null) {
+      checkKnown(id, skillIds, skillId);
+    }
     checkInteger(id, 'workTicks', workTicks, 1);
     checkTier(id, 'minTier', minTier, 1);
     for (const [name, entries] of Object.entries({ inputs, outputs })) {
@@ -188,6 +247,7 @@ export function validateContent(pack: ContentPack): string[] {
   if (caravan.buyPercent >= 100 || caravan.sellPercent <= 100) {
     problems.push('caravan: it must pay less than the local price and ask for more');
   }
+  checkTraining('caravan', caravan.training);
   if (caravan.maxTreasuryPercent > 100) {
     problems.push('caravan: maxTreasuryPercent is above 100');
   }
@@ -208,18 +268,20 @@ export function validateContent(pack: ContentPack): string[] {
     }
   }
 
-  for (const { id, label, activityScores, warmth } of pack.traits) {
+  for (const { id, label, activityScores, warmth, effects } of pack.traits) {
     checkEntry('trait', id, label);
     checkScores(id, activityScores);
     checkInteger(id, 'warmth', warmth);
+    checkEffects(id, effects);
   }
 
-  for (const { id, label, activityScores, readiness, craftTier, dailyWage, appoints } of pack.jobs) {
+  for (const { id, label, activityScores, readiness, craftTier, dailyWage, appoints, training } of pack.jobs) {
     checkEntry('job', id, label);
     checkScores(id, activityScores);
     checkInteger(id, 'readiness', readiness, 0);
     checkTier(id, 'craftTier', craftTier, 0);
     checkInteger(id, 'dailyWage', dailyWage, 0);
+    checkTraining(id, training);
     if (appoints !== null) {
       checkKnown(id, jobIds, appoints);
     }
@@ -244,6 +306,7 @@ export function validateContent(pack: ContentPack): string[] {
   for (const dungeon of pack.dungeons) {
     const { id, lootTable } = dungeon;
     checkEntry('dungeon', id, dungeon.label);
+    checkTraining(id, dungeon.training);
     checkInteger(id, 'dangerRating', dungeon.dangerRating, 1);
     if (dungeon.dangerRating > 999) {
       problems.push(`${id}: dangerRating is above 999`);
@@ -376,7 +439,6 @@ export function validateContent(pack: ContentPack): string[] {
     problems.push('newcomers: names a trait twice');
   }
 
-  const dungeonIds = idsOf(pack.dungeons);
   for (const { id, label, chance, chancePerHazard, minTierId, effect } of pack.events) {
     checkEntry('event', id, label);
     checkInteger(id, 'chance', chance, 1);
@@ -419,8 +481,80 @@ export function validateContent(pack: ContentPack): string[] {
     problems.push('events: together the chances are above 100');
   }
 
+  for (const { id, label, short } of pack.stats) {
+    checkEntry('stat', id, label);
+    if (short.trim() === '') {
+      problems.push(`${id}: short is empty`);
+    }
+  }
+  for (const { id, label } of pack.skills) {
+    checkEntry('skill', id, label);
+  }
+  for (const { id, label, base, sources, percent } of pack.derivedStats) {
+    checkEntry('stat', id, label);
+    checkInteger(id, 'base', base);
+    checkInteger(id, 'percent', percent, 0);
+    for (const [source, weight] of Object.entries(sources)) {
+      // Never from another derived stat, so there are no loops.
+      checkKnown(id, trainable, source);
+      checkInteger(id, `weight of ${source}`, weight, 1);
+    }
+  }
+  if (pack.ranks[0]?.minValue !== 1) {
+    problems.push('ranks: the first must start at 1');
+  }
+  pack.ranks.forEach(({ id, label, minValue }, index) => {
+    checkEntry('rank', id, label);
+    checkTier(id, 'minValue', minValue, 1);
+    if (minValue <= (pack.ranks[index - 1]?.minValue ?? 0)) {
+      problems.push(`${id}: does not start above the rank before it`);
+    }
+  });
+  for (const { id, label, reveal, effects } of pack.gifts) {
+    checkEntry('gift', id, label);
+    checkEffects(id, effects);
+    if (reveal) {
+      checkDeed(id, reveal);
+    }
+  }
+  for (const { id, label, unlock, effects } of pack.perks) {
+    checkEntry('perk', id, label);
+    checkEffects(id, effects);
+    checkDeed(id, unlock);
+  }
+  const { powerSteps, referencePower, xpCurve, ceilings, giftPercent, ...growth } = pack.progression;
+  if (powerSteps.length !== 11 || powerSteps.some((step, index) => step < (powerSteps[index - 1] ?? 1))) {
+    problems.push('progression: powerSteps must be 11 values that never fall');
+  }
+  powerSteps.forEach((step) => {
+    checkInteger('progression', 'a power step', step, 1);
+  });
+  checkInteger('progression', 'referencePower', referencePower, 1);
+  checkInteger('progression', 'base of xpCurve', xpCurve.base, 1);
+  checkInteger('progression', 'perPoint of xpCurve', xpCurve.perPoint, 0);
+  checkInteger('progression', 'squareDivisor of xpCurve', xpCurve.squareDivisor, 1);
+  for (const field of ['startStat', 'startSkill', 'talent'] as const) {
+    checkRange(`progression ${field}`, growth[field]);
+  }
+  if (ceilings.length === 0) {
+    problems.push('progression: there are no ceilings');
+  }
+  for (const ceiling of ceilings) {
+    checkRange('progression ceilings', ceiling);
+    checkInteger('progression ceilings', 'weight', ceiling.weight, 1);
+  }
+  checkInteger('progression', 'giftPercent', giftPercent, 0);
+  if (giftPercent > 100) {
+    problems.push('progression: giftPercent is above 100');
+  }
+  checkTraining('progression', growth.teacherTraining);
+
   const earlierWithRole = new Set<string>();
-  for (const { id, name, traits, routineId, role } of pack.cast) {
+  for (const { id, name, traits, routineId, skills: known, role } of pack.cast) {
+    for (const [skillId, value] of Object.entries(known)) {
+      checkKnown(id, skillIds, skillId);
+      checkTier(id, skillId, value, 1);
+    }
     checkEntry('cast', id, name, 'name');
     checkKnown(id, routineIds, routineId);
     for (const traitId of traits) {

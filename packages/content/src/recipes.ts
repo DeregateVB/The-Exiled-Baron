@@ -10,6 +10,8 @@ export const recipes: readonly RecipeDef[] = [
     workTicks: 150,
     jobIds: ['job.artisan'],
     minTier: 100,
+    skillId: 'skill.smithing',
+    training: { 'skill.smithing': 12 },
   },
   {
     id: 'recipe.forge_blade',
@@ -23,6 +25,8 @@ export const recipes: readonly RecipeDef[] = [
     workTicks: 400,
     jobIds: ['job.artisan'],
     minTier: 200,
+    skillId: 'skill.smithing',
+    training: { 'skill.smithing': 45 },
   },
   {
     id: 'recipe.smelt_ingot',
@@ -33,6 +37,8 @@ export const recipes: readonly RecipeDef[] = [
     workTicks: 250,
     jobIds: ['job.artisan', 'job.farmhand', 'job.foreman'],
     minTier: 50,
+    skillId: 'skill.smithing',
+    training: { 'skill.smithing': 25 },
   },
   {
     id: 'recipe.tan_leather',
@@ -43,5 +49,7 @@ export const recipes: readonly RecipeDef[] = [
     workTicks: 200,
     jobIds: ['job.artisan', 'job.farmhand', 'job.foreman'],
     minTier: 10,
+    skillId: 'skill.tanning',
+    training: { 'skill.tanning': 20 },
   },
 ];

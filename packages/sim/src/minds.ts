@@ -1,9 +1,12 @@
 import type { ActivityId, DungeonId, ItemId, JobId, NeedId, RecipeId, RoutineId, TraitId } from '@exiled-baron/content';
+import type { Growth } from './progression.ts';
 
 /** A need at this level is desperate. At 0 it is satisfied. */
 export const NEED_MAX = 10_000;
 /** Feelings run from minus this to plus this. */
 export const FEELING_MAX = 100;
+/** From this feeling on, someone is a friend. */
+export const FRIENDLY_FEELING = 15;
 export const MEMORIES_KEPT = 12;
 export const REASONS_KEPT = 3;
 
@@ -130,12 +133,12 @@ export interface Refusal {
   reasons: Reason[];
 }
 
-export interface Person {
+export interface Person extends Growth {
   /** Numeric runtime ID, assigned in creation order. */
   readonly id: number;
   /** Null for people beyond the starting cast who were there from the start. */
   readonly name: string | null;
-  /** The dead stay in the list, but do nothing any more. */
+  /** The dead stay in the list for a day, but do nothing any more. Then they are archived. */
   alive: boolean;
   /** Null until the next tick assigns one, and for the dead. */
   activityId: ActivityId | null;
@@ -161,11 +164,17 @@ export interface Person {
   injuredTicks: number;
   /** Null if they never refused one, took one since, or that bounty is gone. */
   lastRefusal: Refusal | null;
+  /** When they came to live here, 0 if they were there from the start. Null if nobody knows any more. */
+  readonly joinedTick: number | null;
+  /** Null while they live. */
+  diedTick: number | null;
+  /** The job they held when they died. Null for the living. */
+  lastJobId: JobId | null;
 }
 
 /** Someone healthy who has done nothing yet. */
 export function createPerson(
-  start: Pick<Person, 'id' | 'name' | 'needs' | 'traits' | 'routineId'>,
+  start: Growth & Pick<Person, 'id' | 'name' | 'needs' | 'traits' | 'routineId' | 'joinedTick'>,
 ): Person {
   return {
     ...start,
@@ -180,6 +189,8 @@ export function createPerson(
     purse: 0,
     injuredTicks: 0,
     lastRefusal: null,
+    diedTick: null,
+    lastJobId: null,
   };
 }
 

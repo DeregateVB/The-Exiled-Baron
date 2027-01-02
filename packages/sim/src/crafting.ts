@@ -2,6 +2,7 @@ import type { ItemId, ItemQuantity, RecipeDef, RecipeId } from '@exiled-baron/co
 import { appointmentOf } from './appointments.ts';
 import { type CaravanVisit, priceOf } from './market.ts';
 import { clamp, type Person, type Reason, remember } from './minds.ts';
+import { countDeed, statOf, train } from './progression.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
 
@@ -10,6 +11,9 @@ const POINTS_PER_MARGIN_PERCENT = 3;
 const MAX_MARGIN_POINTS = 300;
 /** For making goods of which nothing is in stock. At the target it is 0, and beyond that negative. Using them up is the reverse. */
 const STOCK_POINTS = 200;
+
+/** How many points of skill make work one percent faster. */
+const SKILL_PER_PERCENT = 5;
 
 /** News for the host. Not part of the world, so neither saved nor hashed. */
 export type EconomyReport =
@@ -36,14 +40,14 @@ export function craftBlock(
   world: WorldState,
   content: SimContent,
   person: Person,
-  { inputs, jobIds, minTier }: RecipeDef,
+  { inputs, jobIds, minTier, skillId }: RecipeDef,
 ): CraftBlock | null {
   const jobId = appointmentOf(world.appointments, person.id)?.jobId;
   const job = jobId === undefined ? undefined : content.jobById.get(jobId);
   if (!job || !jobIds.includes(job.id)) {
     return 'wrong_job';
   }
-  if (job.craftTier < minTier) {
+  if (job.craftTier + skillFor(world, content, person, skillId) < minTier) {
     return 'tier_too_low';
   }
   return inputs.every(
@@ -51,6 +55,28 @@ export function craftBlock(
   )
     ? null
     : 'no_materials';
+}
+
+function skillFor(
+  { tick }: WorldState,
+  content: SimContent,
+  person: Person,
+  skillId: RecipeDef['skillId'],
+): number {
+  return skillId === null ? 0 : statOf(content, person, skillId, { tick });
+}
+
+/** Skill and craft quality save time, never goods. */
+export function craftTicks(
+  world: WorldState,
+  content: SimContent,
+  person: Person,
+  { workTicks, skillId }: RecipeDef,
+): number {
+  const quality = statOf(content, person, 'stat.craft_quality', { tick: world.tick });
+  const skill = skillFor(world, content, person, skillId);
+  const percent = 100 + Math.max(quality, 0) + Math.floor(skill / SKILL_PER_PERCENT);
+  return Math.max(Math.ceil((workTicks * 100) / percent), 1);
 }
 
 /** Units in stock that nobody else is working with, so two people rarely count on the same ones. */
@@ -113,6 +139,7 @@ export function finishRecipe(
   world: WorldState,
   content: SimContent,
   person: Person,
+  fellows: readonly Person[],
   report: (entry: EconomyReport) => void,
 ): void {
   const recipe = person.recipeId === null ? undefined : content.recipeById.get(person.recipeId);
@@ -133,5 +160,8 @@ export function finishRecipe(
   for (const { itemId, quantity } of recipe.outputs) {
     stock[itemId] = (stock[itemId] ?? 0) + quantity;
   }
+  train(world, content, person, recipe.training, fellows);
+  countDeed(world, content, person, 'deed.crafts');
+  countDeed(world, content, person, 'deed.trades');
   report({ type: 'crafted', ...news });
 }

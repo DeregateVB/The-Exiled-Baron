@@ -5,7 +5,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Response } from '../../app/src/protocol.ts';
 import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
 
-/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3), 7 (version 4) and 8 (version 5). */
+/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3), 7 (version 4), 8 (version 5) and 9 (version 6). */
 const oldSave = (version: number): URL =>
   new URL(`../../sim/test/fixtures/save-v${version}.json`, import.meta.url);
 
@@ -31,6 +31,7 @@ export async function checkSaves(browser: Browser, url: string, report: Report):
     checkVersion3Save,
     checkVersion4Save,
     checkVersion5Save,
+    checkVersion6Save,
     checkMarket,
     checkDistricts,
     checkHandOver,
@@ -225,6 +226,46 @@ async function checkVersion5Save(context: BrowserContext, url: string, report: R
       people[1]?.recipeId === 'recipe.tan_leather' &&
       bounties.some(({ id, expedition }) => id === 6 && expedition !== null),
     'districts: a version 5 save keeps its work in progress and its party, and gets 20 plots with a longhouse',
+  );
+}
+
+/** Runa died long before that save, so the first tick moves her from the list of people to the chronicle. */
+async function checkVersion6Save(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await continueOldSave(context, url, report, 6);
+  const inspector = page.getByRole('region', { name: 'Inspector' });
+  const chronicle = page.getByRole('region', { name: 'Chronicle' });
+  await chronicle.getByText('Nothing to tell yet').waitFor();
+  await page.getByRole('button', { name: 'Berta', exact: true }).click();
+  await inspector.getByText('Level 1, 0 of ').waitFor();
+  await inspector.getByText(/^AGI \d+, DEX \d+, LUK \d+, STR \d+, VIT \d+$/).waitFor();
+  await inspector.getByText('Gift: none known').waitFor();
+  const skills = await inspector.locator('#inspector-skills li').count();
+  const rows = await page.locator('#people tr').count();
+  await page.getByRole('button', { name: 'Runa', exact: true }).waitFor();
+
+  await page.locator('#toggle').click();
+  await chronicle.getByText('Runa was laid to rest and left 20 coins to the treasury').waitFor();
+  await chronicle.getByText(/^Runa\. Died on an expedition at 9:25\./).waitFor();
+  await page.getByRole('button', { name: 'Runa', exact: true }).waitFor({ state: 'detached' });
+  await pause(page);
+  await chronicle.getByRole('button', { name: 'Village' }).click();
+  const hidden = await chronicle.getByText('Runa was laid to rest').count();
+  await chronicle.getByRole('button', { name: 'People' }).click();
+  await chronicle.getByText('Runa was laid to rest').waitFor();
+
+  const end = await worldHash(page);
+  const save = await readFile(oldSave(6), 'utf8');
+  const inNode = replay({ save, content }, await appliedCommands(page), end.tick);
+  const rowsAfter = await page.locator('#people tr').count();
+  const { people } = await latestSnapshot(page);
+  report(
+    inNode.hash() === end.hash &&
+      skills === content.skills.length &&
+      hidden === 0 &&
+      rows === 14 &&
+      rowsAfter === people.length &&
+      !people.some(({ id }) => id === 6),
+    `chronicle: a version 6 save gets skills, and Runa is archived with her coins, node=${inNode.hash()} chromium=${end.hash}`,
   );
 }
 

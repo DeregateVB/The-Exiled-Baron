@@ -407,7 +407,7 @@ describe('determinism and saves', () => {
     expect(new Set(run.districtReports.map((entry) => (entry.type === 'event' ? entry.eventId : entry.type))).size).toBe(6);
     expect(coinsHeld(run)).toBe(run.world.moneyIssued);
     /** As in determinism.test.ts: changes only together with behaviour or the state shape, on purpose. */
-    expect(run.hash()).toBe('f20b562fec1ad398');
+    expect(run.hash()).toBe('1eaadbce7918f137');
 
     const shuffled = start({
       ...eventful,

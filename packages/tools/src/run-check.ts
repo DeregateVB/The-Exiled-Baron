@@ -26,7 +26,8 @@ for (let seed = 1; seed <= seeds; seed++) {
     .join(',');
   const { crafted, skipped, caravans } = result.economy;
   const { built, events, newcomers, tierChanges } = result.village;
-  const summary = `seed=${seed} population=${population} tick=${result.ticks} commands=${result.commands} living=${result.living} expeditions=${expeditions} crafted=${crafted} skipped=${skipped} caravans=${caravans} built=${built} events=${events} newcomers=${newcomers} tiers=${tierChanges}`;
+  const { archived, perks, bestSkill } = result.history;
+  const summary = `seed=${seed} population=${population} tick=${result.ticks} commands=${result.commands} living=${result.living} expeditions=${expeditions} crafted=${crafted} skipped=${skipped} caravans=${caravans} built=${built} events=${events} newcomers=${newcomers} tiers=${tierChanges} archived=${archived} perks=${perks} best=${bestSkill}`;
   if (result.problems.length === 0) {
     console.log(`PASS ${summary} hash=${result.hash}`);
   } else {

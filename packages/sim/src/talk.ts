@@ -1,4 +1,5 @@
 import { changeFeeling, type Person, remember } from './minds.ts';
+import { effectsOf } from './progression.ts';
 import { nextInt } from './rng.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
@@ -19,7 +20,11 @@ export function finishTalk(world: WorldState, content: SimContent, a: Person, b:
       (sum, id) => sum + (content.traitById.get(id)?.warmth ?? 0),
       0,
     );
-    changeFeeling(person, other.id, change + warmth);
+    const envy = effectsOf(content, other).reduce(
+      (sum, effect) => sum + (effect.id === 'peer_feeling' ? effect.points : 0),
+      0,
+    );
+    changeFeeling(person, other.id, change + warmth + envy);
     remember(person, {
       tick: world.tick,
       code: quarrel ? 'quarrel' : 'good_talk',

@@ -1,7 +1,7 @@
 import { content } from '@exiled-baron/content';
-import { replay, Simulation } from '@exiled-baron/sim';
+import { replay, Simulation, type WorldState } from '@exiled-baron/sim';
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Response, SimEvent, Snapshot } from '../src/protocol.ts';
+import type { History, Response, SimEvent, Snapshot } from '../src/protocol.ts';
 import { SimHost, type WorldRequest } from '../src/worker/sim-host.ts';
 
 const SEED = 20270101;
@@ -442,5 +442,79 @@ describe('the village', () => {
     expect(news.some(({ type }) => type === 'event')).toBe(true);
     // Everyone who came has a row as well.
     expect(latest().people).toHaveLength(simulation.world.people.length);
+  });
+});
+
+describe('the history', () => {
+  const histories = (): History[] =>
+    sent.flatMap((response) => (response.type === 'history' ? [response.history] : []));
+
+  it('is sent at the start and then only when something was added, right before a snapshot', () => {
+    const simulation = new Simulation({ ...newWorld, treasury: 200 });
+    host.run(simulation, 'new');
+    expect(histories()).toEqual([{ chronicle: [], archive: [] }]);
+    host.receive({ type: 'command', command: { type: 'setZone', plotId: 7, zoneId: 'zone.housing' } });
+    host.receive({ type: 'command', command: { type: 'queueBuild', plotId: 7, buildingId: 'building.well' } });
+    wakeAfter(1000, 400);
+    expect(histories().at(-1)?.chronicle).toEqual(simulation.world.chronicle);
+    expect(histories().at(-1)?.chronicle).toContainEqual(
+      expect.objectContaining({ code: 'building_completed', contentId: 'building.well', value: 7 }),
+    );
+    expect(histories().length).toBeLessThanOrEqual(simulation.world.chronicle.length + 1);
+    sent.forEach((response, index) => {
+      if (response.type === 'history') {
+        expect(sent[index + 1]?.type).toBe('snapshot');
+      }
+    });
+    expect(structuredClone(sent)).toEqual(sent);
+  });
+
+  it('takes the dead off the list without mixing up the others, and keeps their gift to itself', () => {
+    const simulation = new Simulation(newWorld);
+    host.run(simulation, 'new');
+    wakeAfter(100);
+    const world = simulation.world as WorldState;
+    const [, , wat] = world.people;
+    Object.assign(wat ?? {}, { alive: false, diedTick: 0, giftId: 'gift.iron_gut', perkIds: ['perk.rat_slayer'] });
+    host.receive({ type: 'inspect', personId: 3 });
+    expect(latest().inspected).toMatchObject({ giftId: null, perkIds: ['perk.rat_slayer'] });
+    // Nobody lost their job or company properly here, so the day passes at once.
+    world.appointments.splice(0);
+    for (const person of world.people) {
+      Object.assign(person, { companionId: null, activityId: null, ticksRemaining: 0, reasons: [], recipeId: null });
+    }
+    world.tick = 2400;
+    sent.length = 0;
+    wakeAfter(100, 3);
+    expect(latest().people.map(({ id }) => id)).toEqual([1, 2, 4, 5, 6, 7, 8, 9, 10]);
+    expect(latest().inspected).toBeNull();
+    const [departed] = histories().at(-1)?.archive ?? [];
+    expect(departed).toMatchObject({ id: 3, name: 'Wat', perkIds: ['perk.rat_slayer'] });
+    expect(departed).not.toHaveProperty('giftId');
+    const shown = new Map(latest().people.map(({ id, activityId }) => [id, activityId]));
+    sent.length = 0;
+    wakeAfter(100, 200);
+    for (const { personId, from, to } of events('activityChanged')) {
+      expect(shown.get(personId)).toBe(from);
+      shown.set(personId, to);
+    }
+  });
+});
+
+describe('inspecting what people can do', () => {
+  it('shows values and never how far someone can get', () => {
+    const simulation = new Simulation(newWorld);
+    host.run(simulation, 'new');
+    host.receive({ type: 'inspect', personId: 2 });
+    const { inspected } = latest();
+    const berta = simulation.world.people[1];
+    expect(inspected).toMatchObject({
+      joinedTick: 0,
+      level: { value: 1, xp: 0, xpCost: simulation.xpCost(1) },
+      derivedStats: simulation.derivedStats(2),
+    });
+    expect(inspected?.skills['skill.carpentry']).toBe(berta?.skills['skill.carpentry']?.value);
+    expect(Object.keys(inspected?.stats ?? {})).toHaveLength(5);
+    expect(JSON.stringify(sent)).not.toContain('potential');
   });
 });

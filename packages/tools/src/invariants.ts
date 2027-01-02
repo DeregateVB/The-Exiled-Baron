@@ -8,14 +8,17 @@ import {
   FEELING_MAX,
   findDistrictProblems,
   findGuildProblems,
+  findHistoryProblems,
   findLineageProblems,
   highestPrice,
+  knownIds,
   lowestPrice,
   LOYALTY_MAX,
   MAX_APPOINTMENT_DEPTH,
   MAX_BUILDERS,
   MAX_PARTY_SIZE,
   MEMORIES_KEPT,
+  MILESTONES_KEPT,
   MS_PER_TICK,
   NEED_MAX,
   type Person,
@@ -25,6 +28,7 @@ import {
   SAFE_VILLAGE_SIZE,
   type SavedGame,
   Simulation,
+  VALUE_MAX,
   type WorldOptions,
   type WorldState,
 } from '@exiled-baron/sim';
@@ -59,6 +63,8 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
       problems.push(`person ${id} refers to unknown activity ${activityId}`);
     }
   }
+  problems.push(...findHistoryProblems(world));
+  problems.push(...findGrowthProblems(world, content));
   problems.push(...findMindProblems(world, content));
   problems.push(...findGuildProblems(world, world.people, world.appointments));
   problems.push(...findExpeditionProblems(world, content));
@@ -96,7 +102,7 @@ export function findViolations(world: Readonly<WorldState>, content: ContentPack
       problems.push(`the purse of person ${id} holds ${purse}`);
     }
   }
-  // Add every new holder of coins to this sum.
+  // Add every new holder of coins to this sum. The archive holds none: estates go to the treasury.
   const coinsHeld = world.people.reduce(
     (sum, { purse }) => sum + purse,
     world.treasury + coinsInEscrow(world) + coinsInProjects(world) + world.caravanReserve,
@@ -233,8 +239,45 @@ function findExpeditionProblems(world: Readonly<WorldState>, content: ContentPac
     }
   }
   const living = world.people.filter(({ alive }) => alive).length;
-  if (living < Math.min(SAFE_VILLAGE_SIZE, world.people.length)) {
+  // Of everyone who ever lived here, because the archive makes the list of people shorter.
+  if (living < Math.min(SAFE_VILLAGE_SIZE, world.nextPersonId - 1)) {
     problems.push(`only ${living} people are left`);
+  }
+  return problems;
+}
+
+/** Nothing grows beyond its limits, and everything people have exists in content. */
+function findGrowthProblems(world: Readonly<WorldState>, content: ContentPack): string[] {
+  const problems: string[] = [];
+  const idsOf = (entries: readonly { readonly id: string }[]): Set<string> =>
+    new Set(entries.map(({ id }) => id));
+  const trainable = idsOf([...content.stats, ...content.skills]);
+  const giftIds = idsOf(content.gifts);
+  const perkIds = idsOf(content.perks);
+  const { base, perPoint, squareDivisor } = content.progression.xpCurve;
+  if (world.chronicle.length > MILESTONES_KEPT) {
+    problems.push(`the chronicle holds ${world.chronicle.length} milestones`);
+  }
+  for (const person of world.people) {
+    const { id, level, stats, skills, giftId, giftRevealed } = person;
+    for (const [name, { value, xp }] of Object.entries({ level, ...stats, ...skills })) {
+      if (name !== 'level' && !trainable.has(name)) {
+        problems.push(`person ${id} has unknown ${name}`);
+      }
+      const cost = base + perPoint * value + Math.floor((value * value) / squareDivisor);
+      if (!isCount(value) || value < 1 || value > VALUE_MAX || !isCount(xp) || xp >= cost) {
+        problems.push(`person ${id} has ${name} at ${value} with ${xp} experience`);
+      }
+    }
+    if ((giftId === null && giftRevealed) || (giftId !== null && !giftIds.has(giftId))) {
+      problems.push(`person ${id} has the gift ${giftId}, revealed: ${giftRevealed}`);
+    }
+    if (new Set(person.perkIds).size !== person.perkIds.length || person.perkIds.some((perk) => !perkIds.has(perk))) {
+      problems.push(`person ${id} has unknown perks, or one twice: ${person.perkIds.join(', ')}`);
+    }
+    if (Object.values(person.deeds).some((count) => count !== undefined && !isCount(count))) {
+      problems.push(`person ${id} has deeds that cannot be counted`);
+    }
   }
   return problems;
 }
@@ -256,7 +299,8 @@ function findMindProblems(world: Readonly<WorldState>, content: ContentPack): st
   const companyIds = new Set(
     content.activities.filter(({ needsCompany }) => needsCompany).map(({ id }) => id),
   );
-  const personIds = new Set(world.people.map(({ id }) => id));
+  const present = new Set(world.people.map(({ id }) => id));
+  const everKnown = knownIds(world);
 
   const check = (person: Person): void => {
     const report = (problem: string): void => {
@@ -279,17 +323,19 @@ function findMindProblems(world: Readonly<WorldState>, content: ContentPack): st
         report(`refers to unknown ${id}`);
       }
     }
-    const others = [
-      person.companionId,
-      ...[...reasons, ...person.memories, ...person.relationships].map(
-        ({ personId }) => personId,
-      ),
-    ];
-    for (const id of others) {
-      if (id !== null && (id === person.id || !personIds.has(id))) {
-        report(`refers to themselves or to unknown person ${id}`);
+    const checkOthers = (known: ReadonlySet<number>, ids: readonly (number | null)[]): void => {
+      for (const id of ids) {
+        if (id !== null && (id === person.id || !known.has(id))) {
+          report(`refers to themselves or to unknown person ${id}`);
+        }
       }
-    }
+    };
+    checkOthers(present, [
+      person.companionId,
+      ...person.relationships.map(({ personId }) => personId),
+    ]);
+    // These may also be about someone in the archive.
+    checkOthers(everKnown, [...reasons, ...person.memories].map(({ personId }) => personId));
     if (person.activityId !== null && companyIds.has(person.activityId) !== (person.companionId !== null)) {
       report(`does ${person.activityId} with companion ${person.companionId}`);
     }
@@ -336,6 +382,14 @@ export interface VillageCounts {
   readonly tierChanges: number;
 }
 
+export interface HistoryCounts {
+  readonly archived: number;
+  /** Earned by anyone who is still in the village. */
+  readonly perks: number;
+  /** The best value in any skill so far. */
+  readonly bestSkill: number;
+}
+
 export interface RunResult {
   /** Tick reached: the full length, or the tick that broke a rule. */
   readonly ticks: number;
@@ -346,6 +400,7 @@ export interface RunResult {
   readonly outcomes: Readonly<Record<ExpeditionOutcome, number>>;
   readonly economy: EconomyCounts;
   readonly village: VillageCounts;
+  readonly history: HistoryCounts;
   /** Null when a tick broke a rule, because broken state may not be hashable. */
   readonly hash: string | null;
   readonly problems: readonly string[];
@@ -361,7 +416,7 @@ const COMMAND_INTERVAL = 97;
  */
 function scriptedCommand(
   tick: number,
-  population: number,
+  personIds: readonly number[],
   jobIds: readonly JobId[],
   dungeonIds: readonly DungeonId[],
 ): Command | null {
@@ -369,7 +424,8 @@ function scriptedCommand(
     return null;
   }
   const turn = tick / COMMAND_INTERVAL;
-  const personId = ((turn * 3) % Math.max(population, 1)) + 1;
+  // Only people who are still in the village: orders about the archived are refused at once.
+  const personId = personIds[(turn * 3) % Math.max(personIds.length, 1)] ?? 0;
   const jobId = jobIds[turn % Math.max(jobIds.length, 1)];
   const mandate = {
     mandateScope: (['village', 'crew', 'self'] as const)[turn % 3] ?? 'self',
@@ -377,7 +433,7 @@ function scriptedCommand(
     riskTolerance: ([0, 1, 2] as const)[(turn >> 2) % 3] ?? 1,
   };
   // Dismissals are rarer, so that chains of office have time to grow.
-  const kind = population === 0 ? 0 : turn % 8;
+  const kind = personIds.length === 0 ? 0 : turn % 8;
   if (kind === 2 || kind === 6) {
     return { type: 'updateMandate', personId, ...mandate };
   }
@@ -470,7 +526,7 @@ function runChecked(simulation: Simulation, content: ContentPack, endTick: numbe
   while (simulation.world.tick < endTick) {
     const { tick, people, plots } = simulation.world;
     for (const command of [
-      scriptedCommand(tick, people.length, jobIds, dungeonIds),
+      scriptedCommand(tick, people.map(({ id }) => id), jobIds, dungeonIds),
       scriptedBuild(tick, plots.length, zoneIds, buildings),
     ]) {
       if (command) {
@@ -510,6 +566,11 @@ export function checkRun(
     outcomes: countOutcomes(original),
     economy: countEconomy(original),
     village: countVillage(original),
+    history: {
+      archived: original.world.archive.length,
+      perks: original.world.people.reduce((sum, { perkIds }) => sum + perkIds.length, 0),
+      bestSkill: original.world.bestSkill,
+    },
     hash,
     problems,
   });
@@ -520,8 +581,9 @@ export function checkRun(
   }
   original.pause();
   original.enqueue({ type: 'setWorkPriority', value: 64 });
-  if (original.world.people.length > 0) {
-    original.enqueue({ type: 'dismiss', personId: 1 });
+  const [someone] = original.world.people;
+  if (someone) {
+    original.enqueue({ type: 'dismiss', personId: someone.id });
   }
   const save = original.exportSave();
   original.resume();

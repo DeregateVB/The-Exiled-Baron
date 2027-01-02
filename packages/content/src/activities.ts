@@ -13,6 +13,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: true,
     allowsCompany: false,
     effect: { id: 'appoint_helper' },
+    training: { 'skill.stewardship': 8 },
   },
   {
     id: 'activity.chat',
@@ -26,6 +27,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: true,
     allowsCompany: true,
     effect: null,
+    training: {},
   },
   {
     id: 'activity.construct',
@@ -39,6 +41,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: false,
     effect: { id: 'build_project' },
+    training: { 'skill.carpentry': 15, 'stat.dexterity': 4, 'stat.strength': 8 },
   },
   {
     id: 'activity.craft',
@@ -53,6 +56,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: false,
     effect: { id: 'run_recipe', kind: 'craft' },
+    training: { 'stat.dexterity': 12, 'stat.strength': 4 },
   },
   {
     id: 'activity.dismantle',
@@ -68,6 +72,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: false,
     effect: { id: 'run_recipe', kind: 'dismantle' },
+    training: { 'stat.dexterity': 8 },
   },
   {
     id: 'activity.eat',
@@ -81,6 +86,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: true,
     effect: null,
+    training: {},
   },
   {
     id: 'activity.expedition',
@@ -96,6 +102,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: false,
     effect: { id: 'be_away' },
+    training: {},
   },
   {
     id: 'activity.idle',
@@ -109,6 +116,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: true,
     effect: null,
+    training: {},
   },
   {
     id: 'activity.muster',
@@ -122,6 +130,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: false,
     effect: { id: 'join_party' },
+    training: {},
   },
   {
     id: 'activity.skim',
@@ -135,6 +144,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: false,
     effect: { id: 'skim_coins', coins: 2 },
+    training: {},
   },
   {
     id: 'activity.sleep',
@@ -148,6 +158,7 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: false,
     effect: null,
+    training: {},
   },
   {
     id: 'activity.work',
@@ -161,5 +172,6 @@ export const activities: readonly ActivityDef[] = [
     needsCompany: false,
     allowsCompany: false,
     effect: { id: 'mint_coins', coins: 1 },
+    training: { 'stat.strength': 6, 'stat.vitality': 8 },
   },
 ];

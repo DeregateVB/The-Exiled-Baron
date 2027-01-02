@@ -1,3 +1,4 @@
+import { type ArchivedPerson, DEATH_CAUSES, findHistoryProblems, knownIds } from './archive.ts';
 import {
   type Appointment,
   findLineageProblems,
@@ -6,6 +7,7 @@ import {
   MANDATE_SCOPES,
   RISK_TOLERANCES,
 } from './appointments.ts';
+import { type Milestone, MILESTONE_CODES, MILESTONES_KEPT } from './chronicle.ts';
 import type {
   AppointCommand,
   CancelBountyCommand,
@@ -39,6 +41,7 @@ import {
   type Refusal,
   type Relationship,
 } from './minds.ts';
+import { type Growth, type Progress, VALUE_MAX } from './progression.ts';
 import { SaveError } from './save-error.ts';
 import type { RngStreamName, WorldState } from './world.ts';
 
@@ -173,7 +176,38 @@ const reasons = atMost(
   ),
 );
 
+const jobId = text(/^job\./);
+const perkIds = list(text(/^perk\./));
+const giftId = nullable(text(/^gift\./));
+const progress = object<Progress>({ value: integer(1, VALUE_MAX), xp: count });
+
+const byId =
+  (pattern: RegExp, check: Check): Check =>
+  (value, path) => {
+    assertObject(value, path);
+    for (const [id, entry] of Object.entries(value)) {
+      text(pattern)(id, `${path} key "${id}"`);
+      check(entry, `${path}.${id}`);
+    }
+  };
+
+const growth: Record<keyof Growth, Check> = {
+  level: progress,
+  stats: byId(/^stat\./, progress),
+  skills: byId(/^skill\./, progress),
+  potential: integer(1, VALUE_MAX),
+  giftId,
+  giftRevealed: flag,
+  fatalReadyTick: count,
+  perkIds,
+  deeds: quantities(/^(deed|dungeon)\./),
+};
+
 const person = object<Person>({
+  ...growth,
+  joinedTick: nullable(count),
+  diedTick: nullable(count),
+  lastJobId: nullable(jobId),
   id: personId,
   alive: flag,
   name: nullable(text(/\S/)),
@@ -220,9 +254,9 @@ const expedition = object<Expedition>({
   partyIds: list(personId),
   phase: oneOf(['travel', 'delve']),
   ticksRemaining: atLeastOne,
+  omen: flag,
 });
 
-const jobId = text(/^job\./);
 const mandate: Record<keyof Mandate, Check> = {
   mandateScope: oneOf(MANDATE_SCOPES),
   budgetCap: count,
@@ -240,16 +274,7 @@ const appointment = object<Appointment>({
   appointedAtTick: count,
 });
 
-/** By item ID. */
-const byItem =
-  (check: Check): Check =>
-  (value, path) => {
-    assertObject(value, path);
-    for (const [id, entry] of Object.entries(value)) {
-      text(/^item\./)(id, `${path} key "${id}"`);
-      check(entry, `${path}.${id}`);
-    }
-  };
+const byItem = (check: Check): Check => byId(/^item\./, check);
 
 const caravanVisit = object<CaravanVisit>({
   tick: count,
@@ -282,11 +307,37 @@ const project = object<Project>({
   workTicks: atLeastOne,
 });
 
+const archivedPerson = object<ArchivedPerson>({
+  id: personId,
+  name: nullable(text(/\S/)),
+  joinedTick: nullable(count),
+  diedTick: count,
+  cause: oneOf(DEATH_CAUSES),
+  lastJobId: nullable(jobId),
+  bestSkillId: nullable(text(/^skill\./)),
+  bestSkillValue: integer(0, VALUE_MAX),
+  perkIds,
+  giftId,
+  estate: count,
+});
+
+const milestone = object<Milestone>({
+  tick: count,
+  code: oneOf(MILESTONE_CODES),
+  personId: nullable(personId),
+  contentId: nullable(text(/^(building|dungeon|event|gift|perk|skill|tier)\./)),
+  value: points,
+});
+
 const worldFields = object<WorldState>({
   seed: integer(Number.MIN_SAFE_INTEGER, Number.MAX_SAFE_INTEGER),
   tick: count,
   workPriority: integer(0, 100),
   people: ascending('id', list(person)),
+  nextPersonId: personId,
+  archive: list(archivedPerson),
+  chronicle: atMost(MILESTONES_KEPT, list(milestone)),
+  bestSkill: integer(1, VALUE_MAX),
   appointments: list(appointment),
   rng: object<Record<RngStreamName, unknown>>({
     activity: list(uint32, 4),
@@ -295,6 +346,7 @@ const worldFields = object<WorldState>({
     events: list(uint32, 4),
     expedition: list(uint32, 4),
     mind: list(uint32, 4),
+    progression: list(uint32, 4),
     talk: list(uint32, 4),
   }),
   treasury: count,
@@ -319,17 +371,17 @@ const world: Check = (value, path) => {
   worldFields(value, path);
   const { people, appointments, ...rest } = value as WorldState;
   const personIds = new Set(people.map(({ id }) => id));
+  const everKnown = knownIds({ people, archive: rest.archive });
   people.forEach((owner, index) => {
-    const others = [
-      owner.companionId,
-      ...[
-        ...owner.reasons,
-        ...(owner.lastRefusal?.reasons ?? []),
-        ...owner.memories,
-        ...owner.relationships,
-      ].map((entry) => entry.personId),
-    ];
-    if (others.some((id) => id !== null && (id === owner.id || !personIds.has(id)))) {
+    const isWrong = (known: ReadonlySet<number>, ids: readonly (number | null)[]): boolean =>
+      ids.some((id) => id !== null && (id === owner.id || !known.has(id)));
+    const present = [owner.companionId, ...owner.relationships.map((entry) => entry.personId)];
+    const remembered = [
+      ...owner.reasons,
+      ...(owner.lastRefusal?.reasons ?? []),
+      ...owner.memories,
+    ].map((entry) => entry.personId);
+    if (isWrong(personIds, present) || isWrong(everKnown, remembered)) {
       fail(`${path}.people[${index}]`, 'free of references to themselves or to unknown people');
     }
   });
@@ -340,6 +392,10 @@ const world: Check = (value, path) => {
   const [guildProblem] = findGuildProblems(rest, people, appointments);
   if (guildProblem !== undefined) {
     fail(`${path}.bounties`, `consistent with parties and people, but ${guildProblem}`);
+  }
+  const [historyProblem] = findHistoryProblems({ ...rest, people });
+  if (historyProblem !== undefined) {
+    fail(`${path}.archive`, `a sound history, but ${historyProblem}`);
   }
   const [districtProblem] = findDistrictProblems(rest);
   if (districtProblem !== undefined) {

@@ -1,6 +1,7 @@
 import { type Appointment, appointmentOf, LOYALTY_MAX } from './appointments.ts';
 import { changeFeeling, clamp, feelingFor, remember } from './minds.ts';
 import { changeLoyalty, helpersOf, personOf } from './office.ts';
+import { statOf } from './progression.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
 
@@ -90,6 +91,7 @@ function loyaltyTarget(
   const person = personOf(world, personId);
   const days = Math.floor((world.tick - appointedAtTick) / content.ticksPerDay);
   let target = BASE_LOYALTY + Math.min(days, MAX_TENURE_DAYS) + RISK_LOYALTY[riskTolerance];
+  target += statOf(content, person, 'stat.loyalty', { tick: world.tick });
   if (mandateScope !== 'self' && budgetCap === 0) {
     target += HARSH_MANDATE_LOYALTY;
   }

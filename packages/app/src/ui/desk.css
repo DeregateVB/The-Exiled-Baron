@@ -153,7 +153,8 @@ td {
 section:is(
     [aria-labelledby='guild-title'],
     [aria-labelledby='market-title'],
-    [aria-labelledby='districts-title']
+    [aria-labelledby='districts-title'],
+    [aria-labelledby='chronicle-title']
   )
   :is(h3, p, ul, ol) {
   margin: 0;
@@ -167,7 +168,8 @@ section:is(
 section:is(
     [aria-labelledby='guild-title'],
     [aria-labelledby='market-title'],
-    [aria-labelledby='districts-title']
+    [aria-labelledby='districts-title'],
+    [aria-labelledby='chronicle-title']
   )
   h3 {
   margin-top: 0.75rem;
@@ -228,11 +230,38 @@ section[aria-labelledby='districts-title'] {
   font-variant-numeric: tabular-nums;
 }
 
+#chronicle-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+
+#chronicle-filters button {
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+#chronicle-filters button[aria-pressed='true'] {
+  border-color: currentcolor;
+  font-weight: bold;
+}
+
+#chronicle,
+#departed {
+  max-height: 18rem;
+  overflow-y: auto;
+}
+
 #plot-form {
   max-width: 28rem;
 }
 
-#dungeons progress {
+#dungeons progress,
+#inspector-experience {
   display: block;
   width: 100%;
 }

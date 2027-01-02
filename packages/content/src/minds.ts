@@ -11,16 +11,29 @@ export const needs: readonly NeedDef[] = [
 
 export const traits: readonly TraitDef[] = [
   {
+    id: 'trait.bitter_mentor',
+    label: 'Bitter mentor',
+    activityScores: {},
+    warmth: -1,
+    // Shares what they know with friends, and with nobody else.
+    effects: [
+      { id: 'modify_stat', statId: 'stat.teaching', mode: 'pct', value: -100, when: { id: 'towards_stranger' } },
+      { id: 'skill_gain', percent: 15, belowValue: 999 },
+    ],
+  },
+  {
     id: 'trait.greedy',
     label: 'Greedy',
     activityScores: { 'activity.skim': 350, 'activity.muster': 150 },
     warmth: 0,
+    effects: [],
   },
   {
     id: 'trait.gruff',
     label: 'Gruff',
     activityScores: { 'activity.chat': -100 },
     warmth: -2,
+    effects: [],
   },
   {
     id: 'trait.hardworking',
@@ -32,12 +45,14 @@ export const traits: readonly TraitDef[] = [
       'activity.idle': -50,
     },
     warmth: 0,
+    effects: [],
   },
   {
     id: 'trait.hearty_eater',
     label: 'Hearty eater',
     activityScores: { 'activity.eat': 120 },
     warmth: 0,
+    effects: [],
   },
   {
     id: 'trait.lazy',
@@ -52,12 +67,22 @@ export const traits: readonly TraitDef[] = [
       'activity.sleep': 50,
     },
     warmth: 0,
+    effects: [],
+  },
+  {
+    id: 'trait.overconfident',
+    label: 'Overconfident',
+    activityScores: { 'activity.muster': 50 },
+    warmth: 0,
+    // Takes every dungeon for easier than it is.
+    effects: [{ id: 'modify_stat', statId: 'stat.nerve', mode: 'flat', value: 200, when: null }],
   },
   {
     id: 'trait.sociable',
     label: 'Sociable',
     activityScores: { 'activity.chat': 120 },
     warmth: 2,
+    effects: [],
   },
 ];
 
@@ -75,6 +100,7 @@ export const jobs: readonly JobDef[] = [
     craftTier: 300,
     dailyWage: 4,
     appoints: null,
+    training: { 'skill.smithing': 8, 'skill.tanning': 8 },
   },
   {
     id: 'job.farmhand',
@@ -84,6 +110,7 @@ export const jobs: readonly JobDef[] = [
     craftTier: 50,
     dailyWage: 2,
     appoints: null,
+    training: { 'skill.survival': 8, 'skill.tanning': 4 },
   },
   {
     id: 'job.foreman',
@@ -93,6 +120,7 @@ export const jobs: readonly JobDef[] = [
     craftTier: 100,
     dailyWage: 4,
     appoints: 'job.farmhand',
+    training: { 'skill.stewardship': 8, 'skill.teaching': 8 },
   },
   {
     id: 'job.guard',
@@ -102,6 +130,7 @@ export const jobs: readonly JobDef[] = [
     craftTier: 0,
     dailyWage: 3,
     appoints: null,
+    training: { 'skill.blade': 8, 'skill.shield': 8 },
   },
   {
     id: 'job.guard_captain',
@@ -111,6 +140,7 @@ export const jobs: readonly JobDef[] = [
     craftTier: 0,
     dailyWage: 5,
     appoints: 'job.guard',
+    training: { 'skill.shield': 8, 'skill.teaching': 8 },
   },
   {
     id: 'job.steward',
@@ -120,6 +150,7 @@ export const jobs: readonly JobDef[] = [
     craftTier: 0,
     dailyWage: 6,
     appoints: 'job.foreman',
+    training: { 'skill.appraising': 6, 'skill.stewardship': 14 },
   },
 ];
 

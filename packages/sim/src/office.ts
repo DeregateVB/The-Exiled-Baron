@@ -9,7 +9,7 @@ import {
   MAX_APPOINTMENT_DEPTH,
   removeAppointment,
 } from './appointments.ts';
-import { changeFeeling, clamp, feelingFor, type MemoryCode, type Person, remember } from './minds.ts';
+import { changeFeeling, clamp, feelingFor, FRIENDLY_FEELING, type MemoryCode, type Person, remember } from './minds.ts';
 import { nextInt } from './rng.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
@@ -23,8 +23,7 @@ const CAUGHT_LOYALTY = -10;
 /** The patron takes being robbed worse than the robber takes being caught. */
 const ROBBED_FEELING = -20;
 const CAUGHT_FEELING = -5;
-/** From this feeling on, someone is a friend. Losing a friend as a patron costs the next one loyalty. */
-export const FRIENDLY_FEELING = 15;
+/** Losing a friend as a patron costs the next one loyalty. */
 const PATRON_LOST_LOYALTY = -15;
 /** The dismissed blame a patron of their own, who did not stand up for them. */
 const DISMISSED_FEELING = -10;
