@@ -1,4 +1,4 @@
-import type { ActivityId, DungeonId, JobId, NeedId, RoutineId, TraitId } from '@exiled-baron/content';
+import type { ActivityId, DungeonId, ItemId, JobId, NeedId, RecipeId, RoutineId, TraitId } from '@exiled-baron/content';
 
 /** A need at this level is desperate. At 0 it is satisfied. */
 export const NEED_MAX = 10_000;
@@ -17,12 +17,16 @@ export const REASON_CODES = [
   'company',
   /** How a party compares with the danger of a dungeon. Above 0 it feels up to it. */
   'danger',
+  /** Whether the village lacks the goods that a recipe makes, or has too many. */
+  'demand',
   'duty',
   'injured',
   /** Little loyalty speaks for skimming, much loyalty against it. */
   'loyalty',
   /** How much risk their mandate allows. */
   'mandate',
+  /** What a recipe's goods are worth, compared with the materials. */
+  'margin',
   'need',
   'recent_ally_death',
   'recent_ally_injury',
@@ -36,6 +40,8 @@ export const REASON_CODES = [
   'recent_win',
   'reward',
   'routine',
+  /** Whether there is plenty of what a recipe uses up, or little. */
+  'supply',
   'trait',
   'work_priority',
 ] as const;
@@ -44,8 +50,16 @@ export type ReasonCode = (typeof REASON_CODES)[number];
 /** One part of the score that decided an activity. Turning it into words is the host's job. */
 export interface Reason {
   readonly code: ReasonCode;
-  /** The need, trait, job, routine or dungeon behind it. */
-  readonly contentId: NeedId | TraitId | JobId | RoutineId | DungeonId | null;
+  /** The need, trait, job, routine, dungeon, recipe or item behind it. */
+  readonly contentId:
+    | NeedId
+    | TraitId
+    | JobId
+    | RoutineId
+    | DungeonId
+    | RecipeId
+    | ItemId
+    | null;
   /** The other person it is about. */
   readonly personId: number | null;
   /** Never 0. Below 0 it spoke against the activity. */
@@ -70,6 +84,8 @@ export const MEMORY_CODES = [
   'good_talk',
   /** Were injured themselves. */
   'injured',
+  /** Wanted to finish a piece of work, but its materials were no longer there. */
+  'materials_gone',
   /** Volunteered for a bounty, but too few others did. */
   'party_not_formed',
   /** Their patron died, so they now answer to the next one up. */
@@ -119,6 +135,8 @@ export interface Person {
   alive: boolean;
   /** Null until the next tick assigns one, and for the dead. */
   activityId: ActivityId | null;
+  /** What they are making or taking apart. Null during any other activity. */
+  recipeId: RecipeId | null;
   /** 0 while they are on an expedition, which counts for the whole party. */
   ticksRemaining: number;
   /** Who the current activity is shared with. That person may be doing something else. */

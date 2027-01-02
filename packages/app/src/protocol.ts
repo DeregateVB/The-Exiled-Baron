@@ -4,13 +4,17 @@ import type {
   ItemId,
   JobId,
   NeedId,
+  RecipeId,
   RoutineId,
   TraitId,
 } from '@exiled-baron/content';
 import type {
   Appointment,
+  CaravanVisit,
   Command,
   CommandRejection,
+  CraftOption,
+  EconomyReport,
   ExpeditionPhase,
   ExpeditionReport,
   Memory,
@@ -87,8 +91,19 @@ export interface Snapshot {
   readonly dungeonPressure: Readonly<Record<DungeonId, number>>;
   /** Open and active ones, oldest first. */
   readonly bounties: readonly BountySnapshot[];
+  readonly market: MarketSnapshot;
   /** The person chosen with `inspect`. */
   readonly inspected: PersonDetail | null;
+}
+
+export interface MarketSnapshot {
+  /** Coins per unit. */
+  readonly prices: Readonly<Record<ItemId, number>>;
+  /** Earlier prices, oldest first. */
+  readonly history: Readonly<Record<ItemId, readonly number[]>>;
+  readonly nextCaravanTick: number;
+  /** Null before the first one. */
+  readonly lastVisit: CaravanVisit | null;
 }
 
 export interface BountySnapshot {
@@ -111,6 +126,8 @@ export interface PersonSnapshot {
   readonly injured: boolean;
   /** Null before the first tick, and for the dead. */
   readonly activityId: ActivityId | null;
+  /** What they are making or taking apart. */
+  readonly recipeId: RecipeId | null;
   /** Null if they hold no role. */
   readonly jobId: JobId | null;
 }
@@ -133,6 +150,8 @@ export interface PersonDetail {
   readonly injuredTicks: number;
   /** Why they did not take a bounty when they last could have. */
   readonly lastRefusal: Readonly<Refusal> | null;
+  /** Every recipe, and what keeps them from it now. Empty for the dead. */
+  readonly crafting: readonly CraftOption[];
   readonly appointment: Readonly<Appointment> | null;
   /** From their own patron up to the one the player appointed. */
   readonly patrons: readonly Readonly<Appointment>[];
@@ -153,6 +172,8 @@ export type SimEvent =
   | { readonly type: 'commandRejected'; readonly command: Command; readonly reason: CommandRejection }
   /** A party left or came home. */
   | { readonly type: 'expedition'; readonly report: ExpeditionReport }
+  /** Someone finished or failed a recipe, or the caravan came. */
+  | { readonly type: 'economy'; readonly report: EconomyReport }
   | {
       readonly type: 'activityChanged';
       readonly tick: number;

@@ -1,10 +1,13 @@
 import type { ContentPack } from '@exiled-baron/content';
 import { applyCommand, checkCommand, type Command, type LoggedCommand } from './commands.ts';
+import { craftBlock, type CraftOption, type EconomyReport } from './crafting.ts';
 import { runExpeditions } from './expedition-system.ts';
 import type { ExpeditionReport } from './guild.ts';
 import { hashState } from './hash.ts';
+import { runMarket } from './market-system.ts';
 import { runMindSystem } from './mind-system.ts';
 import { runNeedsSystem } from './needs-system.ts';
+import { personOf } from './office.ts';
 import { runPayday } from './payday-system.ts';
 import { decodeSave, dropRemovedContent, encodeSave, type SaveRepair } from './save.ts';
 import { arrangeContent, type SimContent } from './sim-content.ts';
@@ -31,6 +34,7 @@ export class Simulation {
   readonly #content: SimContent;
   readonly #log: LoggedCommand[] = [];
   readonly #reports: ExpeditionReport[] = [];
+  readonly #economyReports: EconomyReport[] = [];
   #pending: Command[];
   #paused: boolean;
   #leftoverMs = 0;
@@ -75,6 +79,20 @@ export class Simulation {
   /** Every departure and return since this simulation started or was loaded. For the host only. */
   get expeditionReports(): readonly ExpeditionReport[] {
     return this.#reports;
+  }
+
+  /** Every finished or failed piece of work and caravan visit, under the same rules. */
+  get economyReports(): readonly EconomyReport[] {
+    return this.#economyReports;
+  }
+
+  /** Which recipes this person could start now, and why not the others. For the host only. */
+  craftOptions(personId: number): CraftOption[] {
+    const person = personOf(this.#world, personId);
+    return this.#content.recipes.map((recipe) => ({
+      recipeId: recipe.id,
+      blockedBy: craftBlock(this.#world, this.#content, person, recipe),
+    }));
   }
 
   pause(): void {
@@ -138,10 +156,14 @@ export class Simulation {
     const report = (entry: ExpeditionReport): void => {
       this.#reports.push(entry);
     };
+    const reportEconomy = (entry: EconomyReport): void => {
+      this.#economyReports.push(entry);
+    };
     runPayday(world, this.#content);
     runNeedsSystem(world, this.#content);
     runExpeditions(world, this.#content, report);
-    runMindSystem(world, this.#content, report);
+    runMindSystem(world, this.#content, report, reportEconomy);
+    runMarket(world, this.#content, reportEconomy);
     world.tick += 1;
   }
 }

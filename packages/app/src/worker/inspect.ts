@@ -1,8 +1,12 @@
-import { type Appointment, appointmentOf, type WorldState } from '@exiled-baron/sim';
+import { type Appointment, appointmentOf, type CraftOption, type WorldState } from '@exiled-baron/sim';
 import type { PersonDetail } from '../protocol.ts';
 
 /** A copy of everything the inspector shows about one person. Null if there is no such person. */
-export function inspectPerson(world: Readonly<WorldState>, personId: number): PersonDetail | null {
+export function inspectPerson(
+  world: Readonly<WorldState>,
+  personId: number,
+  craftOptions: (personId: number) => CraftOption[],
+): PersonDetail | null {
   const person = world.people.find(({ id }) => id === personId);
   if (!person) {
     return null;
@@ -32,6 +36,7 @@ export function inspectPerson(world: Readonly<WorldState>, personId: number): Pe
     purse,
     injuredTicks,
     lastRefusal,
+    crafting: person.alive ? craftOptions(personId) : [],
     appointment,
     patrons,
     appointeeIds: appointments

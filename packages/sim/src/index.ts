@@ -25,6 +25,7 @@ export {
   type SetWorkPriorityCommand,
   type UpdateMandateCommand,
 } from './commands.ts';
+export type { CraftBlock, CraftOption, EconomyReport } from './crafting.ts';
 export { SAFE_VILLAGE_SIZE } from './expedition-system.ts';
 export {
   type Bounty,
@@ -36,6 +37,12 @@ export {
   findGuildProblems,
   MAX_PARTY_SIZE,
 } from './guild.ts';
+export {
+  type CaravanVisit,
+  highestPrice,
+  lowestPrice,
+  PRICE_SAMPLES_KEPT,
+} from './market.ts';
 export { SAVE_VERSION } from './migrations.ts';
 export {
   FEELING_MAX,

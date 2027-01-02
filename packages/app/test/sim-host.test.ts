@@ -382,3 +382,38 @@ describe('bounties', () => {
     expect(events('expedition')).toEqual([]);
   });
 });
+
+describe('the market', () => {
+  it('is in every snapshot, and news of crafts and caravans arrives once, in order', () => {
+    const stock = { 'item.hide': 20, 'item.iron_blade': 4 };
+    const simulation = new Simulation({ ...newWorld, treasury: 100, stock });
+    host.run(simulation, 'new');
+    expect(latest().market).toMatchObject({
+      prices: { 'item.hide': 2, 'item.iron_blade': 30 },
+      history: { 'item.hide': [2] },
+      nextCaravanTick: 2400,
+      lastVisit: null,
+    });
+    wakeAfter(1000, 245);
+    const news = events('economy').map(({ report }) => report);
+    expect(news).toEqual(simulation.economyReports);
+    expect(new Set(news.map(({ type }) => type))).toEqual(new Set(['crafted', 'caravan']));
+    expect(latest().market).toEqual({
+      prices: simulation.world.marketPrice,
+      history: simulation.world.priceHistory,
+      nextCaravanTick: 4800,
+      lastVisit: simulation.world.lastCaravanVisit,
+    });
+  });
+
+  it('tells the inspector what someone could make', () => {
+    host.run(new Simulation({ ...newWorld, stock: { 'item.hide': 20 } }), 'new');
+    host.receive({ type: 'inspect', personId: 3 });
+    expect(latest().inspected?.crafting).toEqual([
+      { recipeId: 'recipe.dismantle_blade', blockedBy: 'wrong_job' },
+      { recipeId: 'recipe.forge_blade', blockedBy: 'wrong_job' },
+      { recipeId: 'recipe.smelt_ingot', blockedBy: 'no_materials' },
+      { recipeId: 'recipe.tan_leather', blockedBy: null },
+    ]);
+  });
+});

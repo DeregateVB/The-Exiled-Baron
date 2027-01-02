@@ -6,6 +6,7 @@ import type { Formatter } from './format.ts';
 import { GuildBoard } from './guild-board.ts';
 import { Inspector } from './inspector.ts';
 import type { InspectorText } from './inspector-text.ts';
+import { MarketBoard } from './market-board.ts';
 import { OfficeControls } from './office-controls.ts';
 
 const TICKER_LENGTH = 8;
@@ -46,6 +47,7 @@ export class Desk {
   readonly #inspector = new Inspector();
   readonly #office: OfficeControls;
   readonly #guild: GuildBoard;
+  readonly #market: MarketBoard;
   readonly #actions: DeskActions;
   readonly #rows = new Map<number, PersonRow>();
   #started = false;
@@ -55,6 +57,7 @@ export class Desk {
     this.#actions = actions;
     this.#office = new OfficeControls(content, actions.command);
     this.#guild = new GuildBoard(content, actions.command);
+    this.#market = new MarketBoard(content);
     this.#toggle.addEventListener('click', () => {
       if (this.#paused) {
         actions.play();
@@ -152,6 +155,7 @@ export class Desk {
     const alive = snapshot.people.find(({ id }) => id === inspectedId)?.alive;
     this.#office.show(snapshot.inspected, alive);
     this.#guild.show(snapshot, format);
+    this.#market.show(snapshot, format);
   }
 
   /** Important news outlasts everyday news, which would otherwise push it out within seconds. */

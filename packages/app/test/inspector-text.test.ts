@@ -54,11 +54,16 @@ const berta: PersonDetail = {
   purse: 1,
   injuredTicks: 0,
   lastRefusal: null,
+  crafting: [
+    { recipeId: 'recipe.forge_blade', blockedBy: 'wrong_job' },
+    { recipeId: 'recipe.smelt_ingot', blockedBy: 'no_materials' },
+    { recipeId: 'recipe.tan_leather', blockedBy: null },
+  ],
   appointment: foreman,
   patrons: [steward],
   appointeeIds: [3, 4],
 };
-const row = { id: 2, name: 'Berta', alive: true, injured: false, activityId: 'activity.chat', jobId: 'job.foreman' } as const;
+const row = { id: 2, name: 'Berta', alive: true, injured: false, activityId: 'activity.chat', recipeId: null, jobId: 'job.foreman' } as const;
 
 describe('inspector text', () => {
   it('describes a person in full', () => {
@@ -67,6 +72,11 @@ describe('inspector text', () => {
       activity: 'Chatting with Hob',
       reasons: ['+255 Need: Company', '\u2212100 Trait: Gruff'],
       refusal: [],
+      crafting: [
+        'Forging a blade: not part of their job',
+        'Smelting an ingot: materials are missing',
+        'Tanning leather: can start',
+      ],
       needs: ['Company: 50%', 'Food: 100%', 'Rest: 0%'],
       character: ['Traits: Gruff, Hardworking', 'Routine: Village day'],
       office: [
@@ -97,21 +107,28 @@ describe('inspector text', () => {
       purse: 0,
       injuredTicks: 0,
       lastRefusal: null,
+      crafting: [{ recipeId: 'recipe.tan_leather', blockedBy: 'wrong_job' }],
       appointment: null,
       patrons: [],
       appointeeIds: [],
     };
-    expect(describePerson(blank, { id: 11, name: null, alive: true, injured: false, activityId: null, jobId: null })).toEqual({
+    expect(describePerson(blank, { id: 11, name: null, alive: true, injured: false, activityId: null, recipeId: null, jobId: null })).toEqual({
       name: 'Person 11',
       activity: 'Arriving',
       reasons: ['No reasons recorded before the next decision'],
       refusal: [],
+      crafting: ['Their job does not include crafting'],
       needs: ['Company: 0%', 'Food: 0%', 'Rest: 0%'],
       character: ['Traits: none', 'Routine: none'],
       office: ['Holds no role'],
       relationships: ['Has not got to know anyone yet'],
       memories: ['Nothing worth remembering yet'],
     });
+  });
+
+  it('names what someone is making', () => {
+    const crafting = { ...row, activityId: 'activity.craft', recipeId: 'recipe.tan_leather' } as const;
+    expect(describePerson({ ...berta, companionId: null }, crafting).activity).toBe('Crafting: Tanning leather');
   });
 
   it('shows injuries and why a bounty was refused', () => {
@@ -142,6 +159,7 @@ describe('inspector text', () => {
   it('shows the dead with what they remembered last', () => {
     const dead: PersonDetail = {
       ...berta,
+      crafting: [],
       companionId: null,
       reasons: [],
       memories: [{ tick: 754, code: 'died', personId: null }],
@@ -149,9 +167,10 @@ describe('inspector text', () => {
       patrons: [],
       appointeeIds: [],
     };
-    expect(describePerson(dead, { ...row, alive: false, activityId: null, jobId: null })).toMatchObject({
+    expect(describePerson(dead, { ...row, alive: false, activityId: null, recipeId: null, jobId: null })).toMatchObject({
       activity: 'Dead',
       reasons: ['None any more'],
+      crafting: [],
       office: ['Holds no role', 'Purse: 1 coin'],
       memories: ['1:15 Died on an expedition'],
     });
@@ -160,6 +179,8 @@ describe('inspector text', () => {
   it.each<[Partial<Reason>, string]>([
     [{ code: 'allegiance' }, '+5 Loyal to you'],
     [{ code: 'allegiance', personId: 1, points: -5 }, '\u22125 Little loyalty to Osric'],
+    [{ code: 'demand', contentId: 'item.leather' }, '+5 The village lacks Leather'],
+    [{ code: 'demand', contentId: 'item.hide', points: -5 }, '\u22125 The village has plenty of Hide'],
     [{ code: 'danger', contentId: 'dungeon.thornwald_cellar' }, '+5 Feels up to Thornwald Cellar'],
     [{ code: 'injured', points: -5 }, '\u22125 Is injured'],
     [{ code: 'recent_ally_death', personId: 8, points: -5 }, '\u22125 Mourns Hob'],
@@ -174,12 +195,16 @@ describe('inspector text', () => {
     [{ code: 'duty', contentId: 'job.guard' }, '+5 Duty as Guard'],
     [{ code: 'loyalty' }, '+5 Little loyalty to you'],
     [{ code: 'loyalty', personId: 1, points: -5 }, '\u22125 Loyal to Osric'],
+    [{ code: 'margin', contentId: 'recipe.tan_leather' }, '+5 Tanning leather adds value at today\u2019s prices'],
+    [{ code: 'margin', contentId: 'recipe.gone', points: -5 }, '\u22125 recipe.gone loses value at today\u2019s prices'],
     [{ code: 'mandate' }, '+5 Bold mandate'],
     [{ code: 'mandate', points: -5 }, '\u22125 Cautious mandate'],
     [{ code: 'recent_caught', points: -5 }, '\u22125 Was caught skimming recently'],
     [{ code: 'recent_quarrel', personId: 8 }, '+5 Quarrelled with Hob recently'],
     [{ code: 'recent_talk', personId: 8 }, '+5 Talked with Hob recently'],
     [{ code: 'routine', contentId: 'routine.night_watch' }, '+5 Routine: Night watch'],
+    [{ code: 'supply', contentId: 'item.hide' }, '+5 There is plenty of Hide to use'],
+    [{ code: 'supply', contentId: 'item.hide', points: -5 }, '\u22125 There is little Hide to use'],
     [{ code: 'work_priority' }, '+5 Your work priority'],
     [{ code: 'trait', contentId: 'trait.gone' }, '+5 Trait: trait.gone'],
   ])('puts %o into words', (part, text) => {
@@ -197,6 +222,7 @@ describe('inspector text', () => {
     [{ code: 'expedition_won' }, 'Won an expedition'],
     [{ code: 'friend_injured', personId: 8 }, 'Hob was injured on an expedition'],
     [{ code: 'injured' }, 'Was injured on an expedition'],
+    [{ code: 'materials_gone' }, 'Ran out of materials at the last moment'],
     [{ code: 'party_not_formed' }, 'Volunteered, but no party formed'],
     [{ code: 'patron_died', personId: 1 }, 'Osric died and is no longer their patron'],
     [{ code: 'skimmed', personId: 1 }, 'Skimmed coins from Osric'],

@@ -139,6 +139,34 @@ describe('state rules', () => {
       damagePerson({ activityId: 'activity.expedition', companionId: null }),
       'person 1 does activity.expedition, which does not fit their party',
     ],
+    ['a price above its ceiling', (w) => (w.marketPrice['item.hide'] = 5), 'price of item.hide is 5'],
+    ['a past price of nothing', (w) => w.priceHistory['item.hide']?.push(0), 'past price of item.hide is 0'],
+    ['a price of an unknown item', (w) => (w.marketPrice['item.gone'] = 1), 'price refers to unknown item item.gone'],
+    [
+      'too long a history',
+      (w) => (w.priceHistory['item.hide'] = Array<number>(25).fill(2)),
+      '25 prices of item.hide are kept',
+    ],
+    ['caravan coins from nowhere', (w) => (w.caravanReserve = 9), '59 coins are held but 50 were issued'],
+    [
+      'a caravan in debt',
+      (w) => {
+        w.caravanReserve = -1;
+        w.moneyIssued -= 1;
+      },
+      'the caravan holds -1 coins',
+    ],
+    ['a caravan that is late', (w) => (w.nextCaravanTick = 0), 'the caravan is overdue since tick 0'],
+    [
+      'a recipe without crafting',
+      damagePerson({ recipeId: 'recipe.tan_leather' }),
+      'with the recipe recipe.tan_leather',
+    ],
+    [
+      'crafting nothing',
+      damagePerson({ activityId: 'activity.craft', companionId: null }),
+      'person 1 does activity.craft with the recipe null',
+    ],
     ['a negative injury', damagePerson({ injuredTicks: -1 }), 'person 1 is injured for -1 ticks'],
     ['a missing patron', ({ appointments }) => appointments.shift(), 'who holds no role'],
     [
@@ -172,6 +200,8 @@ describe('a checked run', () => {
     expect(Object.values(result.outcomes).reduce((sum, count) => sum + count, 0)).toBeGreaterThan(2);
     expect(result.outcomes.success).toBeGreaterThan(0);
     expect(result.living).toBeGreaterThanOrEqual(5);
+    expect(result.economy.crafted).toBeGreaterThan(0);
+    expect(result.economy.caravans).toBe(1);
   });
 
   it('passes for the real simulation and applies commands along the way', () => {

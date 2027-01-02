@@ -28,6 +28,35 @@ export const activities: readonly ActivityDef[] = [
     effect: null,
   },
   {
+    id: 'activity.craft',
+    label: 'Crafting',
+    // Never used: the recipe says how long it takes.
+    minTicks: 1,
+    maxTicks: 1,
+    baseScore: 50,
+    workPriorityScore: 300,
+    injuredScore: -300,
+    relief: {},
+    needsCompany: false,
+    allowsCompany: false,
+    effect: { id: 'run_recipe', kind: 'craft' },
+  },
+  {
+    id: 'activity.dismantle',
+    label: 'Dismantling',
+    // Never used: the recipe says how long it takes.
+    minTicks: 1,
+    maxTicks: 1,
+    // Only worth it when there are more finished goods than anyone wants.
+    baseScore: -350,
+    workPriorityScore: 300,
+    injuredScore: -300,
+    relief: {},
+    needsCompany: false,
+    allowsCompany: false,
+    effect: { id: 'run_recipe', kind: 'dismantle' },
+  },
+  {
     id: 'activity.eat',
     label: 'Eating',
     minTicks: 30,

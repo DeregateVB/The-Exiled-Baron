@@ -57,7 +57,7 @@ export const fixtureContent = {
       effect: null,
     },
   ],
-  items: [{ id: 'item.turnip', label: 'Turnip' }],
+  items: [{ id: 'item.turnip', label: 'Turnip', basePrice: 4, tier: 1, targetStock: 5 }],
   needs: [
     { id: 'need.sleep', label: 'Sleep', risePerTick: 200 },
     { id: 'need.talk', label: 'Talk', risePerTick: 150 },
@@ -72,6 +72,7 @@ export const fixtureContent = {
       label: 'Chief',
       activityScores: { 'activity.toil': 40 },
       readiness: 20,
+      craftTier: 300,
       dailyWage: 5,
       appoints: 'job.helper',
     },
@@ -80,6 +81,7 @@ export const fixtureContent = {
       label: 'Helper',
       activityScores: { 'activity.toil': 30 },
       readiness: 5,
+      craftTier: 50,
       dailyWage: 3,
       appoints: 'job.helper',
     },
@@ -95,6 +97,19 @@ export const fixtureContent = {
     },
   ],
   dungeons: [],
+  recipes: [],
+  caravan: {
+    // So rare that only tests about it ever see it.
+    intervalTicks: 1_000_000,
+    goodsPerVisit: 1,
+    buys: [],
+    sells: [],
+    buyPercent: 80,
+    sellPercent: 125,
+    maxQuantity: 3,
+    reserve: 40,
+    maxTreasuryPercent: 25,
+  },
   cast: [
     {
       id: 'cast.ann',
@@ -198,7 +213,7 @@ export const guildContent: ContentPack = {
       effect: { id: 'be_away' },
     },
   ],
-  items: [...fixtureContent.items, { id: 'item.bone', label: 'Bone' }],
+  items: [...fixtureContent.items, { id: 'item.bone', label: 'Bone', basePrice: 2, tier: 1, targetStock: 5 }],
   traits: [
     ...fixtureContent.traits,
     { id: 'trait.bold', label: 'Bold', activityScores: { 'activity.wait': 5000 }, warmth: 0 },
@@ -230,3 +245,72 @@ export function runTicks(simulation: Simulation, ticks: number): void {
     simulation.advance(MS_PER_TICK);
   }
 }
+
+const recipeActivity = {
+  minTicks: 1,
+  maxTicks: 1,
+  baseScore: 2000,
+  workPriorityScore: 0,
+  injuredScore: -3000,
+  relief: {},
+  needsCompany: false,
+  allowsCompany: false,
+} as const;
+
+/** The same village, where helpers cook whenever they can, and a caravan comes by twice a day. */
+export const marketContent: ContentPack = {
+  ...fixtureContent,
+  activities: [
+    ...fixtureContent.activities,
+    {
+      ...recipeActivity,
+      id: 'activity.cook',
+      label: 'Cook',
+      effect: { id: 'run_recipe', kind: 'craft' },
+    },
+    {
+      ...recipeActivity,
+      id: 'activity.strain',
+      label: 'Strain',
+      baseScore: -500,
+      effect: { id: 'run_recipe', kind: 'dismantle' },
+    },
+  ],
+  items: [
+    { id: 'item.soup', label: 'Soup', basePrice: 20, tier: 40, targetStock: 2 },
+    { id: 'item.turnip', label: 'Turnip', basePrice: 4, tier: 1, targetStock: 6 },
+  ],
+  recipes: [
+    {
+      id: 'recipe.soup',
+      label: 'Cooking soup',
+      kind: 'craft',
+      inputs: [{ itemId: 'item.turnip', quantity: 3 }],
+      outputs: [{ itemId: 'item.soup', quantity: 1 }],
+      workTicks: 10,
+      jobIds: ['job.helper'],
+      minTier: 40,
+    },
+    {
+      id: 'recipe.strain_soup',
+      label: 'Straining soup',
+      kind: 'dismantle',
+      inputs: [{ itemId: 'item.soup', quantity: 1 }],
+      outputs: [{ itemId: 'item.turnip', quantity: 1 }],
+      workTicks: 5,
+      jobIds: ['job.chief'],
+      minTier: 200,
+    },
+  ],
+  caravan: {
+    intervalTicks: 50,
+    goodsPerVisit: 2,
+    buys: ['item.soup', 'item.turnip'],
+    sells: ['item.turnip'],
+    buyPercent: 80,
+    sellPercent: 125,
+    maxQuantity: 3,
+    reserve: 40,
+    maxTreasuryPercent: 25,
+  },
+};
