@@ -10,8 +10,12 @@ import {
   removeAppointment,
 } from './appointments.ts';
 import { changeFeeling, clamp, feelingFor, FRIENDLY_FEELING, type MemoryCode, type Person, remember } from './minds.ts';
+import { cancelProject } from './projects.ts';
 import { nextInt } from './rng.ts';
 import type { SimContent } from './sim-content.ts';
+import { effectsWith, placeEffects, sumOf } from './building-effects.ts';
+import { chronicle } from './chronicle.ts';
+import type { DistrictReport } from './district.ts';
 import type { WorldState } from './world.ts';
 
 const STARTING_LOYALTY = 50;
@@ -54,12 +58,14 @@ export function appoint(
 
 /**
  * Takes someone's job away, also when they die. Whoever they appointed moves up to the next patron, and
- * everyone concerned remembers it. The chain of office is sound again afterwards.
+ * everyone concerned remembers it. Works they were in charge of stop, and what was not spent on them
+ * comes back. The chain of office is sound again afterwards.
  */
 export function endAppointment(
   world: WorldState,
   personId: number,
   why: Extract<MemoryCode, 'dismissed' | 'role_ended' | 'died'>,
+  report: (entry: DistrictReport) => void = () => undefined,
 ): void {
   const { appointments, tick } = world;
   const removed = appointmentOf(appointments, personId);
@@ -68,6 +74,12 @@ export function endAppointment(
   }
   const helpers = helpersOf(appointments, personId);
   removeAppointment(appointments, personId);
+  for (const project of world.projects.filter(({ overseerId }) => overseerId === personId)) {
+    const { plotId, buildingId } = project;
+    cancelProject(world, project);
+    chronicle(world, 'works_stopped', { personId, contentId: buildingId, value: plotId });
+    report({ type: 'worksStopped', tick, plotId, buildingId, personId });
+  }
 
   const person = personOf(world, personId);
   const patronId = removed.appointedById;
@@ -141,7 +153,12 @@ export function skimmableCoins(
 }
 
 /** Moves coins from the treasury to the person's purse, unless it is noticed. Then they stay. */
-export function finishSkimming(world: WorldState, person: Person, coins: number): void {
+export function finishSkimming(
+  world: WorldState,
+  content: SimContent,
+  person: Person,
+  coins: number,
+): void {
   const { tick } = world;
   const holder = appointmentOf(world.appointments, person.id);
   const taken = holder ? skimmableCoins(world, holder, coins) : 0;
@@ -149,14 +166,16 @@ export function finishSkimming(world: WorldState, person: Person, coins: number)
     return;
   }
   const patronId = holder.appointedById;
-  if (nextInt(world.rng.audit, 1, 100) > CAUGHT_PERCENT[holder.riskTolerance]) {
+  const audits = effectsWith(placeEffects(world, content), 'strict_audit');
+  const caughtPercent = CAUGHT_PERCENT[holder.riskTolerance] + sumOf(audits, ({ percent }) => percent);
+  if (nextInt(world.rng.audit, 1, 100) > caughtPercent) {
     world.treasury -= taken;
     holder.budgetSpent += taken;
     person.purse += taken;
     remember(person, { tick, code: 'skimmed', personId: patronId });
     return;
   }
-  changeLoyalty(holder, CAUGHT_LOYALTY);
+  changeLoyalty(holder, CAUGHT_LOYALTY + sumOf(audits, ({ loyalty }) => loyalty));
   remember(person, { tick, code: 'caught_skimming', personId: patronId });
   if (patronId !== null) {
     const patron = personOf(world, patronId);

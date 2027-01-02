@@ -58,6 +58,8 @@ export function createInspectorText(
       ...content.gifts,
       ...content.perks,
       ...content.skills,
+      ...content.buildings,
+      ...content.modules,
     ].map(({ id, label }) => [id, label]),
   );
   // Content may have changed since; then the ID still says something.
@@ -97,6 +99,8 @@ export function createInspectorText(
           : `${label(contentId)} loses value at today\u2019s prices`;
       case 'need':
         return `Need: ${label(contentId)}`;
+      case 'place':
+        return points > 0 ? `${label(contentId)} makes it appealing` : `${label(contentId)} makes it unappealing`;
       case 'recent_ally_death':
         return `Mourns ${other}`;
       case 'recent_ally_injury':
@@ -138,6 +142,7 @@ export function createInspectorText(
       ally_died: `Lost ${other} on an expedition`,
       appointed: `Appointed by ${other}`,
       arrived: 'Came to live here',
+      brawl_injury: `Was injured in the ring by ${other}`,
       caught_skimming: `Caught skimming by ${other}`,
       died: 'Died on an expedition',
       dismissed: `Dismissed by ${other}`,

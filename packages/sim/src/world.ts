@@ -17,6 +17,8 @@ export const RNG_STREAMS = [
   'activity',
   /** Whether skimming is noticed. */
   'audit',
+  /** What buildings and modules do now and then. */
+  'buildings',
   /** What the caravan is interested in. */
   'caravan',
   /** What happens to the village, and who arrives. */
@@ -127,6 +129,7 @@ export function createWorld({
   const rng = {
     activity: createRngStream(seed, 'activity'),
     audit: createRngStream(seed, 'audit'),
+    buildings: createRngStream(seed, 'buildings'),
     caravan: createRngStream(seed, 'caravan'),
     events: createRngStream(seed, 'events'),
     expedition: createRngStream(seed, 'expedition'),

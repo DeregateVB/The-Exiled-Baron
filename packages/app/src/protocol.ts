@@ -5,6 +5,7 @@ import type {
   GiftId,
   ItemId,
   JobId,
+  ModuleId,
   NeedId,
   PerkId,
   RecipeId,
@@ -29,12 +30,14 @@ import type {
   ExpeditionReport,
   Memory,
   Milestone,
+  ProjectKind,
   Progress,
   Reason,
   Refusal,
   Relationship,
   SaveErrorReason,
   SkippedBackup,
+  WorksOption,
 } from '@exiled-baron/sim';
 
 /**
@@ -141,6 +144,14 @@ export interface PlotSnapshot {
   readonly y: number;
   readonly zoneId: ZoneId | null;
   readonly buildingId: BuildingId | null;
+  readonly level: number;
+  readonly moduleIds: readonly ModuleId[];
+  /** From 0 to 100. */
+  readonly wear: number;
+  /** Coins per day, with its modules. */
+  readonly upkeep: number;
+  /** What could be done to the building, and who could take charge. */
+  readonly works: readonly WorksOption[];
   /** The plots that a road or river leads to. */
   readonly roadTo: readonly number[];
   readonly riverTo: readonly number[];
@@ -152,7 +163,11 @@ export interface PlotSnapshot {
 
 export interface ProjectSnapshot {
   readonly plotId: number;
+  readonly kind: ProjectKind;
   readonly buildingId: BuildingId;
+  readonly moduleId: ModuleId | null;
+  /** Who is in charge. Null for a new building. */
+  readonly overseerId: number | null;
   readonly workDone: number;
   readonly workTicks: number;
 }

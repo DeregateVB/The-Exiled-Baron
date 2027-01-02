@@ -16,11 +16,13 @@ import type {
   DismissCommand,
   PostBountyCommand,
   QueueBuildCommand,
+  QueueModuleCommand,
+  QueueUpgradeCommand,
   SetWorkPriorityCommand,
   SetZoneCommand,
   UpdateMandateCommand,
 } from './commands.ts';
-import { findDistrictProblems, type Plot, type Project } from './district.ts';
+import { findDistrictProblems, type Plot, type Project, PROJECT_KINDS } from './district.ts';
 import {
   type Bounty,
   type Expedition,
@@ -169,7 +171,7 @@ const reasons = atMost(
   list(
     object<Reason>({
       code: oneOf(REASON_CODES),
-      contentId: nullable(text(/^(need|trait|job|routine|dungeon|recipe|item)\./)),
+      contentId: nullable(text(/^(need|trait|job|routine|dungeon|recipe|item|building|module)\./)),
       personId: nullable(personId),
       points,
     }),
@@ -287,6 +289,7 @@ const caravanVisit = object<CaravanVisit>({
 const plotId = atLeastOne;
 const zoneId = text(/^zone\./);
 const buildingId = text(/^building\./);
+const moduleId = text(/^module\./);
 
 const plot = object<Plot>({
   id: plotId,
@@ -295,14 +298,18 @@ const plot = object<Plot>({
   zoneId: nullable(zoneId),
   buildingId: nullable(buildingId),
   level: atLeastOne,
-  moduleIds: list(text(/^module\./)),
+  moduleIds: list(moduleId),
+  wear: count,
   roadTo: list(plotId),
   riverTo: list(plotId),
 });
 
 const project = object<Project>({
   plotId,
+  kind: oneOf(PROJECT_KINDS),
   buildingId,
+  moduleId: nullable(moduleId),
+  overseerId: nullable(personId),
   coins: count,
   goods: byItem(atLeastOne),
   workDone: count,
@@ -327,7 +334,7 @@ const milestone = object<Milestone>({
   tick: count,
   code: oneOf(MILESTONE_CODES),
   personId: nullable(personId),
-  contentId: nullable(text(/^(building|dungeon|event|gift|perk|skill|tier)\./)),
+  contentId: nullable(text(/^(building|dungeon|event|gift|module|perk|skill|tier)\./)),
   value: points,
 });
 
@@ -344,6 +351,7 @@ const worldFields = object<WorldState>({
   rng: object<Record<RngStreamName, unknown>>({
     activity: list(uint32, 4),
     audit: list(uint32, 4),
+    buildings: list(uint32, 4),
     caravan: list(uint32, 4),
     events: list(uint32, 4),
     expedition: list(uint32, 4),
@@ -399,7 +407,7 @@ const world: Check = (value, path) => {
   if (historyProblem !== undefined) {
     fail(`${path}.archive`, `a sound history, but ${historyProblem}`);
   }
-  const [districtProblem] = findDistrictProblems(rest);
+  const [districtProblem] = findDistrictProblems({ ...rest, appointments });
   if (districtProblem !== undefined) {
     fail(`${path}.plots`, `a sound village, but ${districtProblem}`);
   }
@@ -426,6 +434,13 @@ const commands: Record<Command['type'], Check> = {
   cancelBounty: object<CancelBountyCommand>({ type: oneOf(['cancelBounty']), bountyId }),
   setZone: object<SetZoneCommand>({ type: oneOf(['setZone']), plotId, zoneId }),
   queueBuild: object<QueueBuildCommand>({ type: oneOf(['queueBuild']), plotId, buildingId }),
+  queueUpgrade: object<QueueUpgradeCommand>({ type: oneOf(['queueUpgrade']), plotId, personId }),
+  queueModule: object<QueueModuleCommand>({
+    type: oneOf(['queueModule']),
+    plotId,
+    moduleId,
+    personId,
+  }),
   cancelBuild: object<CancelBuildCommand>({ type: oneOf(['cancelBuild']), plotId }),
 };
 

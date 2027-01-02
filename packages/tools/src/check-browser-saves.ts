@@ -5,7 +5,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Response } from '../../app/src/protocol.ts';
 import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
 
-/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3), 7 (version 4), 8 (version 5), 9 (version 6) and 10 (version 7). */
+/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3), 7 (version 4), 8 (version 5), 9 (version 6), 10 (version 7) and 11 (version 8). */
 const oldSave = (version: number): URL =>
   new URL(`../../sim/test/fixtures/save-v${version}.json`, import.meta.url);
 
@@ -33,8 +33,10 @@ export async function checkSaves(browser: Browser, url: string, report: Report):
     checkVersion5Save,
     checkVersion6Save,
     checkVersion7Save,
+    checkVersion8Save,
     checkMarket,
     checkDistricts,
+    checkWorks,
     checkHandOver,
     checkCrashedTab,
     checkHungTab,
@@ -298,6 +300,139 @@ async function checkVersion7Save(context: BrowserContext, url: string, report: R
   );
 }
 
+/** Buildings from before there was upkeep are in good repair, and the work in progress goes on. */
+async function checkVersion8Save(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await continueOldSave(context, url, report, 8);
+  const districts = page.getByRole('region', { name: 'Districts' });
+  await districts.getByText('Watchtower on plot 3: 5% done').waitFor();
+  await districts.getByRole('button', { name: /^12 / }).click();
+  await districts.getByText('No upkeep').waitFor();
+  await districts.getByText(/^Modules: none \(0 of \d+ slots?\)$/).waitFor();
+  const { tick, village } = await latestSnapshot(page);
+  // Two orders were waiting in that save.
+  await page.getByText('Paused, 2 orders take effect when you press Play').waitFor();
+  await page.locator('#toggle').click();
+  await waitForTick(page, tick + 100);
+  await pause(page);
+  const end = await worldHash(page);
+  const save = await readFile(oldSave(8), 'utf8');
+  const inNode = replay({ save, content }, await appliedCommands(page), end.tick);
+  report(
+    inNode.hash() === end.hash && village.plots.every(({ wear, level }) => wear === 0 && level === 1),
+    `works: a version 8 save keeps its buildings in good repair, node=${inNode.hash()} chromium=${end.hash}`,
+  );
+}
+
+const TAVERN_PLOT = 11;
+
+/** Orders a module that is refused and an upgrade through the page, cancels it, then plays the moment one is done. */
+async function checkWorks(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const { orderable, nearlyDone } = withTavern(await readFile(oldSave(8), 'utf8'));
+  const page = await openTab(context, url);
+  await waitForTick(page, 10);
+  await pause(page);
+  await importSave(page, orderable);
+  await waitForReady(page, 2);
+  const districts = page.getByRole('region', { name: 'Districts' });
+  const treasuryBefore = (await latestSnapshot(page)).treasury;
+  await districts.getByRole('button', { name: new RegExp(`^${TAVERN_PLOT} `) }).click();
+  await districts.getByText('Level 1 of 5').waitFor();
+  const order = districts.getByRole('button', { name: 'Order works' });
+  const pit = content.modules.find(({ id }) => id === 'module.brawl_pit')?.label ?? '';
+  const label = (await districts.locator('#works-kind').locator('option').allTextContents()).find((text) =>
+    text.startsWith(pit),
+  );
+  await districts.locator('#works-kind').selectOption(label ?? '');
+  await districts.getByText(/^Gerold may still spend \d+ coins? today, and this costs 25\./).waitFor();
+  await districts.getByLabel('In charge').locator('option', { hasText: 'Gerold' }).waitFor({ state: 'attached' });
+  await order.click();
+  await districts.locator('#works-kind').selectOption({ index: 0 });
+  await districts.getByText('Osric would take charge.').waitFor();
+  await order.click();
+  await page.locator('#toggle').click();
+  await districts.getByText(/^Next level of Wayfarer's Tavern on plot 11: \d+% done, Osric in charge/).waitFor();
+  await districts.getByText('Not possible: there are works on that building already.').waitFor();
+  await districts.getByRole('button', { name: 'Cancel works' }).click();
+  await districts.getByText('Nothing is being built').waitFor();
+  await pause(page);
+  const commands = await appliedCommands(page);
+  const rejections = (await responses(page)).flatMap((response) =>
+    response.type === 'event' && response.event.type === 'commandRejected' ? [response.event.reason] : [],
+  );
+  const { treasury } = await latestSnapshot(page);
+  const end = await worldHash(page);
+  const inNode = replay({ save: orderable, content }, commands, end.tick);
+  report(
+    inNode.hash() === end.hash &&
+      treasury === inNode.world.treasury &&
+      treasury >= treasuryBefore - 1 &&
+      rejections.join() === 'over_budget_cap',
+    `works: an upgrade ordered and cancelled, a module refused (${rejections.join()}), node=${inNode.hash()} chromium=${end.hash}`,
+  );
+
+  await importSave(page, nearlyDone);
+  await waitForReady(page, 3);
+  await page.locator('#toggle').click();
+  await page.locator('#ticker').getByText("Wayfarer's Tavern on plot 11 reached level 2").waitFor();
+  await pause(page);
+  const reached = await worldHash(page);
+  const again = replay({ save: nearlyDone, content }, [], reached.tick);
+  const tavern = (await latestSnapshot(page)).village.plots.find(({ id }) => id === TAVERN_PLOT);
+  report(
+    again.hash() === reached.hash && tavern?.level === 2,
+    `works: a tavern reaches level 2, node=${again.hash()} chromium=${reached.hash}`,
+  );
+}
+
+/** Builds a tavern and plays until the steward could raise it, and then until shortly before that is done. */
+function withTavern(save: string): { orderable: string; nearlyDone: string } {
+  const LEAD_WORK = 20;
+  const MAX_TICKS = 100_000;
+  const simulation = new Simulation({ save, content });
+  simulation.resume();
+  const { world } = simulation;
+  const lastTick = world.tick + MAX_TICKS;
+  const playUntil = (isReached: () => boolean, each: () => void = () => undefined): void => {
+    while (!isReached()) {
+      if (world.tick > lastTick) {
+        throw new Error('The tavern is never raised');
+      }
+      each();
+      simulation.advance(MS_PER_TICK);
+    }
+  };
+  const tavern = world.plots.find(({ id }) => id === TAVERN_PLOT);
+  const canRaise = (): boolean =>
+    tavern?.buildingId != null &&
+    simulation.worksOptions(tavern).some(
+      ({ moduleId, candidates }) => moduleId === null && candidates.some(({ blockedBy }) => blockedBy === null),
+    );
+  const fundGuild = (): void => {
+    if (world.tick % 50 === 0 && world.bounties.length === 0 && world.treasury >= 80) {
+      simulation.enqueue({ type: 'postBounty', dungeonId: 'dungeon.thornwald_cellar', reward: 20, minPartySize: 1 });
+    }
+  };
+  simulation.enqueue({ type: 'setZone', plotId: TAVERN_PLOT, zoneId: 'zone.market' });
+  simulation.enqueue({ type: 'updateMandate', personId: 1, mandateScope: 'village', budgetCap: 90, riskTolerance: 1 });
+  playUntil(() => world.projects.length === 0 && world.treasury >= 60);
+  // Refused as long as there is not enough leather.
+  playUntil(
+    () => world.projects.length > 0,
+    () => {
+      if (world.tick % 50 === 0) {
+        simulation.enqueue({ type: 'queueBuild', plotId: TAVERN_PLOT, buildingId: 'building.tavern' });
+      }
+      fundGuild();
+    },
+  );
+  playUntil(canRaise, fundGuild);
+  const orderable = simulation.exportSave();
+  simulation.enqueue({ type: 'queueUpgrade', plotId: TAVERN_PLOT, personId: 1 });
+  simulation.advance(MS_PER_TICK);
+  playUntil(() => world.projects.every(({ workDone, workTicks }) => workDone >= workTicks - LEAD_WORK));
+  return { orderable, nearlyDone: simulation.exportSave() };
+}
+
 /** Orders buildings through the page, then plays the moments in which one is finished and someone arrives. */
 async function checkDistricts(context: BrowserContext, url: string, report: Report): Promise<void> {
   const save = await readFile(oldSave(3), 'utf8');
@@ -327,7 +462,7 @@ async function checkDistricts(context: BrowserContext, url: string, report: Repo
   await page.getByText('Paused, 6 orders take effect when you press Play').waitFor();
   await page.locator('#toggle').click();
   await districts.getByText('Cottage on plot 9: 0% done, waiting its turn').waitFor();
-  await districts.getByRole('button', { name: 'Cancel build' }).click();
+  await districts.getByRole('button', { name: 'Cancel works' }).click();
   await districts.getByText('Cottage on plot 9').waitFor({ state: 'detached' });
   await pause(page);
   const { treasury, village } = await latestSnapshot(page);

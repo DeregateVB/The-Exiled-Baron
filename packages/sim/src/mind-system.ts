@@ -1,6 +1,7 @@
 import type { ActivityDef, ActivityId, ActivityScores, RecipeDef } from '@exiled-baron/content';
 import { appointmentOf } from './appointments.ts';
 import { weighBounty } from './bounty-reasons.ts';
+import { drillsFor, lessonsOf, type PlacedEffect, placeEffects } from './building-effects.ts';
 import { weighBuilding } from './construction.ts';
 import { craftBlock, craftTicks, type EconomyReport, finishRecipe, weighRecipe } from './crafting.ts';
 import { type Bounty, expeditionFor, isAway, type Report, stopWaiting, volunteer } from './guild.ts';
@@ -46,6 +47,7 @@ export function runMindSystem(
   report: Report,
   reportEconomy: (entry: EconomyReport) => void,
 ): void {
+  const placed = placeEffects(world, content);
   for (const person of world.people) {
     // Someone may also leave during this loop, when the last volunteer completes their party.
     if (!person.alive || isAway(world, person.id)) {
@@ -55,8 +57,8 @@ export function runMindSystem(
       person.ticksRemaining -= 1;
     }
     if (person.ticksRemaining === 0) {
-      finishActivity(world, content, person, reportEconomy);
-      startActivity(world, content, person, report);
+      finishActivity(world, content, person, placed, reportEconomy);
+      startActivity(world, content, person, placed, report);
     }
   }
 }
@@ -65,6 +67,7 @@ function finishActivity(
   world: WorldState,
   content: SimContent,
   person: Person,
+  placed: readonly PlacedEffect[],
   reportEconomy: (entry: EconomyReport) => void,
 ): void {
   const companion = world.people.find(({ id, alive }) => id === person.companionId && alive);
@@ -77,7 +80,7 @@ function finishActivity(
     case 'mint_coins':
       world.treasury += effect.coins;
       world.moneyIssued += effect.coins;
-      finishShift(world, content, person, fellows);
+      finishShift(world, content, person, fellows, placed);
       break;
     case 'appoint_helper':
       if (companion) {
@@ -85,7 +88,7 @@ function finishActivity(
       }
       break;
     case 'skim_coins':
-      finishSkimming(world, person, effect.coins);
+      finishSkimming(world, content, person, effect.coins);
       break;
     case 'join_party':
       stopWaiting(world, person.id);
@@ -111,10 +114,14 @@ function finishShift(
   content: SimContent,
   person: Person,
   fellows: readonly Person[],
+  placed: readonly PlacedEffect[],
 ): void {
   const jobId = appointmentOf(world.appointments, person.id)?.jobId;
   const job = jobId === undefined ? undefined : content.jobById.get(jobId);
   train(world, content, person, job?.training ?? {}, fellows);
+  for (const drill of drillsFor(world, placed, person)) {
+    train(world, content, person, lessonsOf(drill, person), fellows);
+  }
   countDeed(world, content, person, 'deed.shifts');
 }
 
@@ -122,9 +129,10 @@ function startActivity(
   world: WorldState,
   content: SimContent,
   person: Person,
+  placed: readonly PlacedEffect[],
   report: Report,
 ): void {
-  const options = listOptions(world, content, person);
+  const options = listOptions(world, content, person, placed);
   const chosen = choose(world, options);
   const { activity, companion, bounty, recipe, reasons } = chosen;
   person.activityId = activity.id;
@@ -181,7 +189,12 @@ function choose(world: WorldState, options: readonly Option[]): Option {
 }
 
 /** In a fixed order: by activity ID, then by the ID of the other person, the bounty or the recipe. */
-function listOptions(world: WorldState, content: SimContent, person: Person): Option[] {
+function listOptions(
+  world: WorldState,
+  content: SimContent,
+  person: Person,
+  placed: readonly PlacedEffect[],
+): Option[] {
   const option = (
     activity: ActivityDef,
     companion: Person | null,
@@ -189,10 +202,10 @@ function listOptions(world: WorldState, content: SimContent, person: Person): Op
     recipe: RecipeDef | null = null,
     extra: readonly Reason[] = [],
   ): Option => {
-    const reasons = weigh(world, content, person, activity, companion);
+    const reasons = weigh(world, content, person, activity, companion, placed);
     reasons.push(...extra);
     if (bounty) {
-      reasons.push(...weighBounty(world, content, person, bounty));
+      reasons.push(...weighBounty(world, content, person, bounty, placed));
     }
     if (recipe) {
       reasons.push(...weighRecipe(world, content, recipe));
@@ -257,6 +270,7 @@ function weigh(
   person: Person,
   activity: ActivityDef,
   companion: Person | null,
+  placed: readonly PlacedEffect[],
 ): Reason[] {
   const reasons: Reason[] = [];
   const add = (
@@ -292,6 +306,11 @@ function weigh(
   addScore('duty', job, job?.activityScores);
   const routine = person.routineId === null ? undefined : content.routineById.get(person.routineId);
   addScore('routine', routine, routine && routineScores(routine, world.tick, content.ticksPerDay));
+  for (const { sourceId, effect: from } of placed) {
+    if (from.id === 'activity_scores') {
+      add('place', from.scores[activity.id] ?? 0, sourceId);
+    }
+  }
 
   const { effect } = activity;
   if (appointment && (effect?.id === 'appoint_helper' || effect?.id === 'skim_coins')) {

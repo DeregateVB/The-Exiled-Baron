@@ -3,16 +3,6 @@ import type { BuildingId, PlannedDef } from '../types.ts';
 /** Buildings that cannot be ordered yet. Deferred ones belong to the late era of hovercraft. */
 export const plannedBuildings: readonly PlannedDef<BuildingId>[] = [
   {
-    id: 'building.dismantle_yard',
-    label: 'Dismantle Yard',
-    branch: 'Craft / Salvage',
-    minRank: 35,
-    status: 'planned',
-    effect: 'Breaks down looted gear, carcasses, and ruined equipment into raw inputs for reuse.',
-    tradeOff: 'Produces foul waste/noise; careless sorting destroys rare affixes or unique components.',
-    notes: 'Pairs with `job.dismantler` and `job.quartermaster`.',
-  },
-  {
     id: 'building.caravan_depot',
     label: 'Caravan Depot',
     branch: 'Trade / Routes',
@@ -223,16 +213,6 @@ export const plannedBuildings: readonly PlannedDef<BuildingId>[] = [
     notes: 'Primary station for `job.archivist` and Chain of Office history.',
   },
   {
-    id: 'building.barracks',
-    label: 'Guard Barracks',
-    branch: 'Civic / Safety',
-    minRank: 50,
-    status: 'planned',
-    effect: 'Houses town guards, weapons racks, and shift schedules for patrols and gate watches.',
-    tradeOff: 'Crowded bunks breed cliques and brawls; unpaid arrears risk mutiny or desertion.',
-    notes: 'Primary station for `job.guard_captain` and `job.guard`.',
-  },
-  {
     id: 'building.courthouse',
     label: "Magistrate's Hall",
     branch: 'Civic / Law',
@@ -271,16 +251,6 @@ export const plannedBuildings: readonly PlannedDef<BuildingId>[] = [
     effect: 'Consolidates bulk ore, ingots, timber, and salvage before `job.quartermaster` allocation.',
     tradeOff: 'Bottlenecks deliveries if understaffed; miscounted crates hide chronic skimming.',
     notes: 'Bridges `building.dismantle_yard`, `building.smithy`, and trade.',
-  },
-  {
-    id: 'building.tavern',
-    label: "Wayfarer's Tavern",
-    branch: 'Civic / Social',
-    minRank: 25,
-    status: 'planned',
-    effect: 'Circulates rumors, hosts party recruitment, and lets exhausted locals blow off steam.',
-    tradeOff: 'Amplifies feuds, gambling debt, and tavern brawls; drunk guards miss night alarms.',
-    notes: 'Key social hub for relationship shifts and recruitment.',
   },
   {
     id: 'building.foundry',

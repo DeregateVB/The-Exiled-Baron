@@ -1,6 +1,83 @@
-import type { ModuleDef } from './types.ts';
+import type { Heat, ModuleDef, ModulePlay, ModuleId } from './types.ts';
 
-/** Parts that fit into the slots of buildings. Nothing installs them yet, and their effects are only described. */
+const NO_HEAT: Heat = { landValue: 0, noise: 0, hazard: 0 };
+
+/** The numbers of the modules that are `active`. First guesses, like those of the buildings. */
+const play = {
+  'module.brawl_pit': {
+    skillId: 'skill.blade',
+    minSkill: 15,
+    appeal: { 'trait.gruff': 20, 'trait.lazy': -60, 'trait.overconfident': 40 },
+    coinCost: 25,
+    stockCost: [{ itemId: 'item.leather', quantity: 1 }],
+    workTicks: 400,
+    upkeep: 1,
+    heat: { landValue: 0, noise: 4, hazard: 0 },
+    effects: [{ id: 'settle_quarrels', feelingPercent: 50, injuryPercent: 10, injuredTicks: 600 }],
+    about: 'Quarrels do half the harm to friendships, but one in ten injures someone.',
+  },
+  'module.cell_bars': {
+    skillId: 'skill.shield',
+    minSkill: 20,
+    // Who wants a cell waiting for themselves?
+    appeal: { 'trait.greedy': -80, 'trait.gruff': 30, 'trait.lazy': -60 },
+    coinCost: 30,
+    stockCost: [{ itemId: 'item.iron_ingot', quantity: 2 }],
+    workTicks: 500,
+    upkeep: 2,
+    heat: { landValue: -2, noise: 0, hazard: -2 },
+    effects: [{ id: 'strict_audit', percent: 20, loyalty: -10 }],
+    about: 'Skimming is noticed more often, but whoever is caught loses twice the loyalty.',
+  },
+  'module.slag_chute': {
+    skillId: 'skill.carpentry',
+    minSkill: 20,
+    appeal: { 'trait.hardworking': 20, 'trait.lazy': -60 },
+    coinCost: 20,
+    stockCost: [{ itemId: 'item.iron_ingot', quantity: 1 }],
+    workTicks: 400,
+    upkeep: 1,
+    heat: { landValue: -2, noise: 4, hazard: 6 },
+    effects: [
+      { id: 'extra_output', recipeId: 'recipe.smelt_ingot', itemId: 'item.rough_ore', quantity: 1, percent: 25 },
+    ],
+    about: 'One in four smelted ingots gives a rough ore back, but dust makes the area more dangerous.',
+  },
+  'module.training_dummies': {
+    skillId: 'skill.shield',
+    minSkill: 15,
+    appeal: { 'trait.bitter_mentor': -80, 'trait.lazy': -60, 'trait.overconfident': -40 },
+    coinCost: 20,
+    stockCost: [{ itemId: 'item.leather', quantity: 1 }],
+    workTicks: 300,
+    upkeep: 1,
+    heat: { landValue: 0, noise: 4, hazard: 0 },
+    effects: [
+      {
+        id: 'drill',
+        jobIds: ['job.guard', 'job.guard_captain'],
+        training: { 'skill.blade': 6, 'skill.shield': 6 },
+        belowValue: 30,
+        unguidedNerve: 100,
+      },
+    ],
+    about: 'Novice guards learn from every shift, but overrate themselves while nobody here is Trained in what they drill.',
+  },
+  'module.watch_lantern': {
+    skillId: 'skill.shield',
+    minSkill: 10,
+    appeal: { 'trait.greedy': -30, 'trait.lazy': -60 },
+    coinCost: 15,
+    stockCost: [{ itemId: 'item.iron_ingot', quantity: 1 }],
+    workTicks: 300,
+    upkeep: 2,
+    heat: NO_HEAT,
+    effects: [{ id: 'vigilance', points: 1 }],
+    about: 'Poachers take one unit less, but oil costs as much as the tavern itself.',
+  },
+} as const satisfies Record<ModuleId, ModulePlay>;
+
+/** Parts that fit into the slots of buildings. Of those that are not `active`, the effects are only described. */
 export const modules: readonly ModuleDef[] = [
   {
     id: 'module.hearth_bellows',
@@ -12,6 +89,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Unlocks higher heat tiers for dragon-scale, mithril, or deep-ore forging.',
     tradeOff: 'Raises fuel burn and soot/noise heat around the workshop.',
     notes: 'Lets Bram or a successor push past starter ironwork.',
+    play: null,
   },
   {
     id: 'module.apprentice_bench',
@@ -34,6 +112,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Adds a mentorship seat so novices gain skill faster alongside a veteran.',
     tradeOff: 'Splits veteran attention, slowing masterwork output and raising mistake risk.',
     notes: 'Supports generational teaching before a veteran retires.',
+    play: null,
   },
   {
     id: 'module.lockbox_ledger',
@@ -45,6 +124,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Exposes inventory variance and skimming trails faster in the inspector.',
     tradeOff: 'Slows checkout/dispatch slightly; resented by ambitious or corrupt staff.',
     notes: 'Counters `skimmed` memory events and hidden losses.',
+    play: null,
   },
   {
     id: 'module.private_study',
@@ -56,6 +136,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Holds sealed maps, rumour sheets, and guest chairs to retain external contacts.',
     tradeOff: 'Draws spies and burglary attempts; contacts stay tied to the occupant.',
     notes: 'Reinforces veteran broker value vs. novice replacements.',
+    play: null,
   },
   {
     id: 'module.bunk_partition',
@@ -67,6 +148,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Cuts nighttime brawls, theft, and sleeplessness among rival roommates.',
     tradeOff: 'Reduces total bed count per floor and traps damp/heat in tight rooms.',
     notes: 'Softens dorm drama when the town needs reliable rest.',
+    play: null,
   },
   {
     id: 'module.cold_cellar',
@@ -78,6 +160,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Extends shelf life of monster glands, raw hides, and seasonal meat/grain.',
     tradeOff: 'High salt/maintenance draw; if neglected, spoilage hits the whole batch.',
     notes: 'Prevents rotting drops in the kill -> dismantle -> craft chain.',
+    play: null,
   },
   {
     id: 'module.ward_plinth',
@@ -89,6 +172,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Traps fume leaks, volatile discharges, and minor curses before they spill out.',
     tradeOff: 'Drains rare reagents/cores each cycle; cracked plinths trigger sudden bursts.',
     notes: 'Ties into hazard heat and arcane failure modes.',
+    play: null,
   },
   {
     id: 'module.triage_alcove',
@@ -100,6 +184,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Separates fevers and blight cases from ordinary wound recovery beds.',
     tradeOff: 'Ties up extra herbs and staff hours; patients feel isolated and anxious.',
     notes: 'Buffers plague or Undercroft spillover events.',
+    play: null,
   },
   {
     id: 'module.notice_board',
@@ -111,6 +196,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Flags outdated rumours and posts confirmed monster weaknesses to parties.',
     tradeOff: 'Slows bounty turnover while clerks verify returns; bad scouts poison the board.',
     notes: 'Links to unreliable maps and unknown monsters.',
+    play: null,
   },
   {
     id: 'module.relic_case',
@@ -122,6 +208,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Preserves named heirlooms and boss trophies while broadcasting lineage prestige.',
     tradeOff: 'Acts as a magnet for master thieves and incites bitter inheritance feuds.',
     notes: 'Gives masterworks a physical, high-stakes slot.',
+    play: null,
   },
   {
     id: 'module.watch_bell',
@@ -133,6 +220,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Broadcasts omen and raid alerts across adjacent districts immediately.',
     tradeOff: 'False alarms from jumpy guards tank town morale and halt craft queues.',
     notes: 'Connects frontier threats to village-wide reaction.',
+    play: null,
   },
   {
     id: 'module.patron_shrine',
@@ -163,6 +251,7 @@ export const modules: readonly ModuleDef[] = [
     effect: "Reflects the occupant's chosen deity or ancestor, shifting morale and omen luck.",
     tradeOff: 'Sparks tension when rival faiths or zealous clergy share the same block.',
     notes: 'Brings gods, blessings, and curses into daily life.',
+    play: null,
   },
   {
     id: 'module.quench_trough',
@@ -174,6 +263,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Hardens high-tier steel blades and cuts brittle-fracture failures on long runs.',
     tradeOff: 'Heavy water draw; dirty troughs warp rare commissions silently.',
     notes: 'Upgrades steel & dragon-scale forging reliability.',
+    play: null,
   },
   {
     id: 'module.slag_chute',
@@ -181,10 +271,11 @@ export const modules: readonly ModuleDef[] = [
     attachesTo: ['building.foundry', 'building.dismantle_yard'],
     installedBy: ['job.foreman', 'job.dismantler'],
     otherInstallers: [],
-    status: 'planned',
+    status: 'active',
     effect: 'Reclaims stray metal flakes and usable ash from heavy smelting shifts.',
     tradeOff: 'Raises dust/soot heat and clogs easily if understaffed.',
     notes: 'Feeds small raw-input trickle back into craft chains.',
+    play: play['module.slag_chute'],
   },
   {
     id: 'module.tanning_drum',
@@ -196,6 +287,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Processes bulk hides evenly, lowering spoiled-batch rates on monster leathers.',
     tradeOff: 'Loud vibration and foul runoff drag down adjacent housing value.',
     notes: 'Pairs with `building.butchery` hide output.',
+    play: null,
   },
   {
     id: 'module.fume_hood',
@@ -207,6 +299,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Vents toxic vapors and smoke upward, trimming worker blindings and lung scars.',
     tradeOff: 'Sends soot onto downwind roofs, sparking neighbor complaints.',
     notes: 'Mitigates hazard heat in dense `zone.guild_craft`.',
+    play: null,
   },
   {
     id: 'module.gem_loupe_desk',
@@ -218,6 +311,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Catches hairline cracks, fake stones, and hidden curses before socket setting.',
     tradeOff: 'Slows throughput and exposes embarrassing forgeries sold by brokers.',
     notes: 'Protects unique/socketed commission quality.',
+    play: null,
   },
   {
     id: 'module.rune_anvil',
@@ -229,6 +323,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Stabilizes delicate rune carvings on weapons and containment wards.',
     tradeOff: 'Drains monster cores faster; misfires scar the bench itself.',
     notes: 'Later-tier V2 arcane-craft hook.',
+    play: null,
   },
   {
     id: 'module.bidding_balcony',
@@ -240,6 +335,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Lets wealthy patrons and rival brokers bid anonymously on rare heirlooms.',
     tradeOff: 'Inflates price swings and hides colluding buyer rings.',
     notes: 'Amplifies economic drama around unique drops.',
+    play: null,
   },
   {
     id: 'module.contract_seal',
@@ -251,6 +347,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Binds bulk caravan and bounty contracts with enforceable default penalties.',
     tradeOff: 'Rigid terms trigger bitter feuds when weather delays honest drivers.',
     notes: 'Supports multi-town contract reliability.',
+    play: null,
   },
   {
     id: 'module.escort_bunk',
@@ -262,6 +359,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Keeps hired escorts rested and ready at the wagon yard for dawn departures.',
     tradeOff: 'Extra ration/wage drain; bored guards gamble and brawl in the yard.',
     notes: 'Improves escort readiness without flat speed buffs.',
+    play: null,
   },
   {
     id: 'module.weigh_bridge',
@@ -273,6 +371,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Catches overloaded or under-declared crates slipping past manifests.',
     tradeOff: 'Creates long wagon queues that sour merchant patience.',
     notes: 'Counters smuggling and cargo-skimming.',
+    play: null,
   },
   {
     id: 'module.rumor_ledger',
@@ -284,6 +383,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Cross-references tavern gossip against trade and faction events to flag lies.',
     tradeOff: 'Biased keepers plant subtle fabrications that poison appointments.',
     notes: 'Turns gossip into structured intel vs. sabotage.',
+    play: null,
   },
   {
     id: 'module.duel_boundary',
@@ -295,6 +395,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Enforces formal duel rules, limiting lethal blows while recording titles cleanly.',
     tradeOff: 'Hot-headed rivals ignore whistles, still triggering scars or exile vows.',
     notes: 'Keeps grudge-settling watchable and chronicle-safe.',
+    play: null,
   },
   {
     id: 'module.training_dummies',
@@ -302,10 +403,11 @@ export const modules: readonly ModuleDef[] = [
     attachesTo: ['building.barracks', 'building.guild_hall'],
     installedBy: ['job.trainer', 'job.guard_captain'],
     otherInstallers: [],
-    status: 'planned',
+    status: 'active',
     effect: 'Lets novices drill footwork safely before risking real expedition injuries.',
     tradeOff: 'Builds bad habits if veterans never step in to correct form.',
     notes: 'Smooths early 1–29 -> 30–79 progression.',
+    play: play['module.training_dummies'],
   },
   {
     id: 'module.map_table',
@@ -317,6 +419,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Pins confirmed road hazards, beast trails, and outdated scouting regions.',
     tradeOff: 'Unmarked shifts in monster tides turn trusted maps into death traps.',
     notes: 'Makes scout accuracy visibly matter.',
+    play: null,
   },
   {
     id: 'module.rescue_hoist',
@@ -328,6 +431,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Speeds emergency extractions from collapsed shafts or upper dungeon camps.',
     tradeOff: 'Worn ropes snap under heavy loads, worsening rescue disasters.',
     notes: 'Pairs with `building.undercroft_wellhead` camps.',
+    play: null,
   },
   {
     id: 'module.seal_buttress',
@@ -339,6 +443,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Slows breach erosion when upper Undercroft floors are neglected.',
     tradeOff: 'High iron/stone upkeep; cracked braces fail loudly during omens.',
     notes: 'Gives dungeon pressure a physical maintenance sink.',
+    play: null,
   },
   {
     id: 'module.camp_brazier',
@@ -350,6 +455,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Warms safe underground camps every 10 floors without drawing foul air.',
     tradeOff: 'Rare oil/fuel sink; dark camps spike terror and desertion.',
     notes: 'Supports deep-delve safe camp upkeep.',
+    play: null,
   },
   {
     id: 'module.herb_dryer',
@@ -361,6 +467,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Preserves seasonal medicinal herbs and monster glands through winter freezes.',
     tradeOff: 'Damp rooms mold whole batches overnight if neglected.',
     notes: 'Smooths seasonal healing stock swings.',
+    play: null,
   },
   {
     id: 'module.memorial_wall',
@@ -372,6 +479,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Lists fallen heroes and mentors to anchor town morale and lineage pride.',
     tradeOff: 'Missing names or vandalized stone spark unrest and haunting rumours.',
     notes: 'Visualizes compact archive memory in-world.',
+    play: null,
   },
   {
     id: 'module.stall_partition',
@@ -383,6 +491,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Separates aggressive mounts and spirit beasts to stop kennel maulings.',
     tradeOff: 'Eats floor capacity and requires heavier repair timber.',
     notes: 'Supports companion/mount safety.',
+    play: null,
   },
   {
     id: 'module.pawn_cage',
@@ -394,6 +503,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Secures hocked heirlooms and minted scrip against casual burglary.',
     tradeOff: 'Attracts master thieves; locked disputes freeze family gear for years.',
     notes: 'Escalates debt-repo drama safely.',
+    play: null,
   },
   {
     id: 'module.stage_banners',
@@ -405,6 +515,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Broadcasts patron prestige and recent victories during seasonal tournaments.',
     tradeOff: 'Rival houses take slights personally, sparking petty sabotage.',
     notes: 'Fuels LN faction vanity and festivals.',
+    play: null,
   },
   {
     id: 'module.blood_basin',
@@ -416,6 +527,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Channels high-cost resurrection rites with clearer curse/debt tracking.',
     tradeOff: 'Outrages strict temples and draws witch-hunter rumors.',
     notes: 'Anchors taboo survival mechanics.',
+    play: null,
   },
   {
     id: 'module.retinue_bunks',
@@ -427,6 +539,7 @@ export const modules: readonly ModuleDef[] = [
     effect: "Quarters a noble patron's personal guards inside estate walls.",
     tradeOff: 'Deepens rival power centers capable of blocking Crown tax sweeps.',
     notes: 'Political friction hook for later realms.',
+    play: null,
   },
   {
     id: 'module.charter_vault',
@@ -438,6 +551,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Keeps daughter-town tax records synced for cleaner regional LOD unfolding.',
     tradeOff: 'Locked or doctored chests hide growing arrears until audits hit.',
     notes: 'Keeps expansion honest across long saves.',
+    play: null,
   },
   {
     id: 'module.hover_skirt_bay',
@@ -449,6 +563,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Stores spare leather/composite skirts for quick turnarounds after rough flights.',
     tradeOff: 'Ties up high-grade leather needed by armor smiths.',
     notes: 'Late-era hovercraft upkeep hook.',
+    play: null,
   },
   {
     id: 'module.fuel_baffle',
@@ -460,6 +575,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Dampens accidental ignition inside volatile crystal-dust fuel stores.',
     tradeOff: 'High copper/stone cost and slower refueling cycles.',
     notes: 'Reduces hover-district catastrophe risk.',
+    play: null,
   },
   {
     id: 'module.cargo_net_rig',
@@ -471,6 +587,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Stops heavy ore crates and monster carcasses from shifting during river hops.',
     tradeOff: 'Over-tightened nets crush fragile alchemical jars or relics.',
     notes: 'Pairs with `craft.hauler_hover`.',
+    play: null,
   },
   {
     id: 'module.wind_sock_array',
@@ -482,6 +599,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Flags micro-gusts early so light courier skiffs hold launch during bad fronts.',
     tradeOff: 'Over-cautious stalls delay urgent price sheets and rescues.',
     notes: 'Pairs with `craft.skiff_hover`.',
+    play: null,
   },
   {
     id: 'module.med_sled_cradle',
@@ -493,6 +611,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Keeps critically wounded survivors stable during bumpy med-evac flights.',
     tradeOff: 'Drops cargo weight cap to zero extra gear, forcing abandoned loot.',
     notes: 'Pairs with `craft.rescue_hover`.',
+    play: null,
   },
   {
     id: 'module.court_rail',
@@ -504,6 +623,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Opens trials to citizens so rulings carry public weight and deter casual skimming.',
     tradeOff: 'Mob pressure can intimidate weak judges into scapegoating innocents.',
     notes: 'Anchors scandal/theft adjudication drama.',
+    play: null,
   },
   {
     id: 'module.cell_bars',
@@ -511,10 +631,11 @@ export const modules: readonly ModuleDef[] = [
     attachesTo: ['building.courthouse', 'building.barracks'],
     installedBy: ['job.guard_captain', 'job.marshal'],
     otherInstallers: [],
-    status: 'planned',
+    status: 'active',
     effect: 'Detains caught thieves, spies, and brawlers pending fines or exile decisions.',
     tradeOff: 'Guard upkeep drain; overcrowded cells spark jailbreaks or unrest.',
     notes: 'Connects crime catches to actual consequences.',
+    play: play['module.cell_bars'],
   },
   {
     id: 'module.treasury_cage',
@@ -526,6 +647,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Forces two-person tallies on tax sweeps and escrow payouts.',
     tradeOff: 'Slows urgent bounty posting and grates on proud department heads.',
     notes: 'Direct friction against `skimmed` losses.',
+    play: null,
   },
   {
     id: 'module.guild_banner',
@@ -537,6 +659,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Signals active cliques and mentoring lines so rookies know who runs the room.',
     tradeOff: 'Deepens rival splits and scares off lone newcomers.',
     notes: 'Visualizes LN party politics inside the guild.',
+    play: null,
   },
   {
     id: 'module.notice_shutter',
@@ -548,6 +671,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Halts rookie sign-ups during severe omens or escalated boss tides.',
     tradeOff: 'Stalls town income and pushes desperate fighters into illegal runs.',
     notes: 'Safety gate with social backlash.',
+    play: null,
   },
   {
     id: 'module.hearth_stone',
@@ -559,6 +683,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Cuts winter firewood burn and cold-snap sickness across crowded housing blocks.',
     tradeOff: 'Heavy stone cost upfront; poor chimneys fill rooms with soot.',
     notes: 'Everyday quality-of-life housing upgrade.',
+    play: null,
   },
   {
     id: 'module.roof_thatch_tar',
@@ -580,6 +705,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Stops storm leaks that ruin grain, bedding, and stored household tools.',
     tradeOff: 'Flammable in dry summers when forge sparks drift over.',
     notes: 'Pairs with hazard-heat fire checks.',
+    play: null,
   },
   {
     id: 'module.cellar_hatch',
@@ -591,6 +717,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Gives families and brokers emergency food/coin stashes during raids or tax sweeps.',
     tradeOff: 'Tempts tax evasion and hoarding during real town shortages.',
     notes: 'Adds household autonomy against Crown policy.',
+    play: null,
   },
   {
     id: 'module.shutter_bars',
@@ -602,6 +729,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Deters opportunistic burglars and night rioters on high-value blocks.',
     tradeOff: 'Blocks natural light/air and raises neighborhood paranoia.',
     notes: 'Physical response to rising crime heat.',
+    play: null,
   },
   {
     id: 'module.watch_horn',
@@ -613,6 +741,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Pulls nearby beat guards together quickly during brawls or poaching chases.',
     tradeOff: 'Leaves distant streets unguarded while everyone converges on noise.',
     notes: 'Tactical guard-coverage trade-off.',
+    play: null,
   },
   {
     id: 'module.arrow_slit',
@@ -624,6 +753,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Lets small garrisons repel probes and bandit scouts with fewer injuries.',
     tradeOff: 'Narrow sightlines leave blind spots right beneath the wall base.',
     notes: 'Core fortification upgrade without flat bonuses.',
+    play: null,
   },
   {
     id: 'module.gate_portcullis',
@@ -635,6 +765,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Seals choke points instantly during monster surges or smuggling dashes.',
     tradeOff: 'Trapping panicked wagons inside wrecks trade flow and morale.',
     notes: 'High-drama gate control lever.',
+    play: null,
   },
   {
     id: 'module.road_cobble',
@@ -646,6 +777,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Cuts mud bogging and axle snaps on heavy ore and grain runs.',
     tradeOff: 'Heavy stone sink; smooth roads also speed rival raids and armies.',
     notes: 'Upgrades logistics speed with security risk.',
+    play: null,
   },
   {
     id: 'module.dock_fender',
@@ -657,6 +789,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Shields piers and moored skiffs from spring ice floes and flood debris.',
     tradeOff: 'Constant rot/timber upkeep; attracts debris jams in tight bends.',
     notes: 'Seasonal protection for river trade.',
+    play: null,
   },
   {
     id: 'module.toll_box',
@@ -668,6 +801,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Keeps collected road fees locked until scheduled Treasury pickups.',
     tradeOff: "A brazen raid or crooked key-holder wipes an entire week's take.",
     notes: 'Links toll revenue to heist/skimming risk.',
+    play: null,
   },
   {
     id: 'module.prayer_wheel',
@@ -679,6 +813,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Gives travelers a visible morale lift before perilous frontier departures.',
     tradeOff: 'Creaking chimes in bad weather feed superstition and panic rumors.',
     notes: 'Ties faith aesthetics to morale ticks.',
+    play: null,
   },
   {
     id: 'module.alms_box',
@@ -690,6 +825,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Buffers hungry families and widows after costly expedition wipes.',
     tradeOff: 'Drains voluntary coin and invites grifters if unmonitored.',
     notes: 'Softens post-wipe unrest and poaching.',
+    play: null,
   },
   {
     id: 'module.school_slate',
@@ -701,6 +837,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Speeds literacy and basic arithmetic for future clerks and bookkeepers.',
     tradeOff: 'Cramped rooms breed boredom and noisy pranks during lessons.',
     notes: 'Pipelines novices into realm/trade jobs.',
+    play: null,
   },
   {
     id: 'module.lab_bench_tier',
@@ -712,6 +849,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Supports simultaneous student/apprentice experiments on rare reagents.',
     tradeOff: 'Unsupervised batches boil over into fires, fumes, or cursed spills.',
     notes: 'Scales knowledge output with hazard risk.',
+    play: null,
   },
   {
     id: 'module.library_lock',
@@ -723,6 +861,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Keeps sensitive lineage charters and volatile primers out of reckless hands.',
     tradeOff: 'Sparks resentment and secret copying among ambitious students.',
     notes: 'Anchors epistemic risk and taboo lore.',
+    play: null,
   },
   {
     id: 'module.kitchen_oven',
@@ -734,6 +873,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Turns bulk grain into longer-lasting trail loaves for long caravan legs.',
     tradeOff: 'Massive firewood draw; soot buildup risks chimney fires.',
     notes: 'Smooths expedition and caravan ration supply.',
+    play: null,
   },
   {
     id: 'module.grain_vent',
@@ -745,6 +885,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Cuts damp rot and mold across winter grain stockpiles.',
     tradeOff: 'Lets clever mice and insects in if iron screens corrode.',
     notes: 'Protects `item.grain` reserves across long winters.',
+    play: null,
   },
   {
     id: 'module.well_winch',
@@ -756,6 +897,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Keeps dirt, animals, and foul runoff out of village drinking water.',
     tradeOff: 'Broken pulleys stall daily water draws across the whole block.',
     notes: 'Simple everyday civic reliability upgrade.',
+    play: null,
   },
   {
     id: 'module.laundry_vat',
@@ -767,6 +909,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Sterilizes bandages and muddy expedition gear during blight or fever spikes.',
     tradeOff: 'Consumes fuel fast and raises steam/dampness in nearby alleys.',
     notes: 'Cuts secondary infection pressure.',
+    play: null,
   },
   {
     id: 'module.watch_lantern',
@@ -774,10 +917,11 @@ export const modules: readonly ModuleDef[] = [
     attachesTo: ['building.watch_hut', 'building.tavern'],
     installedBy: ['job.guard_captain'],
     otherInstallers: ['Owners'],
-    status: 'planned',
+    status: 'active',
     effect: 'Cuts nighttime ambush, theft, and tripping injuries along busy alleys.',
     tradeOff: 'Constant oil cost; shattered glass leaves blocks pitch-black until replaced.',
     notes: 'Everyday urban polish for night shifts.',
+    play: play['module.watch_lantern'],
   },
   {
     id: 'module.livery_roof',
@@ -789,6 +933,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Protects saddles, harnesses, and spare wheels from storm rot.',
     tradeOff: 'Crowded sheds invite mice and harness-chewing pests.',
     notes: 'Cuts unexpected gear breakage on trade legs.',
+    play: null,
   },
   {
     id: 'module.hospice_cot',
@@ -800,6 +945,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Handles sudden overflow of orphans or wounded after major monster tides.',
     tradeOff: 'Cramped cots slow recovery and drain scarce blankets/rations.',
     notes: 'Crisis buffer for high-casualty cycles.',
+    play: null,
   },
   {
     id: 'module.runner_bell',
@@ -811,6 +957,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Alerts idle runners instantly when urgent bounties or tax orders post.',
     tradeOff: 'Constant clanging stresses neighbors and raises noise heat.',
     notes: 'Speeds local command propagation.',
+    play: null,
   },
   {
     id: 'module.pit_rail',
@@ -822,6 +969,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Stops drunken spectators from spilling into active wagering bouts.',
     tradeOff: 'Raises crowd rowdiness and encourages heavier underground betting.',
     notes: 'Keeps street brawls contained.',
+    play: null,
   },
   {
     id: 'module.stall_awning',
@@ -833,6 +981,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Shields meat, leather, and dry goods from midday sun and sudden rain.',
     tradeOff: 'High wind rips frames and sends awnings flying into crowds.',
     notes: 'Minor market polish with weather vulnerability.',
+    play: null,
   },
   {
     id: 'module.lineage_tapestry',
@@ -844,6 +993,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Tracks multi-generation family trees, mentor links, and inherited claims visibly.',
     tradeOff: 'Exposes embarrassing scandals or bastard lines, fueling succession feuds.',
     notes: 'Reinforces long-save generational memory.',
+    play: null,
   },
   {
     id: 'module.sealed_confessional',
@@ -855,6 +1005,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Lets informants, nobles, and disgruntled staff pass secrets without being seen.',
     tradeOff: "Raises paranoia and invites blackmail if the screen's keeper flips sides.",
     notes: 'Drives rumor accuracy vs. manipulation drama.',
+    play: null,
   },
   {
     id: 'module.grimoire_lectern',
@@ -866,6 +1017,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Allows supervised study of rare or cursed grimoires without losing the original.',
     tradeOff: 'Obsessive readers suffer burnout or curse creep if sessions go unchecked.',
     notes: 'Anchors grimoire unlock risk safely.',
+    play: null,
   },
   {
     id: 'module.trophy_plaque',
@@ -877,6 +1029,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Permanently records who slew a named boss, at what rank, and with what weapon.',
     tradeOff: 'Provokes envy and reckless copycat runs by undergeared rookies.',
     notes: 'Gives provenance-rich gear and titles real weight.',
+    play: null,
   },
   {
     id: 'module.bounty_escalator',
@@ -888,6 +1041,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Auto-nudges reward pools upward when a threat sits unclaimed too many cycles.',
     tradeOff: 'Bleeds treasury reserves if desperate clerks over-bid minor nuisances.',
     notes: 'Keeps bounties self-clearing without player micromanagement.',
+    play: null,
   },
   {
     id: 'module.escrow_strongbox',
@@ -899,6 +1053,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Holds advance deposits on bulk contracts so external traders trust distant orders.',
     tradeOff: 'Locks up working coin; disputed deliveries freeze funds for seasons.',
     notes: 'Supports caravan-cap and multi-town trade safety.',
+    play: null,
   },
   {
     id: 'module.price_chalkboard',
@@ -910,6 +1065,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Displays recent local highs/lows so novices avoid selling cheap during panic spikes.',
     tradeOff: 'Stale or doctored slates mislead everyone at once into herd-panic buys.',
     notes: 'Mirrors the fixed-size `priceHistory` buffer in-world.',
+    play: null,
   },
   {
     id: 'module.sample_scale',
@@ -921,6 +1077,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Detects clipped coin, diluted potions, and low-grade ore before payout.',
     tradeOff: 'Slows busy market days and sparks loud brawls with cheating vendors.',
     notes: 'Counters skimming and trade fraud.',
+    play: null,
   },
   {
     id: 'module.smuggler_crawl',
@@ -932,6 +1089,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Bypasses gate tolls and quarantine checks to move banned goods at night.',
     tradeOff: 'If discovered by guards, triggers raids, fines, and loyalty drops across the block.',
     notes: 'Gives crime networks a physical upgrade hook.',
+    play: null,
   },
   {
     id: 'module.brawl_pit',
@@ -939,10 +1097,11 @@ export const modules: readonly ModuleDef[] = [
     attachesTo: ['building.tavern', 'building.duel_courtyard'],
     installedBy: ['job.guard_captain'],
     otherInstallers: ['Owner'],
-    status: 'planned',
+    status: 'active',
     effect: 'Moves drunken feuds into a ring where wagers and non-lethal knockouts settle scores.',
     tradeOff: 'Still risks broken ribs and lasting grudges when drunk rivals ignore rules.',
     notes: 'Turns chaotic brawls into watchable social beats.',
+    play: play['module.brawl_pit'],
   },
   {
     id: 'module.bath_herb_steep',
@@ -954,6 +1113,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Uses surplus herbs to ease lingering expedition scars and chronic fatigue faster.',
     tradeOff: 'Drains rare herb reserves meant for emergency triage during monster tides.',
     notes: 'Creates trade-offs between comfort and crisis readiness.',
+    play: null,
   },
   {
     id: 'module.memorial_lanterns',
@@ -965,6 +1125,7 @@ export const modules: readonly ModuleDef[] = [
     effect: "Lit lanterns honor recent dead, lifting grieving survivors' morale before returning out.",
     tradeOff: 'Unlit racks during shortages feel like neglect and spark haunting rumors.',
     notes: 'Low-cost emotional tie to the archive.',
+    play: null,
   },
   {
     id: 'module.leash_post',
@@ -976,6 +1137,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Safely breaks in wild mounts and juvenile tamed beasts between dungeon runs.',
     tradeOff: 'Terrified beasts snap tethers, injuring handlers and wrecking nearby stalls.',
     notes: 'Supports companions and beast-taming progression.',
+    play: null,
   },
   {
     id: 'module.saddle_rack',
@@ -987,6 +1149,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Cuts departure prep time for escorts, scouts, and emergency rescue teams.',
     tradeOff: 'Rushed harnessing causes strap snaps and dropped packs on rough roads.',
     notes: 'Rewards readiness without flat speed inflation.',
+    play: null,
   },
   {
     id: 'module.debt_bell',
@@ -998,6 +1161,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Publicly posts overdue loans so delinquent adventurers lose credit across town.',
     tradeOff: 'Public shaming drives broke veterans to desert, steal, or join the underworld.',
     notes: 'Escalates debt sinks into real story choices.',
+    play: null,
   },
   {
     id: 'module.fire_bucket_rack',
@@ -1020,6 +1184,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Limits accidental forge, kitchen, or alchemical fires from jumping to adjacent plots.',
     tradeOff: 'Eats floor space and requires constant water/sand checks in winter freezes.',
     notes: 'Mitigates hazard heat in dense `zone.guild_craft`.',
+    play: null,
   },
   {
     id: 'module.drain_culvert',
@@ -1031,6 +1196,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Channels tannery waste and storm runoff away from cottages and wells.',
     tradeOff: 'Clogged culverts flood streets, spiking disease and dragging down land value.',
     notes: 'Connects district cleanliness to housing morale.',
+    play: null,
   },
   {
     id: 'module.windbreak_hedge',
@@ -1042,6 +1208,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Buffers crops and light cottages against squalls, dust wash, and road noise.',
     tradeOff: 'Blocks quick patrol sightlines and hides sneaking thieves or beasts.',
     notes: 'Softens adjacent noise/hazard heat from roads or pads.',
+    play: null,
   },
   {
     id: 'module.sally_port',
@@ -1053,6 +1220,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Lets small rescue or flank teams slip out during sieges or breach lockouts.',
     tradeOff: 'A compromised gate hands raiders an unguarded throat right into the keep.',
     notes: 'Adds tactical risk/reward to fortifications.',
+    play: null,
   },
   {
     id: 'module.quarantine_bell',
@@ -1064,6 +1232,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Halts casual foot traffic automatically whenever Undercroft or plague heat spikes.',
     tradeOff: 'False alarms choke supply handoffs and panic market prices needlessly.',
     notes: 'Pairs with district heat and containment seals.',
+    play: null,
   },
   {
     id: 'module.elevator_winch',
@@ -1075,6 +1244,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Hauls heavy ore carts and wounded deep-floor teams up faster than rope ladders.',
     tradeOff: 'Snapped cables cause catastrophic multi-death shaft drops and block exits.',
     notes: 'Core vertical-spine upgrade for mines and Undercroft.',
+    play: null,
   },
   {
     id: 'module.air_bellows',
@@ -1086,6 +1256,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Clears foul gas and monster spores from upper working shafts for safer shifts.',
     tradeOff: 'Loud mechanical hum attracts deep-burrowing predators upward.',
     notes: 'Balances extraction depth against breach pressure.',
+    play: null,
   },
   {
     id: 'module.festival_stage',
@@ -1097,6 +1268,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Hosts troupe plays, song competitions, and public honours tied to the Chronicle.',
     tradeOff: 'Badly timed satire mocks nobles or clergy, sparking riots and feuds.',
     notes: 'Turns Chronicle deeds into town-wide morale events.',
+    play: null,
   },
   {
     id: 'module.heirloom_pedestal',
@@ -1108,6 +1280,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Binds family relics to a lineage mark so thieves cannot easily fence or equip them.',
     tradeOff: 'If a bloodline dies out, the relic locks permanently until cracked or lost.',
     notes: 'Protects multi-century legacy weapons and charters.',
+    play: null,
   },
   {
     id: 'module.pact_braziers',
@@ -1119,6 +1292,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Stabilizes desperate resurrection pacts so fewer side-curses spill into the room.',
     tradeOff: 'Burns rare salts and embers continuously; dry pans corrupt the entire rite.',
     notes: 'Raises reliability while preserving taboo cost.',
+    play: null,
   },
   {
     id: 'module.cadet_gate',
@@ -1130,6 +1304,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Houses a separate household guard loyal to the manor instead of the Crown.',
     tradeOff: 'Buffers local raids but strengthens leverage for tax arrears or secession.',
     notes: 'Political escalation hook for later realms.',
+    play: null,
   },
   {
     id: 'module.charter_press',
@@ -1141,6 +1316,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Duplicates mandates, maps, and tax tables cleanly for outposts and daughter towns.',
     tradeOff: 'Outdated copies spread conflicting orders, stalling remote governors.',
     notes: 'Keeps regional delegation legible as towns multiply.',
+    play: null,
   },
   {
     id: 'module.core_cradle',
@@ -1152,6 +1328,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Isolates fragile levitation cores during repairs to stop runaway shock bursts.',
     tradeOff: 'Slows turnaround times and demands specialized insulated tools.',
     notes: 'Late-era hovercraft safety module.',
+    play: null,
   },
   {
     id: 'module.dust_apron',
@@ -1163,6 +1340,7 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Keeps rotor/repulsor wash from stripping topsoil and blinding nearby cargo crews.',
     tradeOff: 'High stone cost and hotter glare during peak summer runs.',
     notes: 'Lowers local noise/dust heat from hover traffic.',
+    play: null,
   },
   {
     id: 'module.beacon_lens',
@@ -1174,5 +1352,6 @@ export const modules: readonly ModuleDef[] = [
     effect: 'Cuts through thick fog, ash, and night squalls along mountain and plain corridors.',
     tradeOff: 'Cracked prisms split the beam, luring night pilots off course into cliffs.',
     notes: 'Pairs with `craft.hauler_hover` and `craft.skiff_hover`.',
+    play: null,
   },
 ];

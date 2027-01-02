@@ -1,9 +1,10 @@
-import type { ActivityId, BuildingDef } from '@exiled-baron/content';
+import type { ActivityId } from '@exiled-baron/content';
 import { chronicle } from './chronicle.ts';
-import type { DistrictReport, Plot, Project } from './district.ts';
+import type { DistrictReport, Project } from './district.ts';
 import { release } from './guild.ts';
 import type { Person, Reason } from './minds.ts';
 import { countDeed, statOf, train } from './progression.ts';
+import { removeProject } from './projects.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
 
@@ -11,44 +12,6 @@ import type { WorldState } from './world.ts';
 export const MAX_BUILDERS = 3;
 /** For each person who is building already. */
 const CROWDED_POINTS = -60;
-
-/** The costs move from the treasury and the stock to the project. The caller has checked that they are there. */
-export function queueProject(world: WorldState, plot: Plot, building: BuildingDef): void {
-  const { id: buildingId, coinCost, stockCost, workTicks } = building;
-  world.treasury -= coinCost;
-  const goods: Project['goods'] = {};
-  for (const { itemId, quantity } of stockCost) {
-    world.stock[itemId] = (world.stock[itemId] ?? 0) - quantity;
-    goods[itemId] = quantity;
-  }
-  world.projects.push({ plotId: plot.id, buildingId, coins: coinCost, goods, workDone: 0, workTicks });
-}
-
-/**
- * Ends a project early. Coins and goods come back in proportion to the work that is left, rounded
- * down. The rest is spent, so those coins leave the world.
- */
-export function cancelProject(world: WorldState, project: Project): void {
-  const { coins, goods, workDone, workTicks } = project;
-  const unspent = (amount: number): number =>
-    Math.floor((amount * (workTicks - workDone)) / workTicks);
-  removeProject(world, project);
-  world.treasury += unspent(coins);
-  world.moneyIssued -= coins - unspent(coins);
-  for (const [itemId, quantity] of Object.entries(goods) as [keyof typeof goods, number][]) {
-    world.stock[itemId] = (world.stock[itemId] ?? 0) + unspent(quantity);
-  }
-}
-
-/** Gives everything back, whatever has been done. For buildings that the game no longer has. */
-export function withdrawProject(world: WorldState, project: Project): void {
-  project.workDone = 0;
-  cancelProject(world, project);
-}
-
-function removeProject({ projects }: WorldState, project: Project): void {
-  projects.splice(projects.indexOf(project), 1);
-}
 
 function isBuilding(content: SimContent, activityId: ActivityId | null): boolean {
   return activityId !== null && content.activityById.get(activityId)?.effect?.id === 'build_project';
@@ -107,14 +70,25 @@ function finishProject(
   project: Project,
   report: (entry: DistrictReport) => void,
 ): void {
-  const { plotId, buildingId, coins } = project;
+  const { tick } = world;
+  const { plotId, kind, buildingId, moduleId, coins } = project;
   const plot = world.plots.find(({ id }) => id === plotId);
   if (!plot) {
     throw new Error(`There is no plot ${plotId} to build on`);
   }
   removeProject(world, project);
   world.moneyIssued -= coins;
-  plot.buildingId = buildingId;
-  chronicle(world, 'building_completed', { contentId: buildingId, value: plotId });
-  report({ type: 'built', tick: world.tick, plotId, buildingId });
+  if (kind === 'build') {
+    plot.buildingId = buildingId;
+    chronicle(world, 'building_completed', { contentId: buildingId, value: plotId });
+    report({ type: 'built', tick, plotId, buildingId });
+  } else if (moduleId === null) {
+    plot.level += 1;
+    chronicle(world, 'building_upgraded', { contentId: buildingId, value: plot.level });
+    report({ type: 'upgraded', tick, plotId, buildingId, level: plot.level });
+  } else {
+    plot.moduleIds = [...plot.moduleIds, moduleId].sort();
+    chronicle(world, 'module_installed', { contentId: moduleId, value: plotId });
+    report({ type: 'installed', tick, plotId, buildingId, moduleId });
+  }
 }

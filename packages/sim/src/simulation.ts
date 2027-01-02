@@ -1,9 +1,14 @@
 import type { ContentPack, Heat, StatId } from '@exiled-baron/content';
 import { runArchive } from './archive.ts';
-import { applyCommand, checkCommand, type Command, type LoggedCommand } from './commands.ts';
+import {
+  applyCommand,
+  checkCommand,
+  type Command,
+  type LoggedCommand,
+} from './commands.ts';
 import { craftBlock, type CraftOption, type EconomyReport } from './crafting.ts';
 import { runConstruction } from './construction.ts';
-import { type DistrictReport, heatOfPlots, type VillageStats, villageStats } from './district.ts';
+import { type DistrictReport, heatOfPlots, type Plot, type VillageStats, villageStats } from './district.ts';
 import { runExpeditions } from './expedition-system.ts';
 import { type ExpeditionReport, readinessOf } from './guild.ts';
 import { hashState } from './hash.ts';
@@ -16,6 +21,8 @@ import { runPayday } from './payday-system.ts';
 import { decodeSave, dropRemovedContent, encodeSave, type SaveRepair } from './save.ts';
 import { type EventReport, runSettlement } from './settlement-system.ts';
 import { arrangeContent, type SimContent } from './sim-content.ts';
+import { runUpkeep, upkeepOf } from './upkeep.ts';
+import { checkWorks, listWorks, type WorksCheck, type WorksOption, type WorksOrder } from './works.ts';
 import { createWorld, type WorldOptions, type WorldState } from './world.ts';
 
 export const TICKS_PER_SECOND = 10;
@@ -92,7 +99,7 @@ export class Simulation {
     return this.#economyReports;
   }
 
-  /** Every finished building, change of tier and event, under the same rules. */
+  /** Everything about buildings, the tier and events, under the same rules. */
   get districtReports(): readonly (DistrictReport | EventReport)[] {
     return this.#districtReports;
   }
@@ -105,6 +112,21 @@ export class Simulation {
   /** What the tier and newcomers depend on. For the host only. */
   villageStats(): VillageStats {
     return villageStats(this.#world, this.#content);
+  }
+
+  /** Coins that each building takes per day, in the order of the plots. For the host only. */
+  plotUpkeep(): number[] {
+    return this.#world.plots.map((plot) => upkeepOf(plot, this.#content));
+  }
+
+  /** What could be done to the building on a plot, and by whom. For the host only. */
+  worksOptions(plot: Plot): WorksOption[] {
+    return listWorks(this.#world, this.#content, plot);
+  }
+
+  /** Whether an upgrade or module could be ordered now, and why not. For the host only. */
+  checkWorks(order: WorksOrder): WorksCheck {
+    return checkWorks(this.#world, this.#content, order);
   }
 
   /** Which recipes this person could start now, and why not the others. For the host only. */
@@ -188,10 +210,13 @@ export class Simulation {
 
   #tick(): void {
     const world = this.#world;
+    const reportDistrict = (entry: DistrictReport | EventReport): void => {
+      this.#districtReports.push(entry);
+    };
     const commands = this.#pending;
     this.#pending = [];
     for (const command of commands) {
-      const rejected = applyCommand(world, this.#content, command);
+      const rejected = applyCommand(world, this.#content, command, reportDistrict);
       this.#log.push({ tick: world.tick, command, ...(rejected && { rejected }) });
     }
     const report = (entry: ExpeditionReport): void => {
@@ -200,12 +225,10 @@ export class Simulation {
     const reportEconomy = (entry: EconomyReport): void => {
       this.#economyReports.push(entry);
     };
-    const reportDistrict = (entry: DistrictReport | EventReport): void => {
-      this.#districtReports.push(entry);
-    };
     runPayday(world, this.#content);
+    runUpkeep(world, this.#content, reportDistrict);
     runNeedsSystem(world, this.#content);
-    runExpeditions(world, this.#content, report);
+    runExpeditions(world, this.#content, report, reportDistrict);
     runConstruction(world, this.#content, reportDistrict);
     runMindSystem(world, this.#content, report, reportEconomy);
     runMarket(world, this.#content, reportEconomy);

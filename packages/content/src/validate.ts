@@ -11,10 +11,13 @@ import {
   MANDATE_SCOPES,
   MAX_BUILDING_LEVEL,
   type IntegerRange,
+  type OverseerDef,
   type PersonEffect,
+  type PlaceEffect,
   type PlotLink,
   RISK_TOLERANCES,
   type Training,
+  type WorksCost,
 } from './types.ts';
 
 /** Heat runs from 0 to this on every plot. */
@@ -140,6 +143,97 @@ export function validateContent(pack: ContentPack): string[] {
       });
       if (made > 0 && returnsTooMuch) {
         problems.push(`${owner}: gives back more than ${maker.id} uses`);
+      }
+    }
+  };
+
+  const checkWorks = (owner: string, { coinCost, stockCost, workTicks }: WorksCost): void => {
+    checkInteger(owner, 'coinCost', coinCost, 1);
+    checkInteger(owner, 'workTicks', workTicks, 1);
+    for (const { itemId, quantity } of stockCost) {
+      checkKnown(owner, itemIds, itemId);
+      checkInteger(owner, `quantity of ${itemId}`, quantity, 1);
+    }
+    if (new Set(stockCost.map(({ itemId }) => itemId)).size !== stockCost.length) {
+      problems.push(`${owner}: names an item twice`);
+    }
+  };
+  const checkOverseer = (owner: string, { skillId, appeal }: OverseerDef): void => {
+    checkKnown(owner, skillIds, skillId);
+    for (const [traitId, points] of Object.entries(appeal)) {
+      checkKnown(owner, traitIds, traitId);
+      checkInteger(owner, `appeal to ${traitId}`, points);
+    }
+  };
+  const checkPercent = (owner: string, field: string, value: number): void => {
+    checkInteger(owner, field, value, 1);
+    if (value > 100) {
+      problems.push(`${owner}: ${field} is above 100`);
+    }
+  };
+  /** Goods may come back, but never more than went in. */
+  const checkExtraOutput = (
+    owner: string,
+    { recipeId, itemId, quantity }: Extract<PlaceEffect, { id: 'extra_output' }>,
+  ): void => {
+    const recipe = pack.recipes.find(({ id }) => id === recipeId);
+    if (!recipe) {
+      problems.push(`${owner}: refers to unknown ${recipeId}`);
+    } else if (recipe.kind === 'dismantle') {
+      const before = recipe.outputs.find((output) => output.itemId === itemId)?.quantity ?? 0;
+      const others = recipe.outputs.filter((output) => output.itemId !== itemId);
+      checkDismantling(owner, recipe.inputs, [...others, { itemId, quantity: before + quantity }]);
+    } else if (quantity >= (recipe.inputs.find((input) => input.itemId === itemId)?.quantity ?? 0)) {
+      problems.push(`${owner}: gives back as much as ${recipeId} uses`);
+    }
+  };
+  const checkPlaceEffects = (owner: string, effects: readonly PlaceEffect[]): void => {
+    for (const effect of effects) {
+      switch (effect.id) {
+        case 'activity_scores':
+          checkScores(owner, effect.scores);
+          break;
+        case 'extra_relief': {
+          const activity = pack.activities.find(({ id }) => id === effect.activityId);
+          if (activity?.relief[effect.needId] === undefined) {
+            problems.push(`${owner}: ${effect.activityId} does not relieve ${effect.needId}`);
+          }
+          checkInteger(owner, 'points of extra_relief', effect.points, 1);
+          break;
+        }
+        case 'vigilance':
+          checkInteger(owner, 'points of vigilance', effect.points);
+          break;
+        case 'quarrel_chance':
+          checkInteger(owner, 'percent of quarrel_chance', effect.percent);
+          break;
+        case 'settle_quarrels':
+          checkPercent(owner, 'feelingPercent', effect.feelingPercent);
+          checkPercent(owner, 'injuryPercent', effect.injuryPercent);
+          checkInteger(owner, 'injuredTicks', effect.injuredTicks, 1);
+          break;
+        case 'extra_loot':
+          checkKnown(owner, itemIds, effect.itemId);
+          checkInteger(owner, 'quantity of extra_loot', effect.quantity, 1);
+          break;
+        case 'extra_output':
+          checkKnown(owner, itemIds, effect.itemId);
+          checkInteger(owner, 'quantity of extra_output', effect.quantity, 1);
+          checkPercent(owner, 'percent of extra_output', effect.percent);
+          checkExtraOutput(owner, effect);
+          break;
+        case 'strict_audit':
+          checkPercent(owner, 'percent of strict_audit', effect.percent);
+          checkInteger(owner, 'loyalty of strict_audit', effect.loyalty);
+          break;
+        case 'drill':
+          effect.jobIds.forEach((jobId) => {
+            checkKnown(owner, jobIds, jobId);
+          });
+          checkTraining(owner, effect.training);
+          checkTier(owner, 'belowValue of drill', effect.belowValue, 2);
+          checkInteger(owner, 'unguidedNerve', effect.unguidedNerve, 0);
+          break;
       }
     }
   };
@@ -354,11 +448,11 @@ export function validateContent(pack: ContentPack): string[] {
     }
   };
   const buildingIds = idsOf(pack.buildings);
-  for (const { id, label, zoneId, coinCost, stockCost, workTicks, levelTable } of pack.buildings) {
+  for (const building of pack.buildings) {
+    const { id, label, zoneId, levelTable, effects, upgrade } = building;
     checkEntry('building', id, label);
     checkKnown(id, zoneIds, zoneId);
-    checkInteger(id, 'coinCost', coinCost, 1);
-    checkInteger(id, 'workTicks', workTicks, 1);
+    checkWorks(id, building);
     for (const field of ['beds', 'moduleSlots', 'upkeep'] as const) {
       checkLevels(id, field, levelTable[field]);
       levelTable[field].forEach((value, index) => {
@@ -369,12 +463,25 @@ export function validateContent(pack: ContentPack): string[] {
     levelTable.heat.forEach((heat) => {
       checkHeat(id, heat);
     });
-    for (const { itemId, quantity } of stockCost) {
-      checkKnown(id, itemIds, itemId);
-      checkInteger(id, `quantity of ${itemId}`, quantity, 1);
-    }
-    if (new Set(stockCost.map(({ itemId }) => itemId)).size !== stockCost.length) {
-      problems.push(`${id}: names an item twice`);
+    checkLevels(id, 'effects', effects);
+    effects.forEach((entries) => {
+      checkPlaceEffects(id, entries);
+    });
+    if (upgrade) {
+      checkOverseer(id, upgrade);
+      upgrade.jobIds.forEach((jobId) => {
+        checkKnown(id, jobIds, jobId);
+      });
+      if (upgrade.jobIds.length === 0 || upgrade.steps.length !== MAX_BUILDING_LEVEL - 1) {
+        problems.push(`${id}: an upgrade needs someone in charge and ${MAX_BUILDING_LEVEL - 1} steps`);
+      }
+      upgrade.steps.forEach((step, index) => {
+        checkWorks(id, step);
+        checkTier(id, 'minSkill', step.minSkill, 1);
+        if (step.minSkill < (upgrade.steps[index - 1]?.minSkill ?? 1)) {
+          problems.push(`${id}: level ${index + 2} asks for less skill than the one before`);
+        }
+      });
     }
   }
 
@@ -414,7 +521,7 @@ export function validateContent(pack: ContentPack): string[] {
     }
   }
   for (const entry of modules) {
-    const { id, label, attachesTo, installedBy, otherInstallers, status } = entry;
+    const { id, label, attachesTo, installedBy, otherInstallers, status, play } = entry;
     checkEntry('module', id, label);
     checkDesign(id, entry);
     attachesTo.forEach((place) => {
@@ -429,6 +536,26 @@ export function validateContent(pack: ContentPack): string[] {
     for (const list of [attachesTo, installedBy, otherInstallers]) {
       if (new Set<string>(list).size !== list.length || list.some((name) => name.trim() === '')) {
         problems.push(`${id}: names a place or installer twice, or an empty one`);
+      }
+    }
+    if ((status === 'active') !== (play !== null)) {
+      problems.push(`${id}: needs numbers exactly if it is active`);
+    }
+    if (play) {
+      checkWorks(id, play);
+      checkOverseer(id, play);
+      checkTier(id, 'minSkill', play.minSkill, 1);
+      checkInteger(id, 'upkeep', play.upkeep, 0);
+      checkHeat(id, play.heat);
+      checkPlaceEffects(id, play.effects);
+      if (play.effects.length === 0 || play.about.trim() === '') {
+        problems.push(`${id}: does nothing, or does not say what`);
+      }
+      if (!installedBy.some((jobId) => jobIds.has(jobId))) {
+        problems.push(`${id}: nobody with a playable job can install it`);
+      }
+      if (!attachesTo.some((place) => buildingIds.has(place) || zoneIds.has(place))) {
+        problems.push(`${id}: fits into nothing that is playable`);
       }
     }
     if ((status === 'deferred') !== attachesTo.every((place) => deferredIds.has(place))) {

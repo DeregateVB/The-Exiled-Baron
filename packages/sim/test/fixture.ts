@@ -1,6 +1,9 @@
 import type { ContentPack, Heat, LevelTable } from '@exiled-baron/content';
 import { MS_PER_TICK, type Simulation } from '../src/index.ts';
 
+/** Does nothing but stand there. */
+export const plain = { effects: [[], [], [], [], []], upgrade: null, about: null } as const;
+
 /** Fixed content, so tuning the real game data never changes the reference hash. */
 export const fixtureContent = {
   activities: [
@@ -414,6 +417,7 @@ export const districtContent: ContentPack = {
       stockCost: [{ itemId: 'item.turnip', quantity: 3 }],
       workTicks: 30,
       levelTable: sameAtEveryLevel(4, { landValue: 6, noise: 3, hazard: -5 }),
+      ...plain,
     },
     {
       id: 'building.kiln',
@@ -423,6 +427,7 @@ export const districtContent: ContentPack = {
       stockCost: [],
       workTicks: 60,
       levelTable: sameAtEveryLevel(0, { landValue: 1, noise: 90, hazard: 9 }),
+      ...plain,
     },
   ],
   tiers: [

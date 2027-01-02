@@ -9,8 +9,6 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 | `consume_on_use` | Decrement integer stock/charge on activation | `amount` | Planned |
 | `cooldown` | Gate repeat activation by tick count | `ticks` | Planned |
 | `cost` | Require integer currency/item payment | `resourceId`, `amount` | Planned |
-| `module_slots` | How many modules fit into a building. For each level in the `levelTable` of buildings; checked by `sim:check`, but nothing installs modules yet | count | Data only (Batch 11) |
-| `upkeep` | Coins per day that a building costs. For each level in the `levelTable` of buildings; nothing collects it yet | coins | Data only (Batch 11) |
 
 ## Active Primitives
 | ID | Description | Parameters | Status |
@@ -43,9 +41,22 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 | `perk_unlock` | Gives a perk for good once someone has done something often enough. The field `unlock` of perks | `deed`, `count` | Active (Batch 10) |
 | `gift_reveal` | Brings a hidden gift to light. The field `reveal` of gifts; null if only the effect itself can show it | `deed`, `count` | Active (Batch 10) |
 | `loot_table` | Each member of a successful party draws one entry by weight, which goes to the village stock. A field of dungeons | `itemId`, `minQty`, `maxQty`, `weight` | Active (Batch 7) |
+| `module_slots` | How many modules fit into a building. For each level in the `levelTable` of buildings | count | Active (Batch 12) |
+| `upkeep` | Coins per day that leave the world for a building. Without them it gains wear. For each level in the `levelTable` of buildings, and in `play` of modules | coins | Active (Batch 12) |
+| `appeal` | Points for or against taking charge of an upgrade or a module. In `upgrade` of buildings and `play` of modules | points per `traitId` | Active (Batch 12) |
+| `extra_relief` | Takes more off a need in every tick of an activity that relieves it. In `effects` of buildings and modules | `activityId`, `needId`, `points` | Active (Batch 12) |
+| `vigilance` | `lose_stock` takes fewer units, or more if negative, but at least one. In `effects` of buildings and modules | `points` | Active (Batch 12) |
+| `quarrel_chance` | Changes the chance that a talk ends in a quarrel. In `effects` of buildings and modules | `percent` (points) | Active (Batch 12) |
+| `settle_quarrels` | Quarrels hurt feelings less, but may injure someone. In `effects` of buildings and modules | `feelingPercent`, `injuryPercent`, `injuredTicks` | Active (Batch 12) |
+| `extra_loot` | Every successful expedition brings more of an item. In `effects` of buildings and modules | `itemId`, `quantity` | Active (Batch 12) |
+| `extra_output` | Finishing a recipe may give back something that went into it, never as much as it took. In `effects` of buildings and modules | `recipeId`, `itemId`, `quantity`, `percent` (chance) | Active (Batch 12) |
+| `strict_audit` | Skimming is noticed more often, and being caught costs more loyalty. In `effects` of buildings and modules | `percent`, `loyalty` | Active (Batch 12) |
+| `drill` | A finished shift teaches holders of some jobs more while their skill is below a value. While nobody in the village has reached it, they think dungeons easier than they are. In `effects` of buildings and modules | `jobIds`, `training`, `belowValue`, `unguidedNerve` | Active (Batch 12) |
+
+Buildings and modules also use `activity_scores` and `heat`. Their effects are added up by `packages/sim/src/building-effects.ts`, which leaves out ruins and buildings with works on them.
 
 Conditions for `when`: `in_dungeon` (`dungeonId`), `ally_harmed` (`ticks`: a friend or someone of their party was injured or died that recently) and `towards_stranger` (the other person is not a friend). New perks, gifts and traits need only an entry in content, as long as these effects and conditions are enough.
 
 Traits, jobs and mandates steer hiring and skimming through the points of `activity_scores`. `trait.greedy` is nothing but scores for `activity.skim` and `activity.muster`. The points for loyalty and risk tolerance are constants in `packages/sim/src/mind-system.ts`.
 
-Modules and planned entries have no primitives yet: their `effect` and `tradeOff` are words. Whoever makes one playable gives it primitives from this registry.
+Modules that are not `active` and planned entries have no primitives yet: their `effect` and `tradeOff` are words. Whoever makes one playable gives it primitives from this registry.

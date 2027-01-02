@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { type ContentPack, content, validateContent } from '../src/index.ts';
+import {
+  type BuildingDef,
+  type ContentPack,
+  content,
+  type ModuleDef,
+  type ModulePlay,
+  type PlaceEffect,
+  validateContent,
+} from '../src/index.ts';
 
 const flat = { landValue: 0, noise: 0, hazard: 0 } as const;
 const later = {
@@ -176,6 +184,9 @@ const valid = {
         upkeep: [0, 0, 0, 0, 0],
         heat: [flat, flat, flat, flat, flat],
       },
+      effects: [[], [], [], [], []],
+      upgrade: null,
+      about: null,
     },
   ],
   modules: [
@@ -189,6 +200,7 @@ const valid = {
       effect: 'Helps `job.test`.',
       tradeOff: 'Costs.',
       notes: 'See `craft.later`.',
+      play: null,
     },
   ],
   planned: {
@@ -320,6 +332,27 @@ const [ann, ben] = valid.cast;
 const [building] = valid.buildings;
 const { levelTable } = building;
 const [part] = valid.modules;
+const step = (minSkill: number) => ({ minSkill, coinCost: 1, stockCost: [], workTicks: 1 });
+const upgrade: NonNullable<BuildingDef['upgrade']> = {
+  jobIds: ['job.test'],
+  skillId: 'skill.test',
+  appeal: { 'trait.test': -5 },
+  steps: [step(1), step(2), step(2), step(3)],
+};
+const play: ModulePlay = {
+  skillId: 'skill.test',
+  minSkill: 1,
+  appeal: {},
+  coinCost: 1,
+  stockCost: [{ itemId: 'item.turnip', quantity: 1 }],
+  workTicks: 1,
+  upkeep: 1,
+  heat: flat,
+  effects: [{ id: 'extra_output', recipeId: 'recipe.soup', itemId: 'item.turnip', quantity: 1, percent: 50 }],
+  about: 'Gives some back.',
+};
+const playable: ModuleDef = { ...part, status: 'active', installedBy: ['job.test'], play };
+const withEffect = (effect: PlaceEffect) => ({ modules: [{ ...playable, play: { ...play, effects: [effect] } }] });
 const { planned } = valid;
 const [tier, largerTier] = valid.tiers;
 const [event] = valid.events;
@@ -476,7 +509,28 @@ describe('content validation', () => {
     ['a module that names a place twice', { modules: [{ ...part, attachesTo: ['building.test', 'building.test'] }] }, 'names a place or installer twice'],
     ['a module that is playable before its building', { modules: [{ ...part, attachesTo: ['building.later'] }] }, 'module.test: is deferred exactly if'],
     ['a deferred module for a playable building', { modules: [{ ...part, status: 'deferred' }] }, 'module.test: is deferred exactly if'],
-    ['an unknown status', { modules: [{ ...part, status: 'active' as never }] }, 'module.test: unknown status active'],
+    ['an unknown status', { modules: [{ ...part, status: 'done' as never }] }, 'module.test: unknown status done'],
+    ['numbers for a module that is not playable', { modules: [{ ...part, play }] }, 'module.test: needs numbers exactly if it is active'],
+    ['a playable module without numbers', { modules: [{ ...part, status: 'active' }] }, 'module.test: needs numbers exactly if it is active'],
+    ['a playable module nobody can install', { modules: [{ ...playable, installedBy: ['job.later'] }] }, 'module.test: nobody with a playable job can install it'],
+    ['a playable module without a playable place', { modules: [{ ...playable, attachesTo: ['zone.later'] }] }, 'module.test: fits into nothing that is playable'],
+    ['a module that does nothing', { modules: [{ ...playable, play: { ...play, effects: [] } }] }, 'module.test: does nothing, or does not say what'],
+    ['a free module', { modules: [{ ...playable, play: { ...play, coinCost: 0 } }] }, 'coinCost must be an integer of at least 1'],
+    ['a module for an unknown skill', { modules: [{ ...playable, play: { ...play, skillId: 'skill.gone' } }] }, 'unknown skill.gone'],
+    ['an appeal to an unknown trait', { modules: [{ ...playable, play: { ...play, appeal: { 'trait.gone': 1 } } }] }, 'unknown trait.gone'],
+    ['an upgrade nobody can lead', { buildings: [{ ...building, upgrade: { ...upgrade, jobIds: [] } }] }, 'building.test: an upgrade needs someone in charge and 4 steps'],
+    ['an upgrade led by a planned job', { buildings: [{ ...building, upgrade: { ...upgrade, jobIds: ['job.later'] } }] }, 'building.test: refers to unknown job.later'],
+    ['a higher level that is easier', { buildings: [{ ...building, upgrade: { ...upgrade, steps: [step(5), step(4), step(6), step(7)] } }] }, 'building.test: level 3 asks for less skill than the one before'],
+    ['effects for too few levels', { buildings: [{ ...building, effects: [[]] as never }] }, 'building.test: effects must have a value for each level'],
+    ['more relief from an activity that gives none', withEffect({ id: 'extra_relief', activityId: 'activity.test', needId: 'need.gone', points: 1 }), 'activity.test does not relieve need.gone'],
+    ['scores for an unknown activity', withEffect({ id: 'activity_scores', scores: { 'activity.gone': 1 } }), 'unknown activity.gone'],
+    ['a fractional vigilance', withEffect({ id: 'vigilance', points: 0.5 }), 'points of vigilance must be an integer'],
+    ['a chance above 100', withEffect({ id: 'settle_quarrels', feelingPercent: 50, injuryPercent: 101, injuredTicks: 1 }), 'injuryPercent is above 100'],
+    ['loot of an unknown item', withEffect({ id: 'extra_loot', itemId: 'item.gone', quantity: 1 }), 'unknown item.gone'],
+    ['a drill for an unknown job', withEffect({ id: 'drill', jobIds: ['job.gone'], training: {}, belowValue: 30, unguidedNerve: 0 }), 'unknown job.gone'],
+    ['an output for an unknown recipe', withEffect({ id: 'extra_output', recipeId: 'recipe.gone', itemId: 'item.turnip', quantity: 1, percent: 1 }), 'unknown recipe.gone'],
+    ['an output as large as the input', withEffect({ id: 'extra_output', recipeId: 'recipe.soup', itemId: 'item.turnip', quantity: 2, percent: 1 }), 'module.test: gives back as much as recipe.soup uses'],
+    ['dismantling that gives back more than was used', withEffect({ id: 'extra_output', recipeId: 'recipe.strain_soup', itemId: 'item.turnip', quantity: 1, percent: 1 }), 'module.test: gives back more than recipe.soup uses'],
     ['notes about something unknown', { planned: { ...planned, jobs: [{ ...planned.jobs[0], notes: 'See `building.gone`.' }] } }, 'job.later: refers to unknown building.gone'],
     ['a planned entry without a trade-off', { planned: { ...planned, crafts: [{ ...planned.crafts[0], tradeOff: ' ' }] } }, 'craft.later: tradeOff is empty'],
     ['a planned entry off the scale', { planned: { ...planned, zones: [{ ...planned.zones[0], minRank: 1000 }] } }, 'zone.later: minRank is above 999'],
@@ -553,11 +607,30 @@ describe('content validation', () => {
   });
 });
 
+describe('playable works', () => {
+  it('are accepted with an upgrade and a module', () => {
+    expect(validateContent({ ...valid, buildings: [{ ...building, upgrade }], modules: [playable] })).toEqual([]);
+  });
+
+  it('are five modules, and upgrades for exactly the three new buildings', () => {
+    expect(content.modules.filter(({ status }) => status === 'active').map(({ id }) => id).sort()).toEqual([
+      'module.brawl_pit', 'module.cell_bars', 'module.slag_chute', 'module.training_dummies', 'module.watch_lantern',
+    ]);
+    const raised = content.buildings.filter((entry) => entry.upgrade);
+    expect(raised.map(({ id }) => id)).toEqual(['building.barracks', 'building.dismantle_yard', 'building.tavern']);
+    for (const { about, effects, levelTable } of raised) {
+      expect(about).not.toBeNull();
+      expect(effects.every((entries) => entries.length > 0)).toBe(true);
+      expect(levelTable.upkeep.every((coins, index) => coins > (levelTable.upkeep[index - 1] ?? 0))).toBe(true);
+    }
+  });
+});
+
 describe('the catalogue from List 1', () => {
   const { jobs, zones, buildings, crafts } = content.planned;
 
   it('has every entry that is not playable yet, and hovercraft only as deferred', () => {
-    expect([jobs, zones, buildings, crafts, content.modules].map((list) => list.length)).toEqual([24, 5, 73, 5, 102]);
+    expect([jobs, zones, buildings, crafts, content.modules].map((list) => list.length)).toEqual([24, 5, 70, 5, 102]);
     const deferred = [...jobs, ...zones, ...buildings, ...crafts].filter(({ status }) => status === 'deferred');
     expect(deferred.map(({ id }) => id).sort()).toEqual([
       'building.beacon_pylon', 'building.courier_roost', 'building.fuel_depot', 'building.hover_dock_ramp',
@@ -577,12 +650,15 @@ describe('the catalogue from List 1', () => {
     expect(
       content.buildings.map(({ id, levelTable: { beds, heat, upkeep } }) => [id, beds[0], ...Object.values(heat[0]), upkeep[0]]),
     ).toEqual([
+      ['building.barracks', 4, 0, 6, -6, 3],
       ['building.cottage', 4, 4, 2, -2, 0],
+      ['building.dismantle_yard', 0, -4, 10, 6, 1],
       ['building.farmstead', 2, 4, 2, -4, 0],
       ['building.guild_hall', 0, 8, 8, -6, 0],
       ['building.longhouse', 12, 6, 6, -4, 0],
       ['building.market_square', 0, 12, 12, 0, 0],
       ['building.smithy', 0, 4, 16, 4, 0],
+      ['building.tavern', 0, 6, 12, 0, 2],
       ['building.watchtower', 0, 2, 0, -16, 0],
       ['building.well', 0, 8, 2, -2, 0],
     ]);

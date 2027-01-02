@@ -16,7 +16,7 @@ import type {
   SimEvent,
   WorldOrigin,
 } from '../protocol.ts';
-import { createDistrictText } from './district-text.ts';
+import { createDistrictText, wearWord } from './district-text.ts';
 import { caravanDeals } from './market-text.ts';
 import { coins, listNames } from './words.ts';
 
@@ -72,6 +72,14 @@ export function createFormatter(
     switch (report.type) {
       case 'built':
         return `${district.building(report.buildingId)} finished on plot ${report.plotId}`;
+      case 'upgraded':
+        return `${district.building(report.buildingId)} on plot ${report.plotId} reached level ${report.level}`;
+      case 'installed':
+        return `${district.module(report.moduleId)} installed in the ${district.building(report.buildingId)} on plot ${report.plotId}`;
+      case 'worksStopped':
+        return `The works on the ${district.building(report.buildingId)} stopped, because ${formatter.person(report.personId)} is no longer in charge. What was not spent came back`;
+      case 'unpaid':
+        return `No coins for the upkeep of the ${district.building(report.buildingId)} on plot ${report.plotId}: ${wearWord(report.wear)}`;
       case 'tierChanged': {
         const rank = (id: string): number => content.tiers.findIndex((tier) => tier.id === id);
         const change = rank(report.to) > rank(report.from) ? 'grew into' : 'fell back to';
@@ -114,8 +122,12 @@ export function createFormatter(
         return `You zoned plot ${command.plotId}: ${district.zone(command.zoneId)}`;
       case 'queueBuild':
         return `You ordered a building on plot ${command.plotId}: ${district.building(command.buildingId)}`;
+      case 'queueUpgrade':
+        return `You put ${formatter.person(command.personId)} in charge of raising the building on plot ${command.plotId}`;
+      case 'queueModule':
+        return `You put ${formatter.person(command.personId)} in charge of a module on plot ${command.plotId}: ${district.module(command.moduleId)}`;
       case 'cancelBuild':
-        return `You cancelled the building on plot ${command.plotId}`;
+        return `You cancelled the works on plot ${command.plotId}`;
     }
   };
 
@@ -200,7 +212,7 @@ export function createFormatter(
   return formatter;
 }
 
-const REFUSALS: Record<CommandRejection, string> = {
+export const REFUSALS: Record<CommandRejection, string> = {
   invalid_command: 'a value is missing or out of range',
   unknown_person: 'there is no such person',
   unknown_job: 'there is no such job',
@@ -218,6 +230,19 @@ const REFUSALS: Record<CommandRejection, string> = {
   zone_mismatch: 'that building belongs in another zone',
   insufficient_stock: 'the goods it takes are not in store',
   no_project: 'nothing is being built on that plot',
+  no_building: 'there is no building on that plot',
+  works_underway: 'there are works on that building already',
+  not_upgradable: 'that building has no higher level yet',
+  max_level: 'that building is at the highest level',
+  unknown_module: 'there is no such module yet',
+  module_mismatch: 'that module does not fit into that building',
+  already_installed: 'that module is there already',
+  no_free_slot: 'the building has no free slot for a module',
+  wrong_job: 'their job does not cover that',
+  person_away: 'they are away on an expedition',
+  rank_too_low: 'their skill is too low for it',
+  staff_refused: 'they do not want to do it',
+  over_budget_cap: 'it costs more than they may still spend today',
 };
 
 const REJECTIONS: Record<ImportRejection, string> = {

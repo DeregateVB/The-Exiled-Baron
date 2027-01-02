@@ -11,6 +11,10 @@ const text = createChronicleText(content, format);
 describe('the chronicle', () => {
   it.each<[Partial<Milestone> & Pick<Milestone, 'code'>, string, string]>([
     [{ code: 'building_completed', contentId: 'building.well', value: 7 }, 'village', 'Well finished on plot 7'],
+    [{ code: 'building_ruined', contentId: 'building.tavern', value: 7 }, 'village', "Wayfarer's Tavern on plot 7 fell into ruin for lack of upkeep"],
+    [{ code: 'building_upgraded', contentId: 'building.tavern', value: 2 }, 'village', "Wayfarer's Tavern reached level 2"],
+    [{ code: 'module_installed', contentId: 'module.cell_bars', value: 7 }, 'village', 'Iron Holding Cell installed on plot 7'],
+    [{ code: 'works_stopped', personId: 3, contentId: 'building.tavern', value: 7 }, 'village', "Works on Wayfarer's Tavern on plot 7 stopped when Wat was no longer in charge"],
     [
       { code: 'caravan_big_trade', personId: 3, value: 80 },
       'village',

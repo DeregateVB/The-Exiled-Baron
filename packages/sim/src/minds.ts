@@ -1,4 +1,4 @@
-import type { ActivityId, DungeonId, ItemId, JobId, NeedId, RecipeId, RoutineId, TraitId } from '@exiled-baron/content';
+import type { ActivityId, BuildingId, DungeonId, ItemId, JobId, ModuleId, NeedId, RecipeId, RoutineId, TraitId } from '@exiled-baron/content';
 import type { Growth } from './progression.ts';
 
 /** A need at this level is desperate. At 0 it is satisfied. */
@@ -33,6 +33,8 @@ export const REASON_CODES = [
   /** What a recipe's goods are worth, compared with the materials. */
   'margin',
   'need',
+  /** What a building or module in the village suggests. */
+  'place',
   'recent_ally_death',
   'recent_ally_injury',
   'recent_caught',
@@ -55,7 +57,7 @@ export type ReasonCode = (typeof REASON_CODES)[number];
 /** One part of the score that decided an activity. Turning it into words is the host's job. */
 export interface Reason {
   readonly code: ReasonCode;
-  /** The need, trait, job, routine, dungeon, recipe or item behind it. */
+  /** The need, trait, job, routine, dungeon, recipe, item, building or module behind it. */
   readonly contentId:
     | NeedId
     | TraitId
@@ -64,6 +66,8 @@ export interface Reason {
     | DungeonId
     | RecipeId
     | ItemId
+    | BuildingId
+    | ModuleId
     | null;
   /** The other person it is about. */
   readonly personId: number | null;
@@ -78,6 +82,8 @@ export const MEMORY_CODES = [
   'appointed',
   /** Came to live here. Always their first memory. */
   'arrived',
+  /** Were injured in a fight that was meant to settle a quarrel with `personId`. */
+  'brawl_injury',
   /** Their patron noticed them skimming. */
   'caught_skimming',
   /** Died on an expedition. Always their last memory. */

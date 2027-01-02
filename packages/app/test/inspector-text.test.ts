@@ -252,6 +252,7 @@ describe('inspector text', () => {
     [{ code: 'routine', contentId: 'routine.night_watch' }, '+5 Routine: Night watch'],
     [{ code: 'supply', contentId: 'item.hide' }, '+5 There is plenty of Hide to use'],
     [{ code: 'supply', contentId: 'item.hide', points: -5 }, '\u22125 There is little Hide to use'],
+    [{ code: 'place', contentId: 'building.dismantle_yard' }, '+5 Dismantle Yard makes it appealing'],
     [{ code: 'work_priority' }, '+5 Your work priority'],
     [{ code: 'trait', contentId: 'trait.gone' }, '+5 Trait: trait.gone'],
   ])('puts %o into words', (part, text) => {

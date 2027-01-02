@@ -23,3 +23,21 @@ export function setLines(list: HTMLElement, lines: readonly string[]): void {
     setText(entry, line);
   });
 }
+
+/** Values and labels of a choice. Keeps what is chosen, and leaves an open list alone if nothing changed. */
+export function setOptions(select: HTMLSelectElement, entries: readonly (readonly [string, string])[]): void {
+  const isSame =
+    select.options.length === entries.length &&
+    entries.every(([value, label], index) => {
+      const option = select.options[index];
+      return option?.value === value && option.text === label;
+    });
+  if (isSame) {
+    return;
+  }
+  const chosen = select.value;
+  select.replaceChildren(...entries.map(([value, label]) => new Option(label, value)));
+  if (entries.some(([value]) => value === chosen)) {
+    select.value = chosen;
+  }
+}

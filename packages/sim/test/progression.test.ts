@@ -25,7 +25,7 @@ import {
 } from '../src/progression.ts';
 import { createRngStream } from '../src/rng.ts';
 import { arrangeContent } from '../src/sim-content.ts';
-import { fixtureContent, runTicks, sameAtEveryLevel } from './fixture.ts';
+import { fixtureContent, runTicks, plain, sameAtEveryLevel } from './fixture.ts';
 
 const content = arrangeContent(gameContent);
 const now = { tick: 0 };
@@ -352,7 +352,7 @@ describe('the archive', () => {
       tiers: [{ id: 'tier.camp', label: 'Camp', minPopulation: 0, minBuildings: 0, maxHazard: 100, populationLimit: 20 }],
       zones: [{ id: 'zone.home', label: 'Home', heat: { landValue: 0, noise: 0, hazard: 0 } }],
       activities: [...fixtureContent.activities, { ...fixtureContent.activities[1], id: 'activity.raise', effect: { id: 'build_project' } }],
-      buildings: [{ id: 'building.hut', label: 'Hut', zoneId: 'zone.home', coinCost: 1, stockCost: [], workTicks: 1, levelTable: sameAtEveryLevel(20, { landValue: 0, noise: 0, hazard: 0 }) }],
+      buildings: [{ id: 'building.hut', label: 'Hut', zoneId: 'zone.home', coinCost: 1, stockCost: [], workTicks: 1, levelTable: sameAtEveryLevel(20, { landValue: 0, noise: 0, hazard: 0 }), ...plain }],
       village: { ...fixtureContent.village, start: [{ plotId: 1, buildingId: 'building.hut' }] },
       newcomers: { names: ['Yan', 'Zoe'], traitIds: [], maxTraits: 0, routineIds: ['routine.plain'] },
       events: [{ id: 'event.guest', label: 'Guest', chance: 100, chancePerHazard: 0, minTierId: null, effect: { id: 'welcome_newcomer' } }],

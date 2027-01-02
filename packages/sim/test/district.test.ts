@@ -70,10 +70,10 @@ const buildersIn = ({ world }: Simulation): number[] =>
 
 describe('the land', () => {
   it('has places and links as numbers, and the buildings that stand from the start', () => {
-    const plot = { zoneId: null, buildingId: null, level: 1, moduleIds: [], roadTo: [], riverTo: [] };
+    const plot = { zoneId: null, buildingId: null, level: 1, moduleIds: [], wear: 0, roadTo: [], riverTo: [] };
     expect(start().world.plots).toEqual([
       { ...plot, id: 1, x: 0, y: 0, roadTo: [2] },
-      { id: 2, x: 1, y: 0, zoneId: 'zone.home', buildingId: 'building.hut', level: 1, moduleIds: [], roadTo: [1, 3], riverTo: [] },
+      { id: 2, x: 1, y: 0, zoneId: 'zone.home', buildingId: 'building.hut', level: 1, moduleIds: [], wear: 0, roadTo: [1, 3], riverTo: [] },
       { ...plot, id: 3, x: 2, y: 0, roadTo: [2], riverTo: [6] },
       { ...plot, id: 4, x: 0, y: 1 },
       { ...plot, id: 5, x: 1, y: 1 },
@@ -128,10 +128,11 @@ describe('building levels and modules', () => {
         effect: 'Warm.',
         tradeOff: 'Smoky.',
         notes: 'None.',
+        play: null,
       },
     ],
   };
-  /** Nothing in the game raises a level yet, so the test does. */
+  /** Without works, which have tests of their own. */
   const raised = (level: number): Simulation => {
     const simulation = start(graded);
     Object.assign((simulation.world as WorldState).plots[1] ?? {}, { level, moduleIds: ['module.oven'] });
@@ -186,7 +187,7 @@ describe('building levels and modules', () => {
     const before = structuredClone(simulation.world.plots);
     for (const [command, code] of [
       [{ type: 'setZone', plotId: 1, zoneId: 'zone.agrarian' }, 'unknown_zone'],
-      [{ type: 'queueBuild', plotId: 1, buildingId: 'building.tavern' }, 'unknown_building'],
+      [{ type: 'queueBuild', plotId: 1, buildingId: 'building.courthouse' }, 'unknown_building'],
       [{ type: 'appoint', personId: 9, jobId: 'job.treasurer', mandateScope: 'self', budgetCap: 0, riskTolerance: 1 }, 'unknown_job'],
     ] as const) {
       let refused: unknown = null;
@@ -209,7 +210,7 @@ describe('orders about plots', () => {
     expect(rejections(simulation)).toEqual([null, null]);
     expect(simulation.world).toMatchObject({ treasury: 89, moneyIssued: 100, stock: { 'item.turnip': 7 } });
     expect(simulation.world.projects).toEqual([
-      { plotId: 4, buildingId: 'building.hut', coins: 11, goods: { 'item.turnip': 3 }, workDone: 0, workTicks: 30 },
+      { plotId: 4, kind: 'build', buildingId: 'building.hut', moduleId: null, overseerId: null, coins: 11, goods: { 'item.turnip': 3 }, workDone: 0, workTicks: 30 },
     ]);
     expect(coinsHeld(simulation)).toBe(100);
   });
@@ -515,7 +516,7 @@ describe('determinism and saves', () => {
     expect(new Set(run.districtReports.map((entry) => (entry.type === 'event' ? entry.eventId : entry.type))).size).toBe(6);
     expect(coinsHeld(run)).toBe(run.world.moneyIssued);
     /** As in determinism.test.ts: changes only together with behaviour or the state shape, on purpose. */
-    expect(run.hash()).toBe('f31aa4139fcf7852');
+    expect(run.hash()).toBe('1bf7259ee3e30188');
 
     const shuffled = start({
       ...eventful,

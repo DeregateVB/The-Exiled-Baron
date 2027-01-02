@@ -134,6 +134,24 @@ td {
   margin-top: 0.5rem;
 }
 
+#plot-new:not([hidden]),
+#plot-works:not([hidden]) {
+  display: grid;
+  gap: 0.25rem;
+}
+
+#plot-works > button {
+  justify-self: start;
+}
+
+#plot-works > p {
+  margin-bottom: 0.25rem;
+}
+
+#works-about {
+  color: var(--muted);
+}
+
 #office-form label,
 #bounty-form label,
 #plot-form label {
