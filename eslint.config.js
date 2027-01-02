@@ -11,6 +11,8 @@ const PAGE_BOUNDARY =
 const PLATFORM_BOUNDARY =
   'platform wraps browser storage for page and worker. It may only import its own files and types from sim.';
 const WORKER_BOUNDARY = 'the worker must not depend on the page.';
+const LIST_2_BOUNDARY = 'List 2 is not playable. Only checks may read it, never sim, page or worker.';
+const LIST_2 = { regex: '^@exiled-baron/content/', message: LIST_2_BOUNDARY };
 const NON_DETERMINISTIC = 'sim must stay deterministic and headless: time and randomness are passed in.';
 
 /** Relative paths that climb out of one package into another. */
@@ -45,6 +47,7 @@ export default tseslint.config(
           patterns: [
             { regex: '^@exiled-baron/(app|tools)(/|$)', message: SIM_BOUNDARY },
             { regex: siblingPackage('app', 'tools'), message: SIM_BOUNDARY },
+            LIST_2,
           ],
         },
       ],
@@ -62,6 +65,7 @@ export default tseslint.config(
             { regex: '^@exiled-baron/sim(/|$)', allowTypeImports: true, message: PAGE_BOUNDARY },
             { regex: '^(\\.\\.?/)+worker(/|$)', message: PAGE_BOUNDARY },
             { regex: siblingPackage('sim', 'content', 'tools'), message: PAGE_BOUNDARY },
+            LIST_2,
           ],
         },
       ],
@@ -91,6 +95,7 @@ export default tseslint.config(
           patterns: [
             { regex: '^(\\.\\.?/)+(ui|main\\.ts)(/|$)', message: WORKER_BOUNDARY },
             { regex: siblingPackage('sim', 'content', 'tools'), message: WORKER_BOUNDARY },
+            LIST_2,
           ],
         },
       ],
