@@ -33,6 +33,8 @@ export const MILESTONE_CODES = [
   'gift_revealed',
   /** `contentId` is the module, `value` the plot. */
   'module_installed',
+  /** Taken out, or replaced. `contentId` is the module, `value` the plot. */
+  'module_removed',
   'perk_earned',
   /** Long enough dead to be archived. `value` is the coins that went from their purse to the treasury. */
   'person_archived',

@@ -295,8 +295,10 @@ function dropRemovedDistricts(world: WorldState, content: ContentPack, repairs: 
       return known;
     });
   }
-  for (const project of projects.filter(({ moduleId }) => moduleId !== null && !moduleIds.has(moduleId))) {
-    if (project.moduleId !== null) {
+  const isGone = (moduleId: ModuleId | null): boolean => moduleId !== null && !moduleIds.has(moduleId);
+  for (const project of projects.filter(({ moduleId, replacesId }) => isGone(moduleId) || isGone(replacesId))) {
+    // What was in the building already has been reported with its plot.
+    if (project.kind === 'module' && project.moduleId !== null && isGone(project.moduleId)) {
       repairs.push({ type: 'moduleRemoved', plotId: project.plotId, moduleId: project.moduleId });
     }
     withdrawProject(world, project);

@@ -64,7 +64,7 @@ export const buildings: readonly BuildingDef[] = [
       appeal: { 'trait.hardworking': 20, 'trait.lazy': -60 },
       steps: [
         { minSkill: 30, coinCost: 50, stockCost: [{ itemId: 'item.leather', quantity: 2 }], workTicks: 900 },
-        { minSkill: 45, coinCost: 85, stockCost: [{ itemId: 'item.leather', quantity: 3 }], workTicks: 1200 },
+        { minSkill: 35, coinCost: 85, stockCost: [{ itemId: 'item.leather', quantity: 3 }], workTicks: 1200 },
         { minSkill: 80, coinCost: 130, stockCost: [{ itemId: 'item.leather', quantity: 4 }], workTicks: 1500 },
         { minSkill: 150, coinCost: 190, stockCost: [{ itemId: 'item.leather', quantity: 5 }], workTicks: 1800 },
       ],
@@ -91,7 +91,17 @@ export const buildings: readonly BuildingDef[] = [
       ],
     },
     effects: NO_EFFECTS,
-    upgrade: null,
+    upgrade: {
+      jobIds: ['job.foreman'],
+      skillId: 'skill.carpentry',
+      appeal: { 'trait.hardworking': 20, 'trait.lazy': -60 },
+      steps: [
+        { minSkill: 20, coinCost: 22, stockCost: [], workTicks: 400 },
+        { minSkill: 25, coinCost: 38, stockCost: [], workTicks: 500 },
+        { minSkill: 80, coinCost: 60, stockCost: [], workTicks: 650 },
+        { minSkill: 150, coinCost: 87, stockCost: [], workTicks: 800 },
+      ],
+    },
     about: null,
   },
   {
@@ -125,8 +135,8 @@ export const buildings: readonly BuildingDef[] = [
       skillId: 'skill.carpentry',
       appeal: { 'trait.hardworking': 20, 'trait.lazy': -60 },
       steps: [
-        { minSkill: 25, coinCost: 35, stockCost: [{ itemId: 'item.iron_ingot', quantity: 1 }], workTicks: 700 },
-        { minSkill: 45, coinCost: 60, stockCost: [{ itemId: 'item.iron_ingot', quantity: 2 }], workTicks: 900 },
+        { minSkill: 20, coinCost: 35, stockCost: [{ itemId: 'item.iron_ingot', quantity: 1 }], workTicks: 700 },
+        { minSkill: 25, coinCost: 60, stockCost: [{ itemId: 'item.iron_ingot', quantity: 2 }], workTicks: 900 },
         { minSkill: 80, coinCost: 95, stockCost: [{ itemId: 'item.iron_ingot', quantity: 3 }], workTicks: 1200 },
         { minSkill: 150, coinCost: 140, stockCost: [{ itemId: 'item.iron_ingot', quantity: 4 }], workTicks: 1500 },
       ],
@@ -153,7 +163,17 @@ export const buildings: readonly BuildingDef[] = [
       ],
     },
     effects: NO_EFFECTS,
-    upgrade: null,
+    upgrade: {
+      jobIds: ['job.foreman'],
+      skillId: 'skill.carpentry',
+      appeal: { 'trait.hardworking': 20, 'trait.lazy': -60 },
+      steps: [
+        { minSkill: 20, coinCost: 18, stockCost: [], workTicks: 400 },
+        { minSkill: 25, coinCost: 32, stockCost: [], workTicks: 500 },
+        { minSkill: 80, coinCost: 50, stockCost: [], workTicks: 650 },
+        { minSkill: 150, coinCost: 73, stockCost: [], workTicks: 800 },
+      ],
+    },
     about: null,
   },
   {
@@ -199,7 +219,17 @@ export const buildings: readonly BuildingDef[] = [
       ],
     },
     effects: NO_EFFECTS,
-    upgrade: null,
+    upgrade: {
+      jobIds: ['job.foreman'],
+      skillId: 'skill.carpentry',
+      appeal: { 'trait.hardworking': 20, 'trait.lazy': -60 },
+      steps: [
+        { minSkill: 20, coinCost: 65, stockCost: [{ itemId: 'item.leather', quantity: 2 }], workTicks: 1200 },
+        { minSkill: 25, coinCost: 115, stockCost: [{ itemId: 'item.leather', quantity: 4 }], workTicks: 1500 },
+        { minSkill: 80, coinCost: 180, stockCost: [{ itemId: 'item.leather', quantity: 6 }], workTicks: 1950 },
+        { minSkill: 150, coinCost: 262, stockCost: [{ itemId: 'item.leather', quantity: 8 }], workTicks: 2400 },
+      ],
+    },
     about: null,
   },
   {
@@ -307,7 +337,17 @@ export const buildings: readonly BuildingDef[] = [
       ],
     },
     effects: NO_EFFECTS,
-    upgrade: null,
+    upgrade: {
+      jobIds: ['job.guard_captain'],
+      skillId: 'skill.shield',
+      appeal: { 'trait.hardworking': 20, 'trait.lazy': -60 },
+      steps: [
+        { minSkill: 30, coinCost: 25, stockCost: [{ itemId: 'item.leather', quantity: 1 }], workTicks: 600 },
+        { minSkill: 35, coinCost: 45, stockCost: [{ itemId: 'item.leather', quantity: 1 }], workTicks: 750 },
+        { minSkill: 80, coinCost: 70, stockCost: [{ itemId: 'item.leather', quantity: 2 }], workTicks: 975 },
+        { minSkill: 150, coinCost: 102, stockCost: [{ itemId: 'item.leather', quantity: 2 }], workTicks: 1200 },
+      ],
+    },
     about: null,
   },
   {

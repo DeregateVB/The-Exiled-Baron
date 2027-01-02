@@ -5,7 +5,7 @@ import type { Browser, BrowserContext, Page } from 'playwright';
 import type { Response } from '../../app/src/protocol.ts';
 import { latestSnapshot, responses, setPriority, SPY, waitForTick, worldHash } from './browser-page.ts';
 
-/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3), 7 (version 4), 8 (version 5), 9 (version 6), 10 (version 7) and 11 (version 8). */
+/** Written by the merged code of Batch 4 (version 1), 5 (version 2), 6 (version 3), 7 (version 4), 8 (version 5), 9 (version 6), 10 (version 7), 11 (version 8) and 12 (version 9). */
 const oldSave = (version: number): URL =>
   new URL(`../../sim/test/fixtures/save-v${version}.json`, import.meta.url);
 
@@ -34,6 +34,7 @@ export async function checkSaves(browser: Browser, url: string, report: Report):
     checkVersion6Save,
     checkVersion7Save,
     checkVersion8Save,
+    checkVersion9Save,
     checkMarket,
     checkDistricts,
     checkWorks,
@@ -324,6 +325,92 @@ async function checkVersion8Save(context: BrowserContext, url: string, report: R
 }
 
 const TAVERN_PLOT = 11;
+const YARD_PLOT = 9;
+
+/** Continues a save with modules, swaps one and takes another out through the page, cancels one of these, and sees both done. */
+async function checkVersion9Save(context: BrowserContext, url: string, report: Report): Promise<void> {
+  const page = await continueOldSave(context, url, report, 9);
+  const { orderable, swapping, removing } = withSwap(await readFile(oldSave(9), 'utf8'));
+  await importSave(page, orderable);
+  await waitForReady(page, 2);
+  const label = (id: string): string => content.modules.find((entry) => entry.id === id)?.label ?? id;
+  const [pit, lantern, chute] = [label('module.brawl_pit'), label('module.watch_lantern'), label('module.slag_chute')];
+  const districts = page.getByRole('region', { name: 'Districts' });
+  const order = async (plotId: number, title: string): Promise<void> => {
+    await districts.getByRole('button', { name: new RegExp(`^${plotId} `) }).click();
+    const options = districts.locator('#works-kind').locator('option');
+    await options.filter({ hasText: title }).waitFor({ state: 'attached' });
+    const option = (await options.allTextContents()).find((text) => text.startsWith(title));
+    await districts.locator('#works-kind').selectOption(option ?? '');
+    await districts.getByText(/ would take charge\.$/).waitFor();
+    await districts.getByRole('button', { name: 'Order works' }).click();
+  };
+  await order(TAVERN_PLOT, `${pit} in place of ${lantern}`);
+  await order(YARD_PLOT, `Take out ${chute}`);
+  await page.locator('#toggle').click();
+  await districts.getByText(`${pit} in place of ${lantern} for Wayfarer's Tavern on plot ${TAVERN_PLOT}`).waitFor();
+  await districts.getByText(`Taking ${chute} out of Dismantle Yard on plot ${YARD_PLOT}`).waitFor();
+  await districts.getByRole('button', { name: 'Cancel works' }).click();
+  await districts.getByText(`Taking ${chute} out of`).waitFor({ state: 'detached' });
+  await pause(page);
+  const end = await worldHash(page);
+  const inNode = replay({ save: orderable, content }, await appliedCommands(page), end.tick);
+  const plots = (await latestSnapshot(page)).village.plots;
+  report(
+    inNode.hash() === end.hash && plots.find(({ id }) => id === YARD_PLOT)?.moduleIds.join() === 'module.slag_chute',
+    `works: a swap ordered, a removal ordered and cancelled, node=${inNode.hash()} chromium=${end.hash}`,
+  );
+
+  const moments = [
+    { save: swapping, news: `${pit} installed in the Wayfarer's Tavern on plot ${TAVERN_PLOT}, in place of ${lantern}`, plotId: TAVERN_PLOT, left: 'module.brawl_pit' },
+    { save: removing, news: `${chute} taken out of the Dismantle Yard on plot ${YARD_PLOT}`, plotId: YARD_PLOT, left: '' },
+  ];
+  for (const [index, { save, news, plotId, left }] of moments.entries()) {
+    await importSave(page, save);
+    await waitForReady(page, index + 3);
+    await page.locator('#toggle').click();
+    await page.locator('#ticker').getByText(news).waitFor();
+    await pause(page);
+    const reached = await worldHash(page);
+    const again = replay({ save, content }, [], reached.tick);
+    const shown = (await latestSnapshot(page)).village.plots.find(({ id }) => id === plotId);
+    report(
+      again.hash() === reached.hash && shown?.moduleIds.join() === left,
+      `works: "${news}", node=${again.hash()} chromium=${reached.hash}`,
+    );
+  }
+}
+
+/** Plays until nothing is being built and everyone is home, and then until shortly before a swap and a removal are done. */
+function withSwap(save: string): { orderable: string; swapping: string; removing: string } {
+  const LEAD_WORK = 20;
+  const simulation = new Simulation({ save, content });
+  simulation.resume();
+  const { world } = simulation;
+  const playUntil = (isReached: () => boolean): void => {
+    for (let tick = 0; !isReached(); tick++) {
+      if (tick > 50_000) {
+        throw new Error('The works are never done');
+      }
+      simulation.advance(MS_PER_TICK);
+    }
+  };
+  playUntil(() => world.projects.length === 0 && world.expeditions.length === 0);
+  const orderable = simulation.exportSave();
+  const nearlyDone = (command: Parameters<typeof simulation.enqueue>[0]): string => {
+    simulation.enqueue(command);
+    simulation.advance(MS_PER_TICK);
+    playUntil(() => world.projects.every(({ workDone, workTicks }) => workDone >= workTicks - LEAD_WORK));
+    const text = simulation.exportSave();
+    playUntil(() => world.projects.length === 0);
+    return text;
+  };
+  return {
+    orderable,
+    swapping: nearlyDone({ type: 'queueSwap', plotId: TAVERN_PLOT, moduleId: 'module.brawl_pit', replacesId: 'module.watch_lantern', personId: 5 }),
+    removing: nearlyDone({ type: 'queueRemoval', plotId: YARD_PLOT, moduleId: 'module.slag_chute', personId: 2 }),
+  };
+}
 
 /** Orders a module that is refused and an upgrade through the page, cancels it, then plays the moment one is done. */
 async function checkWorks(context: BrowserContext, url: string, report: Report): Promise<void> {

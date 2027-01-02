@@ -187,7 +187,7 @@ function findVillageProblems(world: Readonly<WorldState>, content: ContentPack):
       problems.push(`plot ${id} has ${used}, which is unknown or belongs in another zone`);
     }
   }
-  for (const { plotId, moduleId, buildingId, overseerId } of world.projects) {
+  for (const { plotId, kind, moduleId, replacesId, buildingId, overseerId } of world.projects) {
     if (overseerId === null) {
       continue;
     }
@@ -199,7 +199,7 @@ function findVillageProblems(world: Readonly<WorldState>, content: ContentPack):
     if (jobId === undefined || !allowed.includes(jobId)) {
       problems.push(`person ${overseerId} is in charge on plot ${plotId}, which their job does not allow`);
     }
-    if (module && plot && plot.moduleIds.length >= (levelTable?.moduleSlots[plot.level - 1] ?? 0)) {
+    if (kind === 'module' && module && plot && replacesId === null && plot.moduleIds.length >= (levelTable?.moduleSlots[plot.level - 1] ?? 0)) {
       problems.push(`plot ${plotId} gets ${module.id} without a free slot`);
     }
   }
@@ -411,6 +411,9 @@ export interface VillageCounts {
   readonly tierChanges: number;
   readonly upgraded: number;
   readonly installed: number;
+  /** Of those installed, the ones that replaced another. */
+  readonly swapped: number;
+  readonly removed: number;
   /** Works that stopped because the person in charge died or lost their job. */
   readonly stopped: number;
   /** Days on which a building did not get its upkeep. */
@@ -532,7 +535,8 @@ const DISMISSAL_INTERVAL = WORKS_INTERVAL * 20;
 const DISMISSAL_DELAY = 70;
 
 /**
- * A budget for someone, and then an upgrade or a module under them, in turns. Many are refused,
+ * A budget for someone, and then an upgrade or a module under them, in turns. A module that is there
+ * already is taken out, and one that finds another there replaces it. Many are refused,
  * because whoever holds the job knows too little, does not want to, or there is no slot left.
  */
 function scriptedWorks(
@@ -565,12 +569,20 @@ function scriptedWorks(
     return [];
   }
   const { personId } = overseer;
-  return [
-    { type: 'updateMandate', personId, mandateScope: 'village', budgetCap: 90, riskTolerance: 1 },
-    module
-      ? { type: 'queueModule', plotId: plot.id, moduleId: module.id, personId }
-      : { type: 'queueUpgrade', plotId: plot.id, personId },
-  ];
+  const order = (): Command => {
+    if (!module) {
+      return { type: 'queueUpgrade', plotId: plot.id, personId };
+    }
+    const moduleId = module.id;
+    if (plot.moduleIds.includes(moduleId)) {
+      return { type: 'queueRemoval', plotId: plot.id, moduleId, personId };
+    }
+    const [replacesId] = plot.moduleIds;
+    return replacesId
+      ? { type: 'queueSwap', plotId: plot.id, moduleId, replacesId, personId }
+      : { type: 'queueModule', plotId: plot.id, moduleId, personId };
+  };
+  return [{ type: 'updateMandate', personId, mandateScope: 'village', budgetCap: 90, riskTolerance: 1 }, order()];
 }
 
 function countVillage({ districtReports }: Simulation): VillageCounts {
@@ -583,6 +595,8 @@ function countVillage({ districtReports }: Simulation): VillageCounts {
     tierChanges: count('tierChanged'),
     upgraded: count('upgraded'),
     installed: count('installed'),
+    swapped: districtReports.filter((report) => report.type === 'installed' && report.replacedId !== null).length,
+    removed: count('removed'),
     stopped: count('worksStopped'),
     unpaid: count('unpaid'),
   };

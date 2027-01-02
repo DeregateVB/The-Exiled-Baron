@@ -1,7 +1,7 @@
 import { createRngStream, nextInt, type RngState } from './rng.ts';
 
 /** Increase by one, with a migration below and an old-save test, whenever saved data changes shape. */
-export const SAVE_VERSION = 9;
+export const SAVE_VERSION = 10;
 
 interface LooseSaveData {
   readonly world?: object;
@@ -54,6 +54,8 @@ const MIGRATIONS: readonly ((data: LooseSaveData) => LooseSaveData)[] = [
   (data) => ({ ...data, world: addBuildingLevels(Object(data.world)) }),
   // 8 to 9 (Batch 12): buildings wear out, can be raised and fitted out, and do things by chance.
   (data) => ({ ...data, world: addWorks(Object(data.world)) }),
+  // 9 to 10 (Batch 13): a new module can take the place of another.
+  (data) => ({ ...data, world: addReplacements(Object(data.world)) }),
 ];
 
 function addMinds(world: Record<string, unknown>): object {
@@ -308,6 +310,14 @@ function addWorks(world: Record<string, unknown>): object {
       overseerId: null,
     })),
     rng: { ...Object(world['rng']), buildings: createRngStream(world['seed'] as number, 'buildings') },
+  };
+}
+
+/** So far every module went into a free slot. */
+function addReplacements(world: Record<string, unknown>): object {
+  return {
+    ...world,
+    projects: entries(world['projects']).map((project) => ({ ...project, replacesId: null })),
   };
 }
 

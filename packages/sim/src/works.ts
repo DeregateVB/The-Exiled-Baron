@@ -1,7 +1,14 @@
-import type { ModuleId, OverseerDef, WorksCost } from '@exiled-baron/content';
+import type { ItemId, ModuleId, OverseerDef, WorksCost } from '@exiled-baron/content';
 import { appointmentOf } from './appointments.ts';
-import type { CommandRejection, QueueModuleCommand, QueueUpgradeCommand } from './commands.ts';
-import { atLevel, MAX_BUILDING_LEVEL, type Plot, type Project } from './district.ts';
+import type {
+  Command,
+  CommandRejection,
+  QueueModuleCommand,
+  QueueRemovalCommand,
+  QueueSwapCommand,
+  QueueUpgradeCommand,
+} from './commands.ts';
+import { atLevel, MAX_BUILDING_LEVEL, type Plot, type Project, type ProjectKind } from './district.ts';
 import { isAway } from './guild.ts';
 import type { Person, Reason } from './minds.ts';
 import { statOf } from './progression.ts';
@@ -11,8 +18,41 @@ import type { WorldState } from './world.ts';
 /** At this loyalty, it speaks neither for nor against taking charge. */
 const NEUTRAL_LOYALTY = 40;
 const POINTS_PER_LOYALTY = 2;
+/** Taking a module out is less work than putting it in. Rounded up. */
+const REMOVAL_WORK_DIVISOR = 3;
+/** Of the goods in a module, this share can be used again. Rounded up. Coins are spent for good. */
+const SALVAGE_DIVISOR = 2;
 
-export type WorksOrder = QueueUpgradeCommand | QueueModuleCommand;
+export type WorksOrder = QueueUpgradeCommand | QueueModuleCommand | QueueSwapCommand | QueueRemovalCommand;
+
+export function isWorksOrder(command: Command): command is WorksOrder {
+  return WORKS_ORDERS.includes(command.type);
+}
+const WORKS_ORDERS: readonly Command['type'][] = ['queueUpgrade', 'queueModule', 'queueSwap', 'queueRemoval'];
+
+/** What works do to a building that stands. */
+export type WorksTarget = Pick<Project, 'moduleId' | 'replacesId'> & { readonly kind: Exclude<ProjectKind, 'build'> };
+
+function targetOf(order: WorksOrder): WorksTarget {
+  switch (order.type) {
+    case 'queueUpgrade':
+      return { kind: 'upgrade', moduleId: null, replacesId: null };
+    case 'queueModule':
+      return { kind: 'module', moduleId: order.moduleId, replacesId: null };
+    case 'queueSwap':
+      return { kind: 'module', moduleId: order.moduleId, replacesId: order.replacesId };
+    case 'queueRemoval':
+      return { kind: 'remove', moduleId: order.moduleId, replacesId: null };
+  }
+}
+
+/** The goods that come back when a module is taken out or replaced. */
+export function salvageOf(content: SimContent, moduleId: ModuleId | null): Record<ItemId, number> {
+  const play = moduleId === null ? null : content.moduleById.get(moduleId)?.play;
+  return Object.fromEntries(
+    (play?.stockCost ?? []).map(({ itemId, quantity }) => [itemId, Math.ceil(quantity / SALVAGE_DIVISOR)]),
+  );
+}
 
 /** What an order takes, and what stands in its way. */
 export interface WorksCheck {
@@ -25,7 +65,7 @@ export interface WorksCheck {
 }
 
 export interface WorksPlan extends WorksCost, OverseerDef {
-  readonly project: Pick<Project, 'plotId' | 'kind' | 'buildingId' | 'moduleId'>;
+  readonly project: Pick<Project, 'plotId' | 'kind' | 'buildingId' | 'moduleId' | 'replacesId'>;
   readonly minSkill: number;
   readonly jobIds: readonly string[];
 }
@@ -35,9 +75,10 @@ export function planWorks(
   world: WorldState,
   content: SimContent,
   plot: Plot,
-  moduleId: ModuleId | null,
+  target: WorksTarget,
 ): WorksPlan | CommandRejection {
   const { id: plotId, buildingId, zoneId, level, moduleIds } = plot;
+  const { kind, moduleId, replacesId } = target;
   if (buildingId === null) {
     return 'no_building';
   }
@@ -58,11 +99,31 @@ export function planWorks(
     if (isBusy) {
       return 'works_underway';
     }
-    return { ...step, jobIds, skillId, appeal, project: { plotId, kind: 'upgrade', buildingId, moduleId } };
+    return { ...step, jobIds, skillId, appeal, project: { plotId, buildingId, ...target } };
   }
   const module = content.moduleById.get(moduleId);
   if (!module?.play) {
     return 'unknown_module';
+  }
+  const { play, installedBy } = module;
+  if (kind === 'remove') {
+    if (!moduleIds.includes(moduleId)) {
+      return 'not_installed';
+    }
+    if (isBusy) {
+      return 'works_underway';
+    }
+    return {
+      skillId: play.skillId,
+      minSkill: 1,
+      // What someone thinks of a module says nothing about clearing it away, so only loyalty counts.
+      appeal: {},
+      coinCost: 0,
+      stockCost: [],
+      workTicks: Math.ceil(play.workTicks / REMOVAL_WORK_DIVISOR),
+      jobIds: installedBy,
+      project: { plotId, buildingId, ...target },
+    };
   }
   if (!module.attachesTo.some((place) => place === buildingId || place === zoneId)) {
     return 'module_mismatch';
@@ -70,20 +131,24 @@ export function planWorks(
   if (moduleIds.includes(moduleId)) {
     return 'already_installed';
   }
+  if (replacesId !== null && !moduleIds.includes(replacesId)) {
+    return 'not_installed';
+  }
   if (isBusy) {
     return 'works_underway';
   }
-  if (moduleIds.length >= atLevel(building.levelTable.moduleSlots, level)) {
+  if (replacesId === null && moduleIds.length >= atLevel(building.levelTable.moduleSlots, level)) {
     return 'no_free_slot';
   }
-  const { play, installedBy } = module;
-  return { ...play, jobIds: installedBy, project: { plotId, kind: 'module', buildingId, moduleId } };
+  return { ...play, jobIds: installedBy, project: { plotId, buildingId, ...target } };
 }
 
 /** Something that fits a building, and who could take charge of it. For the host. */
-export interface WorksOption {
-  /** Null for the next level. */
-  readonly moduleId: ModuleId | null;
+export interface WorksOption extends WorksTarget {
+  /** Ticks for one builder. 0 if something stands in the way. */
+  readonly workTicks: number;
+  /** Goods that come back from a module that has to go. */
+  readonly salvage: Readonly<Record<ItemId, number>>;
   /** What stands in the way whoever is in charge. */
   readonly blockedBy: CommandRejection | null;
   /** Everyone whose job covers it. Empty if something stands in the way anyway. */
@@ -98,28 +163,39 @@ export interface WorksCandidate extends Pick<WorksCheck, 'blockedBy' | 'reasons'
   readonly budgetLeft: number;
 }
 
-/** The next level and the modules of a building, without those it cannot have or has already. */
+/**
+ * The next level of a building, the modules that fit, each also in the place of every one that is there,
+ * and taking those out again. Without what it cannot have or has already.
+ */
 export function listWorks(world: WorldState, content: SimContent, plot: Plot): WorksOption[] {
   const pointless: readonly string[] = ['no_building', 'unknown_building', 'not_upgradable', 'unknown_module', 'module_mismatch', 'already_installed'];
-  return [null, ...[...content.moduleById.keys()].sort()].flatMap((moduleId): WorksOption[] => {
-    const plan = planWorks(world, content, plot, moduleId);
+  const order = { plotId: plot.id, personId: 0 };
+  const fitting = [...content.moduleById.keys()].sort();
+  const installed = plot.moduleIds;
+  const orders: WorksOrder[] = [
+    { type: 'queueUpgrade', ...order },
+    ...fitting.map((moduleId) => ({ type: 'queueModule', moduleId, ...order }) as const),
+    ...fitting.flatMap((moduleId) =>
+      installed.map((replacesId) => ({ type: 'queueSwap', moduleId, replacesId, ...order }) as const),
+    ),
+    ...installed.map((moduleId) => ({ type: 'queueRemoval', moduleId, ...order }) as const),
+  ];
+  return orders.flatMap((entry): WorksOption[] => {
+    const target = targetOf(entry);
+    const salvage = salvageOf(content, target.kind === 'remove' ? target.moduleId : target.replacesId);
+    const plan = planWorks(world, content, plot, target);
     if (typeof plan === 'string') {
-      return pointless.includes(plan) ? [] : [{ moduleId, blockedBy: plan, candidates: [] }];
+      return pointless.includes(plan) ? [] : [{ ...target, salvage, workTicks: 0, blockedBy: plan, candidates: [] }];
     }
     const candidates = world.appointments
       .filter(({ jobId }) => plan.jobIds.includes(jobId))
       .map(({ personId, budgetCap, budgetSpent }) => {
         const person = world.people.find(({ id }) => id === personId);
-        const order = { plotId: plot.id, personId };
-        const { blockedBy, reasons } = checkWorks(
-          world,
-          content,
-          moduleId === null ? { type: 'queueUpgrade', ...order } : { type: 'queueModule', moduleId, ...order },
-        );
+        const { blockedBy, reasons } = checkWorks(world, content, { ...entry, personId });
         const skill = person ? statOf(content, person, plan.skillId, { tick: world.tick }) : 0;
         return { personId, skill, budgetLeft: Math.max(budgetCap - budgetSpent, 0), blockedBy, reasons };
       });
-    return [{ moduleId, blockedBy: null, candidates }];
+    return [{ ...target, salvage, workTicks: plan.workTicks, blockedBy: null, candidates }];
   });
 }
 
@@ -129,7 +205,7 @@ export function checkWorks(world: WorldState, content: SimContent, order: WorksO
   if (!plot) {
     return { blockedBy: 'unknown_plot', reasons: [], plan: null };
   }
-  const plan = planWorks(world, content, plot, order.type === 'queueModule' ? order.moduleId : null);
+  const plan = planWorks(world, content, plot, targetOf(order));
   if (typeof plan === 'string') {
     return { blockedBy: plan, reasons: [], plan: null };
   }

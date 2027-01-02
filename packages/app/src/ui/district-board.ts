@@ -1,4 +1,4 @@
-import type { BuildingId, ContentPack, ModuleId, ZoneId } from '@exiled-baron/content';
+import type { BuildingId, ContentPack, ZoneId } from '@exiled-baron/content';
 import type { Command, WorksOption } from '@exiled-baron/sim';
 import type { PlotSnapshot, Snapshot } from '../protocol.ts';
 import {
@@ -12,6 +12,8 @@ import {
   villageLine,
   worksAbout,
   worksCheck,
+  worksCommand,
+  worksKey,
   worksOption,
 } from './district-text.ts';
 import { find, setLines, setOptions, setText } from './dom.ts';
@@ -95,8 +97,11 @@ export class DistrictBoard {
       const plotId = this.#chosenId;
       const personId = Number(this.#worksPerson.value);
       if (plotId !== null) {
-        const moduleId = this.#worksKind.value as ModuleId | '';
-        send(moduleId === '' ? { type: 'queueUpgrade', plotId, personId } : { type: 'queueModule', plotId, moduleId, personId });
+        const plot = this.#latest?.village.plots.find(({ id }) => id === plotId);
+        const option = plot?.works.find((entry) => worksKey(entry) === this.#worksKind.value);
+        if (option) {
+          send(worksCommand(option, plotId, personId));
+        }
       }
     });
     this.#cancel.addEventListener('click', () => {
@@ -206,9 +211,9 @@ export class DistrictBoard {
   #showWorks(plot: PlotSnapshot, works: readonly WorksOption[], format: Formatter): void {
     setOptions(
       this.#worksKind,
-      works.map((option) => [option.moduleId ?? '', worksOption(plot, option, this.#content, format)]),
+      works.map((option) => [worksKey(option), worksOption(plot, option, this.#content, format)]),
     );
-    const option = works.find(({ moduleId }) => (moduleId ?? '') === this.#worksKind.value);
+    const option = works.find((entry) => worksKey(entry) === this.#worksKind.value);
     if (!option) {
       return;
     }

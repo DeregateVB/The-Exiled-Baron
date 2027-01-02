@@ -259,11 +259,12 @@ function describeVillage(simulation: Simulation): VillageSnapshot {
       noise: heat[index]?.noise ?? 0,
       hazard: heat[index]?.hazard ?? 0,
     })),
-    projects: projects.map(({ plotId, kind, buildingId, moduleId, overseerId, workDone, workTicks }) => ({
+    projects: projects.map(({ plotId, kind, buildingId, moduleId, replacesId, overseerId, workDone, workTicks }) => ({
       plotId,
       kind,
       buildingId,
       moduleId,
+      replacesId,
       overseerId,
       workDone,
       workTicks,

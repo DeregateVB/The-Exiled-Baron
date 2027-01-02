@@ -612,13 +612,26 @@ describe('playable works', () => {
     expect(validateContent({ ...valid, buildings: [{ ...building, upgrade }], modules: [playable] })).toEqual([]);
   });
 
-  it('are five modules, and upgrades for exactly the three new buildings', () => {
+  it('are five modules, and upgrades for the buildings that gain something from them', () => {
     expect(content.modules.filter(({ status }) => status === 'active').map(({ id }) => id).sort()).toEqual([
       'module.brawl_pit', 'module.cell_bars', 'module.slag_chute', 'module.training_dummies', 'module.watch_lantern',
     ]);
     const raised = content.buildings.filter((entry) => entry.upgrade);
-    expect(raised.map(({ id }) => id)).toEqual(['building.barracks', 'building.dismantle_yard', 'building.tavern']);
-    for (const { about, effects, levelTable } of raised) {
+    expect(raised.map(({ id }) => id)).toEqual([
+      'building.barracks', 'building.cottage', 'building.dismantle_yard', 'building.farmstead',
+      'building.longhouse', 'building.tavern', 'building.watchtower',
+    ]);
+    // Older ones cost nothing until they are raised, and then get beds or keep more danger away.
+    for (const { id, levelTable } of raised.filter(({ effects }) => effects[0].length === 0)) {
+      expect(levelTable.upkeep[0], id).toBe(0);
+      levelTable.upkeep.slice(1).forEach((coins, index) => {
+        expect(coins, id).toBeGreaterThan(levelTable.upkeep[index] ?? 0);
+        const beds = (levelTable.beds[index + 1] ?? 0) - (levelTable.beds[index] ?? 0);
+        const hazard = (levelTable.heat[index + 1]?.hazard ?? 0) - (levelTable.heat[index]?.hazard ?? 0);
+        expect(beds > 0 || hazard < 0, id).toBe(true);
+      });
+    }
+    for (const { about, effects, levelTable } of raised.filter(({ effects }) => effects[0].length > 0)) {
       expect(about).not.toBeNull();
       expect(effects.every((entries) => entries.length > 0)).toBe(true);
       expect(levelTable.upkeep.every((coins, index) => coins > (levelTable.upkeep[index - 1] ?? 0))).toBe(true);

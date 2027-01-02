@@ -44,6 +44,7 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 | `module_slots` | How many modules fit into a building. For each level in the `levelTable` of buildings | count | Active (Batch 12) |
 | `upkeep` | Coins per day that leave the world for a building. Without them it gains wear. For each level in the `levelTable` of buildings, and in `play` of modules | coins | Active (Batch 12) |
 | `appeal` | Points for or against taking charge of an upgrade or a module. In `upgrade` of buildings and `play` of modules | points per `traitId` | Active (Batch 12) |
+| `salvage` | Half the `stockCost` of a module, rounded up, comes back when it is removed or replaced. Follows from `play` of modules, no field of its own | none | Active (Batch 13) |
 | `extra_relief` | Takes more off a need in every tick of an activity that relieves it. In `effects` of buildings and modules | `activityId`, `needId`, `points` | Active (Batch 12) |
 | `vigilance` | `lose_stock` takes fewer units, or more if negative, but at least one. In `effects` of buildings and modules | `points` | Active (Batch 12) |
 | `quarrel_chance` | Changes the chance that a talk ends in a quarrel. In `effects` of buildings and modules | `percent` (points) | Active (Batch 12) |

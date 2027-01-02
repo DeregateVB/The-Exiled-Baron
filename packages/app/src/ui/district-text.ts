@@ -1,6 +1,6 @@
 import type { BuildingDef, BuildingId, ContentPack, ModuleId, TierId, WorksCost, ZoneId } from '@exiled-baron/content';
 import { MAX_BUILDING_LEVEL, WEAR_MAX, WORN } from '@exiled-baron/content';
-import type { WorksCandidate, WorksOption } from '@exiled-baron/sim';
+import type { Command, WorksCandidate, WorksOption } from '@exiled-baron/sim';
 import type { PlotSnapshot, ProjectSnapshot, VillageSnapshot } from '../protocol.ts';
 import type { Formatter } from './format.ts';
 import { coins } from './words.ts';
@@ -95,11 +95,46 @@ function wearEffect(wear: number): string {
   return wear >= WORN ? 'It works one level lower.' : `From ${WORN} on it works one level lower.`;
 }
 
+/** Tells the works of one building apart. */
+export function worksKey({ kind, moduleId, replacesId }: WorksOption): string {
+  return [kind, moduleId ?? '', replacesId ?? ''].join(' ');
+}
+
+export function worksCommand({ kind, moduleId, replacesId }: WorksOption, plotId: number, personId: number): Command {
+  if (moduleId === null) {
+    return { type: 'queueUpgrade', plotId, personId };
+  }
+  if (kind === 'remove') {
+    return { type: 'queueRemoval', plotId, moduleId, personId };
+  }
+  return replacesId === null
+    ? { type: 'queueModule', plotId, moduleId, personId }
+    : { type: 'queueSwap', plotId, moduleId, replacesId, personId };
+}
+
 /** Costs, skill and effect of a module or of the next level. Null if content does not have it. */
-function worksNumbers({ buildingId, level }: PlotSnapshot, moduleId: ModuleId | null, { buildings, modules }: ContentPack) {
+function worksNumbers(
+  { buildingId, level }: PlotSnapshot,
+  { kind, moduleId, replacesId }: WorksOption,
+  { buildings, modules }: ContentPack,
+) {
   if (moduleId !== null) {
     const entry = modules.find(({ id }) => id === moduleId);
-    return entry?.play ? { ...entry.play, title: entry.label, jobIds: entry.installedBy } : null;
+    if (!entry?.play) {
+      return null;
+    }
+    const { label, play, installedBy: jobIds } = entry;
+    if (kind === 'remove') {
+      const about = `The building loses what it does. ${play.about}`;
+      return { ...play, title: `Take out ${label}`, jobIds, about, coinCost: 0, stockCost: [], minSkill: null, upkeep: -play.upkeep };
+    }
+    const old = modules.find(({ id }) => id === replacesId);
+    return {
+      ...play,
+      title: old ? `${label} in place of ${old.label}` : label,
+      jobIds,
+      upkeep: play.upkeep - (old?.play?.upkeep ?? 0),
+    };
   }
   const building = buildings.find(({ id }) => id === buildingId);
   const step = building?.upgrade?.steps[level - 1];
@@ -109,42 +144,47 @@ function worksNumbers({ buildingId, level }: PlotSnapshot, moduleId: ModuleId | 
   const { levelTable, upgrade } = building;
   const at = (values: readonly number[]): string => `${values[level - 1] ?? 0} to ${values[level] ?? 0}`;
   const beds = levelTable.beds[level] === levelTable.beds[level - 1] ? '' : `, beds from ${at(levelTable.beds)}`;
-  const about = `Upkeep goes from ${at(levelTable.upkeep)}, module slots from ${at(levelTable.moduleSlots)}${beds}. The building does more of what it does, good and bad.`;
+  const hasModules = modules.some(({ play, attachesTo }) => play && attachesTo.some((place) => place === buildingId));
+  const slots = hasModules ? `, module slots from ${at(levelTable.moduleSlots)}` : '';
+  const about = `Upkeep goes from ${at(levelTable.upkeep)}${slots}${beds}. The building does more of what it does, good and bad.`;
   return { ...upgrade, ...step, title: `Level ${level + 1}`, upkeep: 0, about };
 }
 
 /** "Oil Street-Post (15 coins, 1 Iron ingot)". */
-export function worksOption(plot: PlotSnapshot, { moduleId }: WorksOption, content: ContentPack, format: Formatter): string {
-  const numbers = worksNumbers(plot, moduleId, content);
-  return numbers ? `${numbers.title} (${costs(numbers, format)})` : 'The highest level is reached';
+export function worksOption(plot: PlotSnapshot, option: WorksOption, content: ContentPack, format: Formatter): string {
+  const numbers = worksNumbers(plot, option, content);
+  return numbers ? `${numbers.title} (${option.kind === 'remove' ? 'only work' : costs(numbers, format)})` : 'The highest level is reached';
 }
 
 /** What it does and takes. */
-export function worksAbout(plot: PlotSnapshot, { moduleId }: WorksOption, content: ContentPack, format: Formatter): string {
-  const numbers = worksNumbers(plot, moduleId, content);
+export function worksAbout(plot: PlotSnapshot, option: WorksOption, content: ContentPack, format: Formatter): string {
+  const numbers = worksNumbers(plot, option, content);
   if (!numbers) {
     return '';
   }
   const { about, upkeep, jobIds, minSkill, skillId } = numbers;
-  const extra = upkeep > 0 ? ` Upkeep: ${coins(upkeep)} more per day.` : '';
+  const extra = upkeep === 0 ? '' : ` Upkeep: ${coins(Math.abs(upkeep))} ${upkeep > 0 ? 'more' : 'less'} per day.`;
+  const goods = format.goods(option.salvage);
+  const back = goods ? ` ${goods} ${option.kind === 'remove' ? 'comes' : 'of the old one comes'} back.` : '';
   const who = content.jobs.filter(({ id }) => jobIds.some((jobId) => jobId === id)).map(({ id }) => format.job(id));
   const skill = content.skills.find(({ id }) => id === skillId)?.label ?? skillId;
-  return `${about}${extra} Someone must take charge: ${who.join(' or ')} with ${minSkill} in ${skill}. While the works go on, the building does nothing else.`;
+  const needed = minSkill === null ? '' : ` with ${minSkill} in ${skill}`;
+  return `${about}${extra}${back} Someone must take charge: ${who.join(' or ')}${needed}. While the works go on, the building does nothing else.`;
 }
 
 /** Whether the order would be accepted now, and if not, what the player could do about it. */
 export function worksCheck(
   plot: PlotSnapshot,
-  { moduleId, blockedBy }: WorksOption,
+  option: WorksOption,
   candidate: WorksCandidate | undefined,
   content: ContentPack,
   format: Formatter,
   refusals: Readonly<Record<string, string>>,
 ): string {
-  if (blockedBy) {
-    return `Not possible: ${refusals[blockedBy] ?? blockedBy}.`;
+  if (option.blockedBy) {
+    return `Not possible: ${refusals[option.blockedBy] ?? option.blockedBy}.`;
   }
-  const numbers = worksNumbers(plot, moduleId, content);
+  const numbers = worksNumbers(plot, option, content);
   if (!candidate || !numbers) {
     return 'Nobody holds a job that covers this.';
   }
@@ -154,7 +194,7 @@ export function worksCheck(
     case null:
       return `${name} would take charge.`;
     case 'rank_too_low':
-      return `${name} has ${candidate.skill} in ${skill} and needs ${numbers.minSkill}.`;
+      return `${name} has ${candidate.skill} in ${skill} and needs ${numbers.minSkill ?? 1}.`;
     case 'staff_refused': {
       const traits = new Map<string, string>(content.traits.map(({ id, label }) => [id, label]));
       const reasons = candidate.reasons
@@ -198,12 +238,20 @@ export function projectLine(
   text: DistrictText,
   personName: (id: number) => string,
 ): string {
-  const { kind, buildingId, moduleId, plotId, overseerId } = project;
+  const { kind, buildingId, moduleId, replacesId, plotId, overseerId } = project;
   const building = text.building(buildingId);
-  const what =
-    kind === 'build' ? building : moduleId === null ? `Next level of ${building}` : `${text.module(moduleId)} for ${building}`;
+  const describe = (): string => {
+    if (moduleId === null) {
+      return kind === 'build' ? building : `Next level of ${building}`;
+    }
+    if (kind === 'remove') {
+      return `Taking ${text.module(moduleId)} out of ${building}`;
+    }
+    const old = replacesId === null ? '' : ` in place of ${text.module(replacesId)}`;
+    return `${text.module(moduleId)}${old} for ${building}`;
+  };
   const charge = overseerId === null ? '' : `, ${personName(overseerId)} in charge`;
-  const title = `${what} on plot ${plotId}: ${percentDone(project)}% done${charge}`;
+  const title = `${describe()} on plot ${plotId}: ${percentDone(project)}% done${charge}`;
   if (index > 0) {
     return `${title}, waiting its turn`;
   }

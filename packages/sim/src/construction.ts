@@ -1,10 +1,11 @@
-import type { ActivityId } from '@exiled-baron/content';
+import type { ActivityId, ItemId, ModuleId } from '@exiled-baron/content';
 import { chronicle } from './chronicle.ts';
-import type { DistrictReport, Project } from './district.ts';
+import type { DistrictReport, Plot, Project } from './district.ts';
 import { release } from './guild.ts';
 import type { Person, Reason } from './minds.ts';
 import { countDeed, statOf, train } from './progression.ts';
 import { removeProject } from './projects.ts';
+import { salvageOf } from './works.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
 
@@ -47,7 +48,7 @@ export function runConstruction(
   if (project) {
     project.workDone += builders.reduce((sum, person) => sum + workOf(content, person, world.tick), 0);
     if (project.workDone >= project.workTicks) {
-      finishProject(world, project, report);
+      finishProject(world, content, project, report);
       for (const person of builders) {
         countDeed(world, content, person, 'deed.builds');
       }
@@ -67,11 +68,12 @@ export function runConstruction(
 /** Builders and materials from outside were paid, so the coins leave the world. */
 function finishProject(
   world: WorldState,
+  content: SimContent,
   project: Project,
   report: (entry: DistrictReport) => void,
 ): void {
   const { tick } = world;
-  const { plotId, kind, buildingId, moduleId, coins } = project;
+  const { plotId, kind, buildingId, moduleId, replacesId, coins } = project;
   const plot = world.plots.find(({ id }) => id === plotId);
   if (!plot) {
     throw new Error(`There is no plot ${plotId} to build on`);
@@ -86,9 +88,24 @@ function finishProject(
     plot.level += 1;
     chronicle(world, 'building_upgraded', { contentId: buildingId, value: plot.level });
     report({ type: 'upgraded', tick, plotId, buildingId, level: plot.level });
+  } else if (kind === 'remove') {
+    const salvage = takeOut(world, content, plot, moduleId);
+    report({ type: 'removed', tick, plotId, buildingId, moduleId, salvage });
   } else {
+    const salvage = replacesId === null ? {} : takeOut(world, content, plot, replacesId);
     plot.moduleIds = [...plot.moduleIds, moduleId].sort();
     chronicle(world, 'module_installed', { contentId: moduleId, value: plotId });
-    report({ type: 'installed', tick, plotId, buildingId, moduleId });
+    report({ type: 'installed', tick, plotId, buildingId, moduleId, replacedId: replacesId, salvage });
   }
+}
+
+/** Takes a module out of a building, and puts what can be used again into the stock. */
+function takeOut(world: WorldState, content: SimContent, plot: Plot, moduleId: ModuleId): Record<ItemId, number> {
+  const salvage = salvageOf(content, moduleId);
+  plot.moduleIds = plot.moduleIds.filter((id) => id !== moduleId);
+  for (const [itemId, quantity] of Object.entries(salvage) as [ItemId, number][]) {
+    world.stock[itemId] = (world.stock[itemId] ?? 0) + quantity;
+  }
+  chronicle(world, 'module_removed', { contentId: moduleId, value: plot.id });
+  return salvage;
 }

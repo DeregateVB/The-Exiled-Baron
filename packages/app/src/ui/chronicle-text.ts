@@ -17,6 +17,7 @@ export const TOPICS: Readonly<Record<MilestoneCode, Topic>> = {
   expedition_major_win: 'guild',
   gift_revealed: 'people',
   module_installed: 'village',
+  module_removed: 'village',
   perk_earned: 'people',
   person_archived: 'people',
   rare_omen: 'village',
@@ -70,6 +71,8 @@ export function createChronicleText(content: ContentPack, format: Formatter): Ch
         return `${person} turned out to have a gift: ${what}`;
       case 'module_installed':
         return `${what} installed on plot ${value}`;
+      case 'module_removed':
+        return `${what} taken out on plot ${value}`;
       case 'perk_earned':
         return perkKind.get(contentId ?? '') === 'scar'
           ? `${person} bears a scar: ${what}`

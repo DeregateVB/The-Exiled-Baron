@@ -166,6 +166,8 @@ export interface ProjectSnapshot {
   readonly kind: ProjectKind;
   readonly buildingId: BuildingId;
   readonly moduleId: ModuleId | null;
+  /** What a new module takes the place of, or null. */
+  readonly replacesId: ModuleId | null;
   /** Who is in charge. Null for a new building. */
   readonly overseerId: number | null;
   readonly workDone: number;

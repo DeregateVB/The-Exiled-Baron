@@ -323,25 +323,27 @@ describe('old saves', () => {
   const v6 = readFixture('save-v6.json');
   const v7 = readFixture('save-v7.json');
   const v8 = readFixture('save-v8.json');
+  const v9 = readFixture('save-v9.json');
   const v0Content = { ...gameContent, activities: fixtureContent.activities };
   const cases = [
-    { version: 0, save: v0, content: v0Content, migratedHash: '2dae65bc820261c3', hashInVersion8: '1275acb20f8d8f7e', hashInVersion7: '63e0c816ae833098', hashInVersion6: 'd78a77999479dca8', hashInVersion5: '9904f0c30ee91b83', hashInVersion4: '2e28ab889eadc450', hashInVersion3: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
-    { version: 1, save: v1, content: gameContent, migratedHash: 'aa8240b763331a09', hashInVersion8: '472e99bb1b0761d8', hashInVersion7: '1793f0ceb022a4ca', hashInVersion6: '8d3ebfee5d9f95d2', hashInVersion5: 'ca3738760a93128a', hashInVersion4: 'c791e844d6e8d8fa', hashInVersion3: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
-    { version: 2, save: v2, content: gameContent, migratedHash: '23c41717abd798eb', hashInVersion8: 'e439c5d0c500f92a', hashInVersion7: 'e86efb84bb6ac314', hashInVersion6: 'cfc386164272f37c', hashInVersion5: 'd914d09f33b8e7c8', hashInVersion4: 'd4b09ab72919881b', hashInVersion3: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
-    { version: 3, save: v3, content: gameContent, migratedHash: '44464ac38ede9953', hashInVersion8: 'a253e39970b7c4b1', hashInVersion7: '06e82b320c7b4d44', hashInVersion6: '0e68382655ddf013', hashInVersion5: 'fec3570cd953e4d8', hashInVersion4: 'ebec0ba1f12bf003', hashInVersion3: 'a675b7e0cd9a7e4a', hashInVersion2: null },
-    { version: 4, save: v4, content: gameContent, migratedHash: 'b0e8fc596d4cebac', hashInVersion8: '75feccb87bbe9def', hashInVersion7: '3b7ee0f7b81c2edb', hashInVersion6: '2dd711d1160055be', hashInVersion5: '0a5ac18412d0b7fb', hashInVersion4: 'fd4dd4d48986019b', hashInVersion3: null, hashInVersion2: null },
-    { version: 5, save: v5, content: gameContent, migratedHash: '181b649c7302080b', hashInVersion8: 'c30ab27ab3714e74', hashInVersion7: 'cb2b06eb38348dec', hashInVersion6: '709df51b3712ebcb', hashInVersion5: 'cfa9e337e7f07c9d', hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
-    { version: 6, save: v6, content: gameContent, migratedHash: 'bfd4019267210e92', hashInVersion8: '3b0e210acf68fa17', hashInVersion7: '59309ee2eeb6f5a8', hashInVersion6: '5184cb5507e12542', hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
-    { version: 7, save: v7, content: gameContent, migratedHash: '1e80240fee417b6f', hashInVersion8: '6f5a8d60bfcc699c', hashInVersion7: '3c32a219d67b89d5', hashInVersion6: null, hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
-    { version: 8, save: v8, content: gameContent, migratedHash: '6ac88391b0f1f590', hashInVersion8: '325558b1049804fa', hashInVersion7: null, hashInVersion6: null, hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
+    { version: 0, save: v0, content: v0Content, migratedHash: '2dae65bc820261c3', hashInVersion9: '2dae65bc820261c3', hashInVersion8: '1275acb20f8d8f7e', hashInVersion7: '63e0c816ae833098', hashInVersion6: 'd78a77999479dca8', hashInVersion5: '9904f0c30ee91b83', hashInVersion4: '2e28ab889eadc450', hashInVersion3: '1b88a4daa6db1aef', hashInVersion2: '95d1b00b619b51c9' },
+    { version: 1, save: v1, content: gameContent, migratedHash: 'aa8240b763331a09', hashInVersion9: 'aa8240b763331a09', hashInVersion8: '472e99bb1b0761d8', hashInVersion7: '1793f0ceb022a4ca', hashInVersion6: '8d3ebfee5d9f95d2', hashInVersion5: 'ca3738760a93128a', hashInVersion4: 'c791e844d6e8d8fa', hashInVersion3: '90d91fd25bfb1686', hashInVersion2: 'bac29e3148655411' },
+    { version: 2, save: v2, content: gameContent, migratedHash: '23c41717abd798eb', hashInVersion9: '23c41717abd798eb', hashInVersion8: 'e439c5d0c500f92a', hashInVersion7: 'e86efb84bb6ac314', hashInVersion6: 'cfc386164272f37c', hashInVersion5: 'd914d09f33b8e7c8', hashInVersion4: 'd4b09ab72919881b', hashInVersion3: '7d85d6c30daf449d', hashInVersion2: '8b782bceeea9da77' },
+    { version: 3, save: v3, content: gameContent, migratedHash: '44464ac38ede9953', hashInVersion9: '44464ac38ede9953', hashInVersion8: 'a253e39970b7c4b1', hashInVersion7: '06e82b320c7b4d44', hashInVersion6: '0e68382655ddf013', hashInVersion5: 'fec3570cd953e4d8', hashInVersion4: 'ebec0ba1f12bf003', hashInVersion3: 'a675b7e0cd9a7e4a', hashInVersion2: null },
+    { version: 4, save: v4, content: gameContent, migratedHash: 'b0e8fc596d4cebac', hashInVersion9: 'b0e8fc596d4cebac', hashInVersion8: '75feccb87bbe9def', hashInVersion7: '3b7ee0f7b81c2edb', hashInVersion6: '2dd711d1160055be', hashInVersion5: '0a5ac18412d0b7fb', hashInVersion4: 'fd4dd4d48986019b', hashInVersion3: null, hashInVersion2: null },
+    { version: 5, save: v5, content: gameContent, migratedHash: '181b649c7302080b', hashInVersion9: '181b649c7302080b', hashInVersion8: 'c30ab27ab3714e74', hashInVersion7: 'cb2b06eb38348dec', hashInVersion6: '709df51b3712ebcb', hashInVersion5: 'cfa9e337e7f07c9d', hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
+    { version: 6, save: v6, content: gameContent, migratedHash: 'bdc062e1b372d231', hashInVersion9: 'bfd4019267210e92', hashInVersion8: '3b0e210acf68fa17', hashInVersion7: '59309ee2eeb6f5a8', hashInVersion6: '5184cb5507e12542', hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
+    { version: 7, save: v7, content: gameContent, migratedHash: '4532920fdb47797d', hashInVersion9: '1e80240fee417b6f', hashInVersion8: '6f5a8d60bfcc699c', hashInVersion7: '3c32a219d67b89d5', hashInVersion6: null, hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
+    { version: 8, save: v8, content: gameContent, migratedHash: 'f7a4bb03e9d4db02', hashInVersion9: '6ac88391b0f1f590', hashInVersion8: '325558b1049804fa', hashInVersion7: null, hashInVersion6: null, hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
+    { version: 9, save: v9, content: gameContent, migratedHash: '6bce3f8bb2539555', hashInVersion9: '3ed7ecaaa079cab8', hashInVersion8: null, hashInVersion7: null, hashInVersion6: null, hashInVersion5: null, hashInVersion4: null, hashInVersion3: null, hashInVersion2: null },
   ];
 
   it('covers every version before the current one', () => {
     expect(cases.map(({ version }) => version)).toEqual([...Array(SAVE_VERSION).keys()]);
-    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(cases.map(({ save }) => JSON.parse(save).version)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]);
   });
 
-  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion8, hashInVersion7, hashInVersion6, hashInVersion5, hashInVersion4, hashInVersion3, hashInVersion2 }) => {
+  describe.each(cases)('version $version', ({ version, save, content: packed, migratedHash, hashInVersion9, hashInVersion8, hashInVersion7, hashInVersion6, hashInVersion5, hashInVersion4, hashInVersion3, hashInVersion2 }) => {
     const old = JSON.parse(save).data.world;
     const load = (): Simulation => new Simulation({ save, content: packed });
 
@@ -364,9 +366,24 @@ describe('old saves', () => {
       expect(simulation.pendingCommandCount).toBe(2);
     });
 
+    /** A world without what version 10 added. */
+    const withoutSwaps = (from: Simulation): Envelope['data']['world'] & { rng: Record<string, unknown> } => {
+      const world = structuredClone(from.world) as unknown as ReturnType<typeof withoutSwaps>;
+      for (const project of world.projects as object[]) {
+        Reflect.deleteProperty(project, 'replacesId');
+      }
+      return world;
+    };
+
+    it('adds to what version 9 held only that no module replaces another', () => {
+      expect(load().world.projects.every(({ replacesId }) => replacesId === null)).toBe(true);
+      // The hash that the released version 9 code gave this world.
+      expect(hashState(withoutSwaps(load()))).toBe(hashInVersion9);
+    });
+
     /** A world without what version 9 added. */
-    const withoutWorks = (from: Simulation): Envelope['data']['world'] & { rng: Record<string, unknown> } => {
-      const world = structuredClone(from.world) as unknown as ReturnType<typeof withoutWorks>;
+    const withoutWorks = (from: Simulation): ReturnType<typeof withoutSwaps> => {
+      const world = withoutSwaps(from);
       for (const plot of world.plots as object[]) {
         Reflect.deleteProperty(plot, 'wear');
       }
@@ -379,16 +396,18 @@ describe('old saves', () => {
       return world;
     };
 
-    it('adds no wear, works that are all new buildings, and a random stream to what version 8 held, and nothing else', () => {
-      const { world } = load();
-      expect(world.plots.every(({ wear }) => wear === 0)).toBe(true);
-      for (const project of world.projects) {
-        expect(project).toMatchObject({ kind: 'build', moduleId: null, overseerId: null });
-      }
-      expect(world.rng.buildings).toEqual(createRngStream(old.seed, 'buildings'));
-      // The hash that the released version 8 code gave this world.
-      expect(hashState(withoutWorks(load()))).toBe(hashInVersion8);
-    });
+    if (version < 9) {
+      it('adds no wear, works that are all new buildings, and a random stream to what version 8 held, and nothing else', () => {
+        const { world } = load();
+        expect(world.plots.every(({ wear }) => wear === 0)).toBe(true);
+        for (const project of world.projects) {
+          expect(project).toMatchObject({ kind: 'build', moduleId: null, overseerId: null });
+        }
+        expect(world.rng.buildings).toEqual(createRngStream(old.seed, 'buildings'));
+        // The hash that the released version 8 code gave this world.
+        expect(hashState(withoutWorks(load()))).toBe(hashInVersion8);
+      });
+    }
 
     /** A world without what version 8 added. */
     const withoutLevels = (from: Simulation): ReturnType<typeof withoutWorks> => {
@@ -738,6 +757,59 @@ describe('old saves', () => {
         runTicks(simulation, 2400);
         expect(world.plots[11]).toMatchObject({ buildingId: 'building.guild_hall', moduleIds: ['module.training_dummies'] });
         expect(heldCoins(world)).toBe(world.moneyIssued);
+        expect(new Simulation({ save: simulation.exportSave(), content: packed }).hash()).toBe(simulation.hash());
+      });
+    }
+
+    if (version === 9) {
+      it('keeps levels, modules, wear, the module on its way, the party, and every coin', () => {
+        const { world } = load();
+        expect(world).toMatchObject({ plots: old.plots, chronicle: old.chronicle, expeditions: old.expeditions, treasury: 16 });
+        expect(world.plots.flatMap(({ id, buildingId, level, moduleIds, wear }) => (buildingId ? [[id, buildingId, level, moduleIds, wear]] : []))).toEqual([
+          [8, 'building.longhouse', 1, [], 0],
+          [9, 'building.dismantle_yard', 1, ['module.slag_chute'], 25],
+          [11, 'building.tavern', 1, ['module.watch_lantern'], 25],
+          [12, 'building.barracks', 2, ['module.training_dummies'], 25],
+        ]);
+        expect(world.projects).toEqual([
+          { plotId: 12, kind: 'module', buildingId: 'building.barracks', moduleId: 'module.cell_bars', replacesId: null, overseerId: 5, coins: 30, goods: { 'item.iron_ingot': 2 }, workDone: 110, workTicks: 500 },
+        ]);
+        expect(heldCoins(world)).toBe(world.moneyIssued);
+      });
+
+      it('plays a day exactly as the released version 9 code did', () => {
+        const simulation = load();
+        simulation.resume();
+        runTicks(simulation, 2400);
+        expect(hashState(withoutSwaps(simulation))).toBe('bb35b848cd842422');
+      });
+
+      it('can swap and take out modules after loading, and every coin is still accounted for', () => {
+        const simulation = load();
+        const { world } = simulation;
+        simulation.resume();
+        const order = (command: Parameters<typeof simulation.enqueue>[0]): void => {
+          // The captain is often away.
+          while (world.expeditions.length > 0) {
+            runTicks(simulation, 1);
+          }
+          simulation.enqueue(command);
+          for (let tick = 0; tick < 4800 && (tick === 0 || world.projects.length > 0); tick++) {
+            runTicks(simulation, 1);
+            expect(heldCoins(world)).toBe(world.moneyIssued);
+          }
+          expect(simulation.commandLog.at(-1)?.rejected).toBeUndefined();
+          expect(world.projects).toEqual([]);
+        };
+        (world.appointments as { loyalty: number }[]).forEach((entry) => (entry.loyalty = 100));
+        order({ type: 'queueRemoval', plotId: 9, moduleId: 'module.slag_chute', personId: 2 });
+        expect(world.plots[8]?.moduleIds).toEqual([]);
+        expect(simulation.districtReports.findLast(({ type }) => type === 'removed')).toMatchObject({ plotId: 9, salvage: { 'item.iron_ingot': 1 } });
+        world.stock['item.leather'] = 5;
+        (world as { treasury: number }).treasury += 50;
+        (world as { moneyIssued: number }).moneyIssued += 50;
+        order({ type: 'queueSwap', plotId: 11, moduleId: 'module.brawl_pit', replacesId: 'module.watch_lantern', personId: 5 });
+        expect(world.plots[10]?.moduleIds).toEqual(['module.brawl_pit']);
         expect(new Simulation({ save: simulation.exportSave(), content: packed }).hash()).toBe(simulation.hash());
       });
     }
