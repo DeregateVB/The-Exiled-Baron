@@ -32,6 +32,7 @@ const project: WorldState['projects'][number] = {
   kind: 'build',
   buildingId: 'building.cottage',
   moduleId: null,
+  replacesId: null,
   overseerId: null,
   coins: 0,
   goods: {},
@@ -264,6 +265,24 @@ describe('state rules', () => {
         w.projects.push({ ...project, kind: 'module', buildingId: 'building.tavern', moduleId: 'module.brawl_pit', overseerId: 3 });
       },
       'plot 7 gets module.brawl_pit without a free slot',
+    ],
+    [
+      'a module that leaves without being there',
+      (w) => {
+        Object.assign(w.plots[6] ?? {}, { zoneId: 'zone.market', buildingId: 'building.tavern' });
+        Object.assign(w.appointments.find(({ personId }) => personId === 3) ?? {}, { jobId: 'job.guard_captain' });
+        w.projects.push({ ...project, kind: 'remove', buildingId: 'building.tavern', moduleId: 'module.brawl_pit', overseerId: 3 });
+      },
+      'plot 7 loses module.brawl_pit, which is not there',
+    ],
+    [
+      'a swap of something that is not there',
+      (w) => {
+        Object.assign(w.plots[6] ?? {}, { zoneId: 'zone.market', buildingId: 'building.tavern' });
+        Object.assign(w.appointments.find(({ personId }) => personId === 3) ?? {}, { jobId: 'job.guard_captain' });
+        w.projects.push({ ...project, kind: 'module', buildingId: 'building.tavern', moduleId: 'module.brawl_pit', replacesId: 'module.watch_lantern', overseerId: 3 });
+      },
+      'plot 7 loses module.watch_lantern, which is not there',
     ],
     ['an unknown tier', (w) => (w.tierId = 'tier.gone'), 'the settlement has the unknown tier.gone'],
     [

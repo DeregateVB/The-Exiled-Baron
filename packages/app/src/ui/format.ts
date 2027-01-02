@@ -75,7 +75,9 @@ export function createFormatter(
       case 'upgraded':
         return `${district.building(report.buildingId)} on plot ${report.plotId} reached level ${report.level}`;
       case 'installed':
-        return `${district.module(report.moduleId)} installed in the ${district.building(report.buildingId)} on plot ${report.plotId}`;
+        return `${district.module(report.moduleId)} installed in the ${district.building(report.buildingId)} on plot ${report.plotId}${report.replacedId === null ? '' : `, in place of ${district.module(report.replacedId)}${salvaged(report.salvage)}`}`;
+      case 'removed':
+        return `${district.module(report.moduleId)} taken out of the ${district.building(report.buildingId)} on plot ${report.plotId}${salvaged(report.salvage)}`;
       case 'worksStopped':
         return `The works on the ${district.building(report.buildingId)} stopped, because ${formatter.person(report.personId)} is no longer in charge. What was not spent came back`;
       case 'unpaid':
@@ -88,6 +90,12 @@ export function createFormatter(
       case 'event':
         return eventNews(report);
     }
+  };
+
+  /** ". 1 Leather came back", or nothing. */
+  const salvaged = (goods: Readonly<Record<ItemId, number>>): string => {
+    const text = formatter.goods(goods);
+    return text ? `. ${text} came back` : '';
   };
 
   /** Says what an event changed, whatever it is called. */
@@ -126,6 +134,10 @@ export function createFormatter(
         return `You put ${formatter.person(command.personId)} in charge of raising the building on plot ${command.plotId}`;
       case 'queueModule':
         return `You put ${formatter.person(command.personId)} in charge of a module on plot ${command.plotId}: ${district.module(command.moduleId)}`;
+      case 'queueSwap':
+        return `You put ${formatter.person(command.personId)} in charge of a module on plot ${command.plotId}: ${district.module(command.moduleId)} in place of ${district.module(command.replacesId)}`;
+      case 'queueRemoval':
+        return `You put ${formatter.person(command.personId)} in charge of taking a module out on plot ${command.plotId}: ${district.module(command.moduleId)}`;
       case 'cancelBuild':
         return `You cancelled the works on plot ${command.plotId}`;
     }
@@ -237,6 +249,7 @@ export const REFUSALS: Record<CommandRejection, string> = {
   unknown_module: 'there is no such module yet',
   module_mismatch: 'that module does not fit into that building',
   already_installed: 'that module is there already',
+  not_installed: 'that module is not in the building',
   no_free_slot: 'the building has no free slot for a module',
   wrong_job: 'their job does not cover that',
   person_away: 'they are away on an expedition',

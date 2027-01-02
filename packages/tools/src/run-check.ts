@@ -25,9 +25,9 @@ for (let seed = 1; seed <= seeds; seed++) {
     .map(([outcome, count]) => `${outcome}:${count}`)
     .join(',');
   const { crafted, skipped, caravans } = result.economy;
-  const { built, events, newcomers, tierChanges, upgraded, installed, stopped, unpaid } = result.village;
+  const { built, events, newcomers, tierChanges, upgraded, installed, swapped, removed, stopped, unpaid } = result.village;
   const { archived, perks, bestSkill } = result.history;
-  const summary = `seed=${seed} population=${population} tick=${result.ticks} commands=${result.commands} living=${result.living} expeditions=${expeditions} crafted=${crafted} skipped=${skipped} caravans=${caravans} built=${built} events=${events} newcomers=${newcomers} tiers=${tierChanges} upgraded=${upgraded} installed=${installed} stopped=${stopped} unpaid=${unpaid} archived=${archived} perks=${perks} best=${bestSkill}`;
+  const summary = `seed=${seed} population=${population} tick=${result.ticks} commands=${result.commands} living=${result.living} expeditions=${expeditions} crafted=${crafted} skipped=${skipped} caravans=${caravans} built=${built} events=${events} newcomers=${newcomers} tiers=${tierChanges} upgraded=${upgraded} installed=${installed} swapped=${swapped} removed=${removed} stopped=${stopped} unpaid=${unpaid} archived=${archived} perks=${perks} best=${bestSkill}`;
   if (result.problems.length === 0) {
     console.log(`PASS ${summary} hash=${result.hash}`);
   } else {

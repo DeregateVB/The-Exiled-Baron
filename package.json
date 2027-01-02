@@ -18,6 +18,7 @@
     "validate:content": "node packages/tools/src/validate-content.ts",
     "sim:headless": "node packages/tools/src/run-headless.ts",
     "sim:check": "node packages/tools/src/run-check.ts",
+    "sim:balance": "node packages/tools/src/run-balance.ts",
     "check:browser": "npm run build && node packages/tools/src/check-browser.ts",
     "dev": "npm run dev --workspace @exiled-baron/app",
     "build": "npm run validate:content && npm run build --workspace @exiled-baron/app",

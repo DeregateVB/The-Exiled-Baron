@@ -5,7 +5,7 @@ import { expeditionFor, MAX_PARTY_SIZE, postBounty, withdrawBounty } from './gui
 import { appoint, endAppointment } from './office.ts';
 import { cancelProject, queueProject } from './projects.ts';
 import type { SimContent } from './sim-content.ts';
-import { checkWorks } from './works.ts';
+import { checkWorks, isWorksOrder } from './works.ts';
 import type { WorldState } from './world.ts';
 
 export interface SetWorkPriorityCommand {
@@ -82,6 +82,24 @@ export interface QueueModuleCommand {
   readonly personId: number;
 }
 
+/** Has someone put a module into the place of another, under the same conditions. Needs no free slot. */
+export interface QueueSwapCommand {
+  readonly type: 'queueSwap';
+  readonly plotId: number;
+  readonly moduleId: ModuleId;
+  /** What has to go. It stays until the works are finished. */
+  readonly replacesId: ModuleId;
+  readonly personId: number;
+}
+
+/** Has someone take a module out of a building. Costs only work, and any skill will do. */
+export interface QueueRemovalCommand {
+  readonly type: 'queueRemoval';
+  readonly plotId: number;
+  readonly moduleId: ModuleId;
+  readonly personId: number;
+}
+
 /** Ends a project of any kind. What was not spent on work yet comes back. */
 export interface CancelBuildCommand {
   readonly type: 'cancelBuild';
@@ -99,6 +117,8 @@ export type Command =
   | QueueBuildCommand
   | QueueUpgradeCommand
   | QueueModuleCommand
+  | QueueSwapCommand
+  | QueueRemovalCommand
   | CancelBuildCommand;
 
 /** Permanent codes. Turning them into words is the host's job. */
@@ -140,6 +160,8 @@ export type CommandRejection =
   | 'module_mismatch'
   | 'already_installed'
   | 'no_free_slot'
+  /** What should be taken out or replaced is not in the building. */
+  | 'not_installed'
   /** Their job does not cover these works. */
   | 'wrong_job'
   /** They are on an expedition. */
@@ -251,14 +273,21 @@ export function checkCommand(world: WorldState, content: SimContent, command: Co
       assertPersonExists(world, personId);
       return { type, plotId, personId };
     }
-    case 'queueModule': {
+    case 'queueModule':
+    case 'queueRemoval': {
       const { type, plotId, moduleId, personId } = command;
       assertPlotExists(world, plotId);
       assertPersonExists(world, personId);
-      if (!content.moduleById.get(moduleId)?.play) {
-        throw new CommandError('unknown_module', `There is no playable ${moduleId}`);
-      }
+      assertModuleExists(content, moduleId);
       return { type, plotId, moduleId, personId };
+    }
+    case 'queueSwap': {
+      const { type, plotId, moduleId, replacesId, personId } = command;
+      assertPlotExists(world, plotId);
+      assertPersonExists(world, personId);
+      assertModuleExists(content, moduleId);
+      assertModuleExists(content, replacesId);
+      return { type, plotId, moduleId, replacesId, personId };
     }
     case 'cancelBuild': {
       const { type, plotId } = command;
@@ -282,6 +311,12 @@ function assertPersonExists(world: WorldState, personId: number): void {
 function assertPlotExists({ plots }: WorldState, plotId: number): void {
   if (!plots.some(({ id }) => id === plotId)) {
     throw new CommandError('unknown_plot', `There is no plot ${plotId}`);
+  }
+}
+
+function assertModuleExists(content: SimContent, moduleId: ModuleId): void {
+  if (!content.moduleById.get(moduleId)?.play) {
+    throw new CommandError('unknown_module', `There is no playable ${moduleId}`);
   }
 }
 
@@ -338,7 +373,7 @@ export function applyCommand(
   if (command.type === 'setZone' || command.type === 'queueBuild' || command.type === 'cancelBuild') {
     return applyToPlot(world, content, command);
   }
-  if (command.type === 'queueUpgrade' || command.type === 'queueModule') {
+  if (isWorksOrder(command)) {
     const { personId } = command;
     const { blockedBy, plan } = checkWorks(world, content, command);
     const overseer = appointmentOf(world.appointments, personId);
@@ -422,7 +457,7 @@ function applyToPlot(
   }
   queueProject(
     world,
-    { plotId: plot.id, kind: 'build', buildingId: building.id, moduleId: null, overseerId: null },
+    { plotId: plot.id, kind: 'build', buildingId: building.id, moduleId: null, replacesId: null, overseerId: null },
     building,
   );
   return null;

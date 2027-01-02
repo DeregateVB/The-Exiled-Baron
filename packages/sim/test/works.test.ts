@@ -17,6 +17,7 @@ import { coinsInEscrow, coinsInProjects, type Command, CommandError, replay, Sim
 import { endAppointment } from '../src/office.ts';
 import { arrangeContent } from '../src/sim-content.ts';
 import { finishTalk } from '../src/talk.ts';
+import { isWorksOrder } from '../src/works.ts';
 import { districtContent, guildContent, marketContent, runTicks } from './fixture.ts';
 
 const NO_HEAT = { landValue: 0, noise: 0, hazard: 0 };
@@ -87,6 +88,8 @@ const coinsHeld = ({ world }: Simulation): number =>
   world.people.reduce((sum, { purse }) => sum + purse, 0);
 const raise = (personId = 1, plotId = 2): Command => ({ type: 'queueUpgrade', plotId, personId });
 const install = (moduleId: ModuleId, personId = 1, plotId = 2): Command => ({ type: 'queueModule', plotId, moduleId, personId });
+const swap = (moduleId: ModuleId, replacesId: ModuleId, personId = 1, plotId = 2): Command => ({ type: 'queueSwap', plotId, moduleId, replacesId, personId });
+const remove = (moduleId: ModuleId, personId = 1, plotId = 2): Command => ({ type: 'queueRemoval', plotId, moduleId, personId });
 const give = (simulation: Simulation, ...commands: Command[]): unknown[] => {
   const before = simulation.commandLog.length;
   commands.forEach((command) => {
@@ -103,7 +106,7 @@ describe('orders for works', () => {
     const simulation = start();
     expect(give(simulation, raise())).toEqual([null]);
     expect(simulation.world.projects).toEqual([
-      { plotId: 2, kind: 'upgrade', buildingId: 'building.hut', moduleId: null, overseerId: 1, coins: 20, goods: { 'item.turnip': 2 }, workDone: 0, workTicks: 40 },
+      { plotId: 2, kind: 'upgrade', buildingId: 'building.hut', moduleId: null, replacesId: null, overseerId: 1, coins: 20, goods: { 'item.turnip': 2 }, workDone: 0, workTicks: 40 },
     ]);
     expect(simulation.world).toMatchObject({ treasury: 80, moneyIssued: 100, stock: { 'item.turnip': 8 } });
     expect(simulation.world.appointments[0]).toMatchObject({ personId: 1, budgetSpent: 20 });
@@ -140,6 +143,15 @@ describe('orders for works', () => {
     ['a module for other buildings', () => undefined, install('module.anvil'), 'module_mismatch'],
     ['a module that is there', (s) => (plotOf(s).moduleIds = ['module.oven']), install('module.oven'), 'already_installed'],
     ['a building without a free slot', (s) => (plotOf(s).moduleIds = ['module.oven']), install('module.bell'), 'no_free_slot'],
+    ['a removal of what is not there', () => undefined, remove('module.oven'), 'not_installed'],
+    ['a swap for what is not there', (s) => (plotOf(s).moduleIds = ['module.oven']), swap('module.bell', 'module.bell'), 'not_installed'],
+    ['a swap with itself', (s) => (plotOf(s).moduleIds = ['module.oven']), swap('module.oven', 'module.oven'), 'already_installed'],
+    ['a swap for a module of other buildings', (s) => (plotOf(s).moduleIds = ['module.oven']), swap('module.anvil', 'module.oven'), 'module_mismatch'],
+    ['a removal while there are works', (s) => { plotOf(s).moduleIds = ['module.oven']; give(s, raise()); }, remove('module.oven'), 'works_underway'],
+    ['a swap under someone who knows too little', (s) => (plotOf(s).moduleIds = ['module.oven']), swap('module.bell', 'module.oven', 2), 'rank_too_low'],
+    ['a swap beyond the budget', (s) => { plotOf(s).moduleIds = ['module.oven']; (worldOf(s).appointments[0] as { budgetCap: number }).budgetCap = 9; }, swap('module.bell', 'module.oven'), 'over_budget_cap'],
+    ['a removal under someone disloyal', (s) => { plotOf(s).moduleIds = ['module.oven']; (worldOf(s).appointments[0] as { loyalty: number }).loyalty = 39; }, remove('module.oven'), 'staff_refused'],
+    ['a removal on an empty plot', () => undefined, remove('module.oven', 1, 5), 'no_building'],
     ['someone without a job', () => undefined, raise(4), 'no_office'],
     ['someone with another job', () => undefined, raise(2), 'wrong_job'],
     ['someone who knows too little', () => undefined, install('module.oven', 2), 'rank_too_low'],
@@ -154,7 +166,7 @@ describe('orders for works', () => {
     const simulation = start();
     change(simulation);
     const before = structuredClone({ ...simulation.world, tick: 0, people: [], rng: null });
-    const check = command.type === 'queueUpgrade' || command.type === 'queueModule' ? simulation.checkWorks(command) : null;
+    const check = isWorksOrder(command) ? simulation.checkWorks(command) : null;
     expect(check?.blockedBy).toBe(code);
     expect(give(simulation, command)).toEqual([code]);
     const { plots, projects, treasury, moneyIssued, stock, appointments } = simulation.world;
@@ -183,6 +195,11 @@ describe('orders for works', () => {
     [raise(99), 'unknown_person'],
     [install('module.gone'), 'unknown_module'],
     [install('module.dream'), 'unknown_module'],
+    [remove('module.gone'), 'unknown_module'],
+    [swap('module.oven', 'module.dream'), 'unknown_module'],
+    [swap('module.gone', 'module.oven'), 'unknown_module'],
+    [remove('module.oven', 1, 99), 'unknown_plot'],
+    [swap('module.oven', 'module.bell', 99), 'unknown_person'],
   ])('%o is refused at once', (command, code) => {
     let caught: unknown;
     try {
@@ -284,6 +301,136 @@ describe('works without anyone in charge', () => {
       expect(coinsHeld(loaded)).toBe(100);
       expect(() => loaded.exportSave()).not.toThrow();
     }
+  });
+});
+
+describe('taking modules out and replacing them', () => {
+  const priced: ContentPack = {
+    ...withBuilders,
+    modules: pack.modules.map((entry) => ({
+      ...entry,
+      play: entry.play && { ...entry.play, stockCost: [{ itemId: 'item.turnip', quantity: 3 }], appeal: { 'trait.warm': -100 } },
+    })),
+  };
+  const idle: ContentPack = { ...priced, activities: pack.activities };
+  const fitted = (content: ContentPack): Simulation => {
+    const simulation = start(content);
+    plotOf(simulation).moduleIds = ['module.oven'];
+    return simulation;
+  };
+
+  it('a removal costs only work, a third of it, and gives back half the goods, both rounded up', () => {
+    const simulation = fitted(priced);
+    expect(give(simulation, remove('module.oven', 2))).toEqual([null]);
+    expect(simulation.world.projects).toMatchObject([{ kind: 'remove', moduleId: 'module.oven', replacesId: null, overseerId: 2, coins: 0, goods: {}, workTicks: 7 }]);
+    expect(plotOf(simulation).moduleIds).toEqual(['module.oven']);
+    expect(simulation.world.appointments[1]?.budgetSpent).toBe(0);
+    runTicks(simulation, 20);
+    expect(plotOf(simulation).moduleIds).toEqual([]);
+    expect(simulation.world).toMatchObject({ treasury: 100, moneyIssued: 100, stock: { 'item.turnip': 12 }, projects: [] });
+    expect(simulation.districtReports).toMatchObject([{ type: 'removed', plotId: 2, moduleId: 'module.oven', salvage: { 'item.turnip': 2 } }]);
+    expect(simulation.world.chronicle).toMatchObject([{ code: 'module_removed', contentId: 'module.oven', value: 2 }]);
+  });
+
+  it('a swap needs no free slot, costs the new module, and exchanges them in one step', () => {
+    const simulation = fitted(priced);
+    expect(give(simulation, swap('module.bell', 'module.oven'))).toEqual([null]);
+    expect(simulation.world).toMatchObject({ treasury: 90, stock: { 'item.turnip': 7 } });
+    while (simulation.world.projects.length > 0) {
+      expect(plotOf(simulation).moduleIds).toEqual(['module.oven']);
+      expect(coinsHeld(simulation)).toBe(simulation.world.moneyIssued);
+      expect(() => simulation.exportSave()).not.toThrow();
+      runTicks(simulation, 1);
+    }
+    expect(plotOf(simulation).moduleIds).toEqual(['module.bell']);
+    expect(simulation.world).toMatchObject({ treasury: 90, moneyIssued: 90, stock: { 'item.turnip': 9 } });
+    expect(simulation.districtReports).toMatchObject([{ type: 'installed', moduleId: 'module.bell', replacedId: 'module.oven', salvage: { 'item.turnip': 2 } }]);
+    expect(simulation.world.chronicle).toMatchObject([
+      { code: 'module_removed', contentId: 'module.oven' },
+      { code: 'module_installed', contentId: 'module.bell' },
+    ]);
+  });
+
+  it.each<[string, Command, number, number]>([
+    // 10 coins and 3 goods for 20 ticks of work, of which 5 are done.
+    ['a swap', swap('module.bell', 'module.oven'), 97, 9],
+    ['a removal', remove('module.oven'), 100, 10],
+  ])('%s that is cancelled, or loses who is in charge, leaves the old module and returns what was not spent', (_, order, treasury, turnips) => {
+    for (const end of [{ type: 'cancelBuild', plotId: 2 }, { type: 'dismiss', personId: 1 }] as const) {
+      const simulation = fitted(idle);
+      give(simulation, order);
+      Object.assign(worldOf(simulation).projects[0] ?? {}, { workDone: 5 });
+      expect(give(simulation, end)).toEqual([null]);
+      expect(plotOf(simulation).moduleIds).toEqual(['module.oven']);
+      expect(simulation.world).toMatchObject({ treasury, moneyIssued: treasury, stock: { 'item.turnip': turnips }, projects: [] });
+      expect(coinsHeld(simulation)).toBe(simulation.world.moneyIssued);
+    }
+  });
+
+  it('only loyalty counts for a removal, but a new module has to please', () => {
+    const simulation = fitted(idle);
+    (worldOf(simulation).people[0] as { traits: string[] }).traits = ['trait.warm'];
+    expect(simulation.checkWorks({ type: 'queueRemoval', plotId: 2, moduleId: 'module.oven', personId: 1 })).toMatchObject({ blockedBy: null });
+    expect(simulation.checkWorks({ type: 'queueSwap', plotId: 2, moduleId: 'module.bell', replacesId: 'module.oven', personId: 1 })).toMatchObject({ blockedBy: 'staff_refused' });
+  });
+
+  it('gains nothing: putting a module in and taking it out again loses coins and goods', () => {
+    const simulation = start(priced);
+    give(simulation, install('module.oven'));
+    runTicks(simulation, 30);
+    give(simulation, remove('module.oven'));
+    runTicks(simulation, 30);
+    expect(simulation.world).toMatchObject({ treasury: 90, moneyIssued: 90, stock: { 'item.turnip': 9 } });
+  });
+
+  it('are offered next to what is there, with what comes back', () => {
+    const simulation = fitted(idle);
+    expect(simulation.worksOptions(plotOf(simulation)).map(({ kind, moduleId, replacesId, blockedBy, workTicks }) => [kind, moduleId, replacesId, blockedBy, workTicks])).toEqual([
+      ['upgrade', null, null, null, 40],
+      ['module', 'module.bell', null, 'no_free_slot', 0],
+      ['module', 'module.bell', 'module.oven', null, 20],
+      ['remove', 'module.oven', null, null, 7],
+    ]);
+    expect(simulation.worksOptions(plotOf(simulation)).map(({ salvage }) => salvage['item.turnip'])).toEqual([undefined, undefined, 2, 2]);
+  });
+
+  it('go back in full when content has lost either module', () => {
+    for (const lost of ['module.oven', 'module.bell']) {
+      const simulation = fitted(idle);
+      give(simulation, swap('module.bell', 'module.oven'));
+      Object.assign(worldOf(simulation).projects[0] ?? {}, { workDone: 5 });
+      const loaded = new Simulation({ save: simulation.exportSave(), content: { ...idle, modules: idle.modules.filter(({ id }) => id !== lost) } });
+      expect(loaded.repairs).toEqual([{ type: 'moduleRemoved', plotId: 2, moduleId: lost }]);
+      expect(loaded.world).toMatchObject({ projects: [], treasury: 100, moneyIssued: 100, stock: { 'item.turnip': 10 } });
+      expect(loaded.world.plots[1]?.moduleIds).toEqual(lost === 'module.oven' ? [] : ['module.oven']);
+      expect(() => loaded.exportSave()).not.toThrow();
+    }
+    const simulation = fitted(idle);
+    give(simulation, remove('module.oven'));
+    const loaded = new Simulation({ save: simulation.exportSave(), content: { ...idle, modules: [] } });
+    expect(loaded.repairs).toEqual([{ type: 'moduleRemoved', plotId: 2, moduleId: 'module.oven' }]);
+    expect(loaded.world.projects).toEqual([]);
+  });
+
+  it('continue from a save in the middle, and replay to the same hash', () => {
+    const source = { seed: 5, population: 4, content: priced, treasury: 100, stock: { 'item.turnip': 10 } };
+    const original = new Simulation(source);
+    give(original, install('module.oven'));
+    runTicks(original, 30);
+    give(original, swap('module.bell', 'module.oven'));
+    original.pause();
+    original.enqueue(raise());
+    original.enqueue(remove('module.bell'));
+    const loaded = new Simulation({ save: original.exportSave(), content: priced });
+    for (const simulation of [original, loaded]) {
+      simulation.resume();
+      runTicks(simulation, 60);
+      give(simulation, remove('module.bell'));
+      runTicks(simulation, 60);
+      expect(plotOf(simulation).moduleIds).toEqual([]);
+    }
+    expect(loaded.hash()).toBe(original.hash());
+    expect(replay(source, original.commandLog, original.world.tick).hash()).toBe(original.hash());
   });
 });
 
@@ -552,6 +699,20 @@ describe('determinism and saves', () => {
 });
 
 describe('the shipped buildings and modules', () => {
+  it('older houses gain beds and cost upkeep only once they are raised', () => {
+    const simulation = new Simulation({ seed: 1, population: 10, content: gameContent, treasury: 500, stock: { 'item.leather': 9 } });
+    const world = worldOf(simulation);
+    Object.assign(world.people[1]?.skills ?? {}, { 'skill.carpentry': { value: 30, xp: 0 } });
+    expect(simulation.plotUpkeep()[7]).toBe(0);
+    expect(give(simulation, { type: 'updateMandate', personId: 2, mandateScope: 'crew', budgetCap: 90, riskTolerance: 1 }, { type: 'queueUpgrade', plotId: 8, personId: 2 })).toEqual([null, null]);
+    while (world.projects.length > 0) {
+      runTicks(simulation, 1);
+    }
+    expect(world.plots[7]).toMatchObject({ buildingId: 'building.longhouse', level: 2 });
+    expect(simulation.villageStats().beds).toBe(14);
+    expect(simulation.plotUpkeep()[7]).toBe(2);
+  });
+
   it('can all be ordered by someone of the starting jobs', () => {
     for (const { id: buildingId, zoneId, upgrade } of gameContent.buildings) {
       const modules = gameContent.modules.filter(({ play, attachesTo }) => play && attachesTo.includes(buildingId));

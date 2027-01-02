@@ -27,6 +27,8 @@ export {
   type PostBountyCommand,
   type QueueBuildCommand,
   type QueueModuleCommand,
+  type QueueRemovalCommand,
+  type QueueSwapCommand,
   type QueueUpgradeCommand,
   type SetWorkPriorityCommand,
   type SetZoneCommand,

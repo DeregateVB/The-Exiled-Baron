@@ -43,8 +43,8 @@ export interface Plot {
   readonly riverTo: readonly number[];
 }
 
-/** A new building, its next level, or something to put into it. */
-export const PROJECT_KINDS = ['build', 'upgrade', 'module'] as const;
+/** A new building, its next level, something to put into it, or something to take out of it. */
+export const PROJECT_KINDS = ['build', 'upgrade', 'module', 'remove'] as const;
 export type ProjectKind = (typeof PROJECT_KINDS)[number];
 
 /** Works that were ordered. Their costs have left the treasury and the stock already. */
@@ -53,8 +53,10 @@ export interface Project {
   readonly kind: ProjectKind;
   /** What is being built, or what the works are on. */
   readonly buildingId: BuildingId;
-  /** Null unless the kind is `module`. */
+  /** What is put in or taken out. Null for the kinds `build` and `upgrade`. */
   readonly moduleId: ModuleId | null;
+  /** What a new module takes the place of. It stays until the works are finished. Null if it takes a free slot. */
+  readonly replacesId: ModuleId | null;
   /** Who is in charge. Null for a new building, which is the player's own affair. */
   readonly overseerId: number | null;
   /** Held for the works. They leave the world when these are finished. */
@@ -87,6 +89,18 @@ export type DistrictReport =
       readonly plotId: number;
       readonly buildingId: BuildingId;
       readonly moduleId: ModuleId;
+      /** What had to make room, or null. */
+      readonly replacedId: ModuleId | null;
+      /** Goods that came back from it. */
+      readonly salvage: Readonly<Record<ItemId, number>>;
+    }
+  | {
+      readonly type: 'removed';
+      readonly tick: number;
+      readonly plotId: number;
+      readonly buildingId: BuildingId;
+      readonly moduleId: ModuleId;
+      readonly salvage: Readonly<Record<ItemId, number>>;
     }
   /** The person in charge died or lost their job. What was not spent came back. */
   | {
@@ -273,14 +287,19 @@ export function findDistrictProblems({
     }
   }
   const planned = new Set<number>();
-  for (const { plotId, kind, buildingId, moduleId, overseerId, workDone, workTicks } of projects) {
+  for (const { plotId, kind, buildingId, moduleId, replacesId, overseerId, workDone, workTicks } of projects) {
     const plot = byId.get(plotId);
     const expected = kind === 'build' ? null : buildingId;
     if (!plot || plot.buildingId !== expected || plot.zoneId === null || planned.has(plotId)) {
       problems.push(`${buildingId} is planned on plot ${plotId}, which is not free for it`);
     }
     planned.add(plotId);
-    if ((kind === 'module') !== (moduleId !== null) || (kind === 'build') !== (overseerId === null)) {
+    const takesModule = kind === 'module' || kind === 'remove';
+    if (
+      takesModule !== (moduleId !== null) ||
+      (kind === 'build') !== (overseerId === null) ||
+      (replacesId !== null && kind !== 'module')
+    ) {
       problems.push(`the works on plot ${plotId} are not what a ${kind} needs`);
     }
     if (overseerId !== null && !appointments.some(({ personId }) => personId === overseerId)) {
@@ -289,8 +308,12 @@ export function findDistrictProblems({
     if (kind === 'upgrade' && plot?.level === MAX_BUILDING_LEVEL) {
       problems.push(`plot ${plotId} is raised above the highest level`);
     }
-    if (moduleId !== null && plot?.moduleIds.includes(moduleId)) {
+    if (kind === 'module' && moduleId !== null && plot?.moduleIds.includes(moduleId)) {
       problems.push(`plot ${plotId} gets ${moduleId} a second time`);
+    }
+    const leavingId = kind === 'remove' ? moduleId : replacesId;
+    if (leavingId !== null && !plot?.moduleIds.includes(leavingId)) {
+      problems.push(`plot ${plotId} loses ${leavingId}, which is not there`);
     }
     if (workDone >= workTicks) {
       problems.push(`${buildingId} on plot ${plotId} is finished but still a project`);

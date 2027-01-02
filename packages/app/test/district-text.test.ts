@@ -13,6 +13,8 @@ import {
   villageLine,
   worksAbout,
   worksCheck,
+  worksCommand,
+  worksKey,
   worksOption,
 } from '../src/ui/district-text.ts';
 import { createFormatter, REFUSALS } from '../src/ui/format.ts';
@@ -38,7 +40,7 @@ const plotAt = (id: number, x: number, y: number, change: Partial<PlotSnapshot> 
   hazard: 10,
   ...change,
 });
-const project: ProjectSnapshot = { plotId: 2, kind: 'build', buildingId: 'building.smithy', moduleId: null, overseerId: null, workDone: 299, workTicks: 900 };
+const project: ProjectSnapshot = { plotId: 2, kind: 'build', buildingId: 'building.smithy', moduleId: null, replacesId: null, overseerId: null, workDone: 299, workTicks: 900 };
 
 describe('the districts on the desk', () => {
   it('say how large the settlement is and what the next tier needs', () => {
@@ -90,8 +92,10 @@ describe('the districts on the desk', () => {
 
 describe('works on the desk', () => {
   const barracks = plotAt(3, 2, 0, { buildingId: 'building.barracks', zoneId: 'zone.outskirt', upkeep: 3 });
-  const level: WorksOption = { moduleId: null, blockedBy: null, candidates: [] };
-  const cell: WorksOption = { ...level, moduleId: 'module.cell_bars' };
+  const level: WorksOption = { kind: 'upgrade', moduleId: null, replacesId: null, workTicks: 900, salvage: {}, blockedBy: null, candidates: [] };
+  const cell: WorksOption = { ...level, kind: 'module', moduleId: 'module.cell_bars' };
+  const swap: WorksOption = { ...cell, replacesId: 'module.training_dummies', salvage: { 'item.leather': 1 } };
+  const removal: WorksOption = { ...cell, kind: 'remove', salvage: { 'item.iron_ingot': 1 } };
   const wat: WorksCandidate = { personId: 3, skill: 28, budgetLeft: 8, blockedBy: null, reasons: [] };
   const check = (option: WorksOption, candidate?: Partial<WorksCandidate>): string =>
     worksCheck(barracks, option, candidate && { ...wat, ...candidate }, content, format, REFUSALS);
@@ -139,6 +143,25 @@ describe('works on the desk', () => {
     const works = { ...project, plotId: 3, buildingId: 'building.barracks', overseerId: 3 } as const;
     expect(projectLine({ ...works, kind: 'upgrade' }, 1, [], text, format.person)).toBe('Next level of Guard Barracks on plot 3: 33% done, Wat in charge, waiting its turn');
     expect(projectLine({ ...works, kind: 'module', moduleId: 'module.cell_bars' }, 1, [], text, format.person)).toBe('Iron Holding Cell for Guard Barracks on plot 3: 33% done, Wat in charge, waiting its turn');
+    const other = { ...works, kind: 'module', moduleId: 'module.cell_bars', replacesId: 'module.training_dummies' } as const;
+    expect(projectLine(other, 1, [], text, format.person)).toBe('Iron Holding Cell in place of Weighted Sparring Racks for Guard Barracks on plot 3: 33% done, Wat in charge, waiting its turn');
+    expect(projectLine({ ...other, kind: 'remove', replacesId: null }, 1, [], text, format.person)).toBe('Taking Iron Holding Cell out of Guard Barracks on plot 3: 33% done, Wat in charge, waiting its turn');
+  });
+
+  it('say what a swap and a removal take and give back, and order the right thing', () => {
+    expect(worksOption(barracks, swap, content, format)).toBe('Iron Holding Cell in place of Weighted Sparring Racks (30 coins, 2 Iron ingot)');
+    expect(worksAbout(barracks, swap, content, format)).toContain('Upkeep: 1 coin more per day. 1 Leather of the old one comes back. Someone must take charge: Guard captain with 20 in Shield.');
+    expect(worksOption(barracks, removal, content, format)).toBe('Take out Iron Holding Cell (only work)');
+    expect(worksAbout(barracks, removal, content, format)).toContain('Upkeep: 2 coins less per day. 1 Iron ingot comes back. Someone must take charge: Guard captain.');
+    expect([level, cell, swap, removal].map((option) => worksCommand(option, 3, 5))).toEqual([
+      { type: 'queueUpgrade', plotId: 3, personId: 5 },
+      { type: 'queueModule', plotId: 3, moduleId: 'module.cell_bars', personId: 5 },
+      { type: 'queueSwap', plotId: 3, moduleId: 'module.cell_bars', replacesId: 'module.training_dummies', personId: 5 },
+      { type: 'queueRemoval', plotId: 3, moduleId: 'module.cell_bars', personId: 5 },
+    ]);
+    expect(new Set([level, cell, swap, removal].map(worksKey)).size).toBe(4);
+    const cottage = plotAt(1, 0, 0, { buildingId: 'building.cottage' });
+    expect(worksAbout(cottage, level, content, format)).toContain('Upkeep goes from 0 to 1, beds from 4 to 5.');
   });
 });
 
@@ -148,7 +171,9 @@ describe('news about the village', () => {
   it.each<[DistrictReport | EventReport, string]>([
     [{ type: 'built', tick: 754, plotId: 7, buildingId: 'building.well' }, 'Well finished on plot 7'],
     [{ type: 'upgraded', tick: 754, plotId: 3, buildingId: 'building.barracks', level: 2 }, 'Guard Barracks on plot 3 reached level 2'],
-    [{ type: 'installed', tick: 754, plotId: 3, buildingId: 'building.barracks', moduleId: 'module.cell_bars' }, 'Iron Holding Cell installed in the Guard Barracks on plot 3'],
+    [{ type: 'installed', tick: 754, plotId: 3, buildingId: 'building.barracks', moduleId: 'module.cell_bars', replacedId: null, salvage: {} }, 'Iron Holding Cell installed in the Guard Barracks on plot 3'],
+    [{ type: 'installed', tick: 754, plotId: 3, buildingId: 'building.barracks', moduleId: 'module.cell_bars', replacedId: 'module.training_dummies', salvage: { 'item.leather': 1 } }, 'Iron Holding Cell installed in the Guard Barracks on plot 3, in place of Weighted Sparring Racks. 1 Leather came back'],
+    [{ type: 'removed', tick: 754, plotId: 3, buildingId: 'building.barracks', moduleId: 'module.cell_bars', salvage: { 'item.iron_ingot': 1 } }, 'Iron Holding Cell taken out of the Guard Barracks on plot 3. 1 Iron ingot came back'],
     [{ type: 'worksStopped', tick: 754, plotId: 3, buildingId: 'building.barracks', personId: 3 }, 'The works on the Guard Barracks stopped, because Wat is no longer in charge. What was not spent came back'],
     [{ type: 'unpaid', tick: 754, plotId: 3, buildingId: 'building.barracks', wear: 25 }, 'No coins for the upkeep of the Guard Barracks on plot 3: in need of repair'],
     [{ type: 'unpaid', tick: 754, plotId: 3, buildingId: 'building.barracks', wear: 50 }, 'No coins for the upkeep of the Guard Barracks on plot 3: worn out'],
@@ -171,6 +196,8 @@ describe('news about the village', () => {
     expect(format.event({ type: 'commandApplied', tick, command: { type: 'cancelBuild', plotId: 7 } })).toBe('0:02 You cancelled the works on plot 7');
     expect(format.event({ type: 'commandApplied', tick, command: { type: 'queueUpgrade', plotId: 3, personId: 3 } })).toBe('0:02 You put Wat in charge of raising the building on plot 3');
     expect(format.event({ type: 'commandApplied', tick, command: { type: 'queueModule', plotId: 3, moduleId: 'module.cell_bars', personId: 3 } })).toBe('0:02 You put Wat in charge of a module on plot 3: Iron Holding Cell');
+    expect(format.event({ type: 'commandApplied', tick, command: { type: 'queueSwap', plotId: 3, moduleId: 'module.cell_bars', replacesId: 'module.training_dummies', personId: 3 } })).toBe('0:02 You put Wat in charge of a module on plot 3: Iron Holding Cell in place of Weighted Sparring Racks');
+    expect(format.event({ type: 'commandApplied', tick, command: { type: 'queueRemoval', plotId: 3, moduleId: 'module.cell_bars', personId: 3 } })).toBe('0:02 You put Wat in charge of taking a module out on plot 3: Iron Holding Cell');
     expect(format.event({ type: 'commandRejected', command: { type: 'cancelBuild', plotId: 7 }, reason: 'no_project' })).toBe('Order refused: nothing is being built on that plot');
   });
 });

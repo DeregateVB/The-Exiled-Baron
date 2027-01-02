@@ -5,7 +5,7 @@ import type { WorldState } from './world.ts';
 /** The costs move from the treasury and the stock to the project. The caller has checked that they are there. */
 export function queueProject(
   world: WorldState,
-  what: Pick<Project, 'plotId' | 'kind' | 'buildingId' | 'moduleId' | 'overseerId'>,
+  what: Pick<Project, 'plotId' | 'kind' | 'buildingId' | 'moduleId' | 'replacesId' | 'overseerId'>,
   { coinCost, stockCost, workTicks }: WorksCost,
 ): void {
   world.treasury -= coinCost;

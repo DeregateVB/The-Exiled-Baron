@@ -210,7 +210,7 @@ describe('orders about plots', () => {
     expect(rejections(simulation)).toEqual([null, null]);
     expect(simulation.world).toMatchObject({ treasury: 89, moneyIssued: 100, stock: { 'item.turnip': 7 } });
     expect(simulation.world.projects).toEqual([
-      { plotId: 4, kind: 'build', buildingId: 'building.hut', moduleId: null, overseerId: null, coins: 11, goods: { 'item.turnip': 3 }, workDone: 0, workTicks: 30 },
+      { plotId: 4, kind: 'build', buildingId: 'building.hut', moduleId: null, replacesId: null, overseerId: null, coins: 11, goods: { 'item.turnip': 3 }, workDone: 0, workTicks: 30 },
     ]);
     expect(coinsHeld(simulation)).toBe(100);
   });
