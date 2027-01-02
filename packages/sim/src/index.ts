@@ -6,6 +6,7 @@ export {
   type Mandate,
   MAX_APPOINTMENT_DEPTH,
 } from './appointments.ts';
+export { type ArchivedPerson, type DeathCause, findHistoryProblems, knownIds } from './archive.ts';
 export {
   BackupRotation,
   DEFAULT_BACKUP_COUNT,
@@ -13,6 +14,7 @@ export {
   type SaveStorage,
   type SkippedBackup,
 } from './backups.ts';
+export { type Milestone, type MilestoneCode, MILESTONES_KEPT } from './chronicle.ts';
 export {
   type AppointCommand,
   type CancelBountyCommand,
@@ -70,6 +72,7 @@ export {
   type Refusal,
   type Relationship,
 } from './minds.ts';
+export { type Growth, type Progress, VALUE_MAX } from './progression.ts';
 export type { SaveRepair } from './save.ts';
 export { SaveError, type SaveErrorReason } from './save-error.ts';
 export { type EventReport, MAX_PEOPLE } from './settlement-system.ts';

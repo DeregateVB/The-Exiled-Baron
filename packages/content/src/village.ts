@@ -128,7 +128,7 @@ export const village: VillageDef = {
 };
 
 export const newcomers: NewcomersDef = {
-  // Enough for everyone who can ever arrive in one world.
+  // Once all are taken, those of archived people are used again.
   names: [
     'Adela', 'Alric', 'Anselm', 'Bertram', 'Brida', 'Cuno', 'Dietmar', 'Edda', 'Ekkehard', 'Emma',
     'Falk', 'Frieda', 'Gerda', 'Giselher', 'Gudrun', 'Hanno', 'Hedwig', 'Heilwig', 'Hilda', 'Ingram',
@@ -137,11 +137,13 @@ export const newcomers: NewcomersDef = {
     'Sigbert', 'Swanhild', 'Theoderic', 'Thora', 'Ulrich', 'Uta', 'Volker', 'Walburga', 'Wendel', 'Wolfram',
   ],
   traitIds: [
+    'trait.bitter_mentor',
     'trait.greedy',
     'trait.gruff',
     'trait.hardworking',
     'trait.hearty_eater',
     'trait.lazy',
+    'trait.overconfident',
     'trait.sociable',
   ],
   maxTraits: 2,

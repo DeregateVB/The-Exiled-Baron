@@ -16,6 +16,7 @@ const valid = {
       needsCompany: false,
       allowsCompany: true,
       effect: null,
+      training: {},
     },
     {
       id: 'activity.wait',
@@ -29,6 +30,7 @@ const valid = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'join_party' },
+      training: {},
     },
     {
       id: 'activity.away',
@@ -42,6 +44,7 @@ const valid = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'be_away' },
+      training: {},
     },
     {
       id: 'activity.cook',
@@ -55,6 +58,7 @@ const valid = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'run_recipe', kind: 'craft' },
+      training: {},
     },
     {
       id: 'activity.unpick',
@@ -68,6 +72,7 @@ const valid = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'run_recipe', kind: 'dismantle' },
+      training: {},
     },
     {
       id: 'activity.raise',
@@ -81,6 +86,7 @@ const valid = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'build_project' },
+      training: {},
     },
   ],
   items: [
@@ -88,8 +94,8 @@ const valid = {
     { id: 'item.turnip', label: 'Turnip', basePrice: 2, tier: 1, targetStock: 3 },
   ],
   needs: [{ id: 'need.test', label: 'Test', risePerTick: 1 }],
-  traits: [{ id: 'trait.test', label: 'Test', activityScores: { 'activity.test': -5 }, warmth: -1 }],
-  jobs: [{ id: 'job.test', label: 'Test', activityScores: {}, readiness: 1, craftTier: 5, dailyWage: 1, appoints: 'job.test' }],
+  traits: [{ id: 'trait.test', label: 'Test', activityScores: { 'activity.test': -5 }, warmth: -1, effects: [] }],
+  jobs: [{ id: 'job.test', label: 'Test', activityScores: {}, readiness: 1, craftTier: 5, dailyWage: 1, appoints: 'job.test', training: {} }],
   routines: [{ id: 'routine.test', label: 'Test', blocks: [{ startTick: 0, activityScores: {} }] }],
   recipes: [
     {
@@ -101,6 +107,8 @@ const valid = {
       workTicks: 1,
       jobIds: ['job.test'],
       minTier: 5,
+      skillId: null,
+      training: {},
     },
     {
       id: 'recipe.strain_soup',
@@ -111,6 +119,8 @@ const valid = {
       workTicks: 1,
       jobIds: ['job.test'],
       minTier: 1,
+      skillId: null,
+      training: {},
     },
   ],
   caravan: {
@@ -123,6 +133,7 @@ const valid = {
     maxQuantity: 1,
     reserve: 1,
     maxTreasuryPercent: 100,
+    training: {},
   },
   dungeons: [
     {
@@ -136,6 +147,7 @@ const valid = {
       minDelveTicks: 1,
       maxDelveTicks: 2,
       lootTable: [{ itemId: 'item.turnip', minQty: 1, maxQty: 2, weight: 1 }],
+      training: {},
     },
   ],
   zones: [{ id: 'zone.test', label: 'Test', heat: { landValue: 1, noise: 0, hazard: -1 } }],
@@ -183,6 +195,7 @@ const valid = {
       name: 'Ann',
       traits: ['trait.test'],
       routineId: 'routine.test',
+      skills: {},
       role: {
         jobId: 'job.test',
         appointedBy: null,
@@ -196,6 +209,7 @@ const valid = {
       name: 'Ben',
       traits: [],
       routineId: 'routine.test',
+      skills: {},
       role: {
         jobId: 'job.test',
         appointedBy: 'cast.ann',
@@ -206,6 +220,56 @@ const valid = {
     },
   ],
   ticksPerDay: 10,
+  stats: [{ id: 'stat.test', label: 'Test', short: 'TST' }],
+  derivedStats: [
+    { id: 'stat.derived', label: 'Derived', unit: '%', base: 0, sources: { 'stat.test': 1, 'skill.test': 2 }, percent: 10 },
+  ],
+  skills: [{ id: 'skill.test', label: 'Test' }],
+  ranks: [
+    { id: 'rank.low', label: 'Low', minValue: 1, alwaysNews: false },
+    { id: 'rank.high', label: 'High', minValue: 9, alwaysNews: true },
+  ],
+  gifts: [
+    {
+      id: 'gift.test',
+      label: 'Test',
+      reveal: { deed: 'deed.crafts', count: 1 },
+      effects: [
+        { id: 'skill_gain', percent: -100, belowValue: 999 },
+        { id: 'modify_ceiling', points: -5 },
+        { id: 'on_fatal', cooldownTicks: 1 },
+        { id: 'peer_feeling', points: -1 },
+      ],
+    },
+  ],
+  perks: [
+    {
+      id: 'perk.test',
+      label: 'Test',
+      kind: 'scar',
+      unlock: { deed: 'dungeon.test', count: 2 },
+      effects: [
+        {
+          id: 'modify_stat',
+          statId: 'stat.derived',
+          mode: 'pct',
+          value: -5,
+          when: { id: 'in_dungeon', dungeonId: 'dungeon.test' },
+        },
+      ],
+    },
+  ],
+  progression: {
+    powerSteps: [100, 100, 200, 200, 300, 300, 400, 400, 500, 500, 600],
+    referencePower: 1,
+    xpCurve: { base: 1, perPoint: 0, squareDivisor: 1 },
+    startStat: { min: 1, max: 1 },
+    startSkill: { min: 1, max: 2 },
+    talent: { min: 1, max: 999 },
+    ceilings: [{ weight: 1, min: 1, max: 999 }],
+    giftPercent: 100,
+    teacherTraining: { 'skill.test': 1 },
+  },
 } as const satisfies ContentPack;
 
 const [activity, wait, away] = valid.activities;
@@ -222,7 +286,11 @@ const [ann, ben] = valid.cast;
 const [building] = valid.buildings;
 const [tier, largerTier] = valid.tiers;
 const [event] = valid.events;
-const { village, newcomers } = valid;
+const { village, newcomers, progression } = valid;
+const [derived] = valid.derivedStats;
+const [lowRank, highRank] = valid.ranks;
+const [gift] = valid.gifts;
+const [perk] = valid.perks;
 
 describe('content validation', () => {
   it('accepts the shipped content and the pack used below', () => {
@@ -231,6 +299,23 @@ describe('content validation', () => {
   });
 
   it.each<[string, Partial<ContentPack>, string]>([
+    ['training in something unknown', { activities: [{ ...activity, training: { 'skill.gone': 1 } }, wait, away] }, 'activity.test: refers to unknown skill.gone'],
+    ['training in a derived stat', { jobs: [{ ...job, training: { 'stat.derived': 1 } }] }, 'job.test: refers to unknown stat.derived'],
+    ['training that teaches nothing', { dungeons: [{ ...dungeon, training: { 'stat.test': 0 } }] }, 'training of stat.test must be'],
+    ['a recipe for an unknown skill', { recipes: [{ ...cooking, skillId: 'skill.gone' }, straining] }, 'recipe.soup: refers to unknown skill.gone'],
+    ['a cast member off the scale', { cast: [{ ...ann, skills: { 'skill.test': 1000 } }, ben] }, 'cast.ann: skill.test is above 999'],
+    ['a derived stat from a derived stat', { derivedStats: [{ ...derived, sources: { 'stat.derived': 1 } }] }, 'stat.derived: refers to unknown stat.derived'],
+    ['ranks that start too high', { ranks: [highRank] }, 'ranks: the first must start at 1'],
+    ['ranks in the wrong order', { ranks: [lowRank, highRank, { ...highRank, id: 'rank.odd' }] }, 'rank.odd: does not start above'],
+    ['an effect on an unknown stat', { gifts: [{ ...gift, effects: [{ id: 'modify_stat', statId: 'stat.gone', mode: 'flat', value: 1, when: null }] }] }, 'gift.test: refers to unknown stat.gone'],
+    ['an effect in an unknown dungeon', { perks: [{ ...perk, effects: [{ id: 'modify_stat', statId: 'stat.test', mode: 'flat', value: 1, when: { id: 'in_dungeon', dungeonId: 'dungeon.gone' } }] }] }, 'perk.test: refers to unknown dungeon.gone'],
+    ['a fractional effect of a trait', { traits: [{ ...trait, effects: [{ id: 'peer_feeling', points: 0.5 }] }] }, 'trait.test: points of peer_feeling must be an integer'],
+    ['a perk for an unknown deed', { perks: [{ ...perk, unlock: { deed: 'dungeon.gone', count: 1 } }] }, 'perk.test: refers to unknown dungeon.gone'],
+    ['a perk for nothing', { perks: [{ ...perk, unlock: { deed: 'deed.crafts', count: 0 } }] }, 'count of deed.crafts must be'],
+    ['a power curve that falls', { progression: { ...progression, powerSteps: [...progression.powerSteps].reverse() } }, 'powerSteps must be 11 values'],
+    ['no ceilings', { progression: { ...progression, ceilings: [] } }, 'there are no ceilings'],
+    ['more gifts than people', { progression: { ...progression, giftPercent: 101 } }, 'giftPercent is above 100'],
+    ['a reversed range', { progression: { ...progression, startStat: { min: 2, max: 1 } } }, 'progression startStat: max is below min'],
     ['duplicate IDs', { activities: [activity, activity] }, 'activity.test: duplicate ID'],
     ['malformed IDs', { items: [{ ...item, id: 'item.Bad Id' }] }, '"item.lower_snake_case"'],
     ['an empty label', { items: [{ ...item, label: ' ' }] }, 'item.turnip: label is empty'],

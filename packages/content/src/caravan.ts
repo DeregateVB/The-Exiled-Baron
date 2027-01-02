@@ -12,4 +12,5 @@ export const caravan: CaravanDef = {
   maxQuantity: 5,
   reserve: 120,
   maxTreasuryPercent: 25,
+  training: { 'skill.appraising': 40 },
 };

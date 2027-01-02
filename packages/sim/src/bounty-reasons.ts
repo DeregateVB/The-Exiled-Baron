@@ -2,6 +2,7 @@ import { appointmentOf } from './appointments.ts';
 import { BASE_READINESS, type Bounty, dangerOf, readinessOf } from './guild.ts';
 import { clamp, type MemoryCode, type Person, type Reason, type ReasonCode } from './minds.ts';
 import { personOf } from './office.ts';
+import { statOf } from './progression.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
 
@@ -46,11 +47,14 @@ export function weighBounty(
   if (dungeon) {
     // They know who is waiting, and expect nothing special from whoever is still missing.
     const others = volunteerIds.reduce(
-      (sum, id) => sum + readinessOf(world, content, personOf(world, id)),
+      (sum, id) => sum + readinessOf(world, content, personOf(world, id), dungeonId),
       (minPartySize - volunteerIds.length - 1) * BASE_READINESS,
     );
-    const margin = readinessOf(world, content, person) + others - dangerOf(world, dungeon);
-    add('danger', clamp(margin * POINTS_PER_STRENGTH, MIN_DANGER_POINTS, MAX_DANGER_POINTS), {
+    const margin = readinessOf(world, content, person, dungeonId) + others - dangerOf(world, dungeon);
+    // Nerve makes them see the danger as smaller than it is.
+    const nerve = statOf(content, person, 'stat.nerve', { tick: world.tick, dungeonId });
+    const points = margin * POINTS_PER_STRENGTH + nerve;
+    add('danger', clamp(points, MIN_DANGER_POINTS, MAX_DANGER_POINTS), {
       contentId: dungeonId,
     });
   }

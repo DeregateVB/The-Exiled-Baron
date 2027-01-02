@@ -1,7 +1,9 @@
 import type { ActivityId, BuildingDef } from '@exiled-baron/content';
+import { chronicle } from './chronicle.ts';
 import type { DistrictReport, Plot, Project } from './district.ts';
 import { release } from './guild.ts';
 import type { Person, Reason } from './minds.ts';
+import { countDeed, statOf, train } from './progression.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
 
@@ -65,7 +67,13 @@ export function weighBuilding(world: WorldState, content: SimContent, person: Pe
   return [{ code: 'crowded', contentId: null, personId: null, points: others * CROWDED_POINTS }];
 }
 
-/** Every builder adds one tick of work to the oldest project. Without one they find something else to do. */
+/** One tick of work, and now and then another one for those who are faster, so that it adds up to their speed. */
+function workOf(content: SimContent, person: Person, tick: number): number {
+  const percent = 100 + Math.max(statOf(content, person, 'stat.construction', { tick }), 0);
+  return Math.floor(((tick + 1) * percent) / 100) - Math.floor((tick * percent) / 100);
+}
+
+/** Every builder adds work to the oldest project. Without one they find something else to do. */
 export function runConstruction(
   world: WorldState,
   content: SimContent,
@@ -74,12 +82,21 @@ export function runConstruction(
   const builders = buildersOf(world, content);
   const [project] = world.projects;
   if (project) {
-    project.workDone += builders.length;
+    project.workDone += builders.reduce((sum, person) => sum + workOf(content, person, world.tick), 0);
     if (project.workDone >= project.workTicks) {
       finishProject(world, project, report);
+      for (const person of builders) {
+        countDeed(world, content, person, 'deed.builds');
+      }
     }
   }
   if (world.projects.length === 0) {
+    for (const person of builders) {
+      const { activityId } = person;
+      const training = activityId === null ? undefined : content.activityById.get(activityId)?.training;
+      const fellows = builders.filter((other) => other !== person);
+      train(world, content, person, training ?? {}, fellows);
+    }
     builders.forEach(release);
   }
 }
@@ -98,5 +115,6 @@ function finishProject(
   removeProject(world, project);
   world.moneyIssued -= coins;
   plot.buildingId = buildingId;
+  chronicle(world, 'building_completed', { contentId: buildingId, value: plotId });
   report({ type: 'built', tick: world.tick, plotId, buildingId });
 }

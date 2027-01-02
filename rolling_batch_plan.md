@@ -1,7 +1,7 @@
 # Batch Plan
 
 ## Active Batch
-None. Batch 9 is complete with its PR, and Batch 10 waits for its spec and approval.
+None. Batch 10 is complete with its PR, and the next batch waits for its spec and approval.
 - Manual, still unverified: Firefox, Safari, and a window that is really minimized for 1 minute.
 
 ## Done
@@ -13,7 +13,8 @@ None. Batch 9 is complete with its PR, and Batch 10 waits for its spec and appro
 - Batch 6 (Step 1): Active appointments and patron drift, save version 3. Orders to appoint, dismiss and change mandates; income from work, wages, hiring, skimming and loyalty; controls in the inspector (PR 6). Checked with `npm run verify` and `npm run check:browser` (Chromium only).
 - Batch 7 (Step 2, thin): Guild, bounties and expeditions, save version 4. One dungeon with rising pressure, bounties paid from escrow, parties that decide for themselves, injury, death and raw loot; a Guild section on the desk (PR 7). Checked with `npm run verify` and `npm run check:browser` (Chromium only).
 - Batch 8 (Step 3, thin): Craft chains and local market, save version 5. Recipes that people choose by themselves, an artisan job, prices that follow the stock with a short history, and one caravan per day; a Market section on the desk (PR 8). Checked with `npm run verify` and `npm run check:browser` (Chromium only).
-- Batch 9 (Step 4, first half): Zoning, district growth and events, save version 6. A map of 20 plots with zones, buildings that villagers put up by themselves, land value, noise and hazard, settlement tiers, newcomers and other events; a Districts section on the desk. Checked with `npm run verify` and `npm run check:browser` (Chromium only).
+- Batch 9 (Step 4, first half): Zoning, district growth and events, save version 6. A map of 20 plots with zones, buildings that villagers put up by themselves, land value, noise and hazard, settlement tiers, newcomers and other events; a Districts section on the desk (PR 9). Checked with `npm run verify` and `npm run check:browser` (Chromium only).
+- Batch 10 (Step 4, second half): Progression, chronicle and archiving, save version 7. Stats and skills from 1 to 999 that grow with what people do, teaching, hidden gifts and ceilings, perks and scars, an archive of the dead and a chronicle of milestones; more in the inspector and a Chronicle section on the desk. Checked with `npm run verify` and `npm run check:browser` (Chromium only).
 
 ## Next Batches (Do Not Start Until Approved)
-- V1 Emphasis (after the thin Step 3): the second half of Step 4 (Batch 10: growth, perks and archiving).
+- Step 4 is complete. What comes next is not decided yet; the spec of Batch 10 names items and artifacts with their own histories as a later batch.

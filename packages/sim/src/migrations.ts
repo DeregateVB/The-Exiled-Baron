@@ -1,7 +1,7 @@
-import { createRngStream } from './rng.ts';
+import { createRngStream, nextInt, type RngState } from './rng.ts';
 
 /** Increase by one, with a migration below and an old-save test, whenever saved data changes shape. */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 interface LooseSaveData {
   readonly world?: object;
@@ -48,6 +48,8 @@ const MIGRATIONS: readonly ((data: LooseSaveData) => LooseSaveData)[] = [
   (data) => ({ ...data, world: addMarket(Object(data.world)) }),
   // 5 to 6 (Batch 9): the village got land, buildings, a tier, and events.
   (data) => ({ ...data, world: addDistricts(Object(data.world)) }),
+  // 6 to 7 (Batch 10): people got stats, skills and gifts, and the village a chronicle and an archive.
+  (data) => ({ ...data, world: addProgression(Object(data.world)) }),
 ];
 
 function addMinds(world: Record<string, unknown>): object {
@@ -191,6 +193,95 @@ function addDistricts(world: Record<string, unknown>): object {
     projects: [],
     tierId: 'tier.hamlet',
     rng: { ...Object(rng), events: createRngStream(seed as number, 'events') },
+  };
+}
+
+/** What people were able to do and had been given when version 7 was released. */
+const VERSION_7_STATS = ['stat.agility', 'stat.dexterity', 'stat.luck', 'stat.strength', 'stat.vitality'];
+const VERSION_7_SKILLS = [
+  'skill.appraising',
+  'skill.blade',
+  'skill.carpentry',
+  'skill.scouting',
+  'skill.shield',
+  'skill.smithing',
+  'skill.stewardship',
+  'skill.survival',
+  'skill.tanning',
+  'skill.teaching',
+];
+const VERSION_7_GIFTS = [
+  'gift.beast_tongue',
+  'gift.golden_eye',
+  'gift.iron_gut',
+  'gift.prodigy_spark',
+  'gift.quiet_hands',
+  'gift.second_heartbeat',
+];
+const VERSION_7_GIFT_PERCENT = 30;
+/** Weight, lowest and highest ceiling. The weights add up to 100. */
+const VERSION_7_CEILINGS = [[50, 40, 79], [30, 80, 149], [14, 150, 299], [5, 300, 499], [1, 500, 749]] as const;
+/** What someone has practised in their job. */
+const VERSION_7_JOB_SKILLS: Readonly<Record<string, readonly string[]>> = {
+  'job.artisan': ['skill.smithing', 'skill.tanning'],
+  'job.farmhand': ['skill.survival', 'skill.tanning'],
+  'job.foreman': ['skill.carpentry', 'skill.teaching'],
+  'job.guard': ['skill.blade', 'skill.shield'],
+  'job.guard_captain': ['skill.blade', 'skill.shield'],
+  'job.steward': ['skill.appraising', 'skill.stewardship'],
+};
+
+/** Nobody knows what happened before, so there are no deeds, perks or milestones. */
+function addProgression(world: Record<string, unknown>): object {
+  const { seed, tick, people, appointments, expeditions, rng } = world;
+  const stream = createRngStream(seed as number, 'progression');
+  const jobOf = new Map(
+    entries(appointments).map(({ personId, jobId }) => [personId, String(jobId)]),
+  );
+  const grown = entries(people).map((person) => {
+    const memories = entries(person['memories']);
+    const tickOf = (code: string): unknown =>
+      memories.findLast((memory) => memory['code'] === code)?.['tick'] ?? null;
+    return {
+      ...person,
+      ...version7Growth(stream, VERSION_7_JOB_SKILLS[jobOf.get(person['id']) ?? ''] ?? []),
+      joinedTick: tickOf('arrived'),
+      diedTick: person['alive'] === false ? (tickOf('died') ?? tick) : null,
+      lastJobId: null,
+    };
+  });
+  const values = grown.flatMap(({ skills }) => Object.values(skills).map(({ value }) => value));
+  return {
+    ...world,
+    people: grown,
+    nextPersonId: Math.max(0, ...grown.map((person) => Number(Object(person)['id']))) + 1,
+    archive: [],
+    chronicle: [],
+    bestSkill: Math.max(1, ...values),
+    expeditions: entries(expeditions).map((expedition) => ({ ...expedition, omen: false })),
+    rng: { ...Object(rng), progression: stream },
+  };
+}
+
+function version7Growth(stream: RngState, practised: readonly string[]) {
+  let draw = nextInt(stream, 1, 100);
+  const [, lowest, highest] =
+    VERSION_7_CEILINGS.find(([weight]) => (draw -= weight) <= 0) ?? VERSION_7_CEILINGS[0];
+  const potential = nextInt(stream, lowest, highest);
+  const isGifted = nextInt(stream, 1, 100) <= VERSION_7_GIFT_PERCENT;
+  const roll = (min: number, max: number) => ({ value: nextInt(stream, min, max), xp: 0 });
+  return {
+    level: { value: 1, xp: 0 },
+    potential,
+    giftId: isGifted ? VERSION_7_GIFTS[nextInt(stream, 0, VERSION_7_GIFTS.length - 1)] : null,
+    giftRevealed: false,
+    fatalReadyTick: 0,
+    perkIds: [],
+    deeds: {},
+    stats: Object.fromEntries(VERSION_7_STATS.map((id) => [id, roll(5, 20)])),
+    skills: Object.fromEntries(
+      VERSION_7_SKILLS.map((id) => [id, practised.includes(id) ? roll(18, 29) : roll(3, 12)]),
+    ),
   };
 }
 

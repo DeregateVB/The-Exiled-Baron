@@ -1,15 +1,17 @@
-import type { ContentPack, Heat } from '@exiled-baron/content';
+import type { ContentPack, Heat, StatId } from '@exiled-baron/content';
+import { runArchive } from './archive.ts';
 import { applyCommand, checkCommand, type Command, type LoggedCommand } from './commands.ts';
 import { craftBlock, type CraftOption, type EconomyReport } from './crafting.ts';
 import { runConstruction } from './construction.ts';
 import { type DistrictReport, heatOfPlots, type VillageStats, villageStats } from './district.ts';
 import { runExpeditions } from './expedition-system.ts';
-import type { ExpeditionReport } from './guild.ts';
+import { type ExpeditionReport, readinessOf } from './guild.ts';
 import { hashState } from './hash.ts';
 import { runMarket } from './market-system.ts';
 import { runMindSystem } from './mind-system.ts';
 import { runNeedsSystem } from './needs-system.ts';
 import { personOf } from './office.ts';
+import { statOf, xpCost } from './progression.ts';
 import { runPayday } from './payday-system.ts';
 import { decodeSave, dropRemovedContent, encodeSave, type SaveRepair } from './save.ts';
 import { type EventReport, runSettlement } from './settlement-system.ts';
@@ -114,6 +116,26 @@ export class Simulation {
     }));
   }
 
+  /** What follows from someone's stats, skills, traits, gift and perks. For the host only. */
+  derivedStats(personId: number): Record<StatId, number> {
+    const person = personOf(this.#world, personId);
+    const context = { tick: this.#world.tick };
+    const stats: Record<StatId, number> = {};
+    for (const id of this.#content.derivedStatById.keys()) {
+      stats[id] = statOf(this.#content, person, id, context);
+    }
+    // Readiness builds on the job, so the guild works it out.
+    if (this.#content.derivedStatById.has('stat.readiness')) {
+      stats['stat.readiness'] = readinessOf(this.#world, this.#content, person);
+    }
+    return stats;
+  }
+
+  /** Experience that it takes from this value to the next. For the host only. */
+  xpCost(value: number): number {
+    return xpCost(this.#content, value);
+  }
+
   pause(): void {
     this.#paused = true;
   }
@@ -188,6 +210,7 @@ export class Simulation {
     runMindSystem(world, this.#content, report, reportEconomy);
     runMarket(world, this.#content, reportEconomy);
     runSettlement(world, this.#content, reportDistrict);
+    runArchive(world, this.#content);
     world.tick += 1;
   }
 }

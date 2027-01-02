@@ -2,6 +2,7 @@ import type { DungeonDef, DungeonId, ItemId } from '@exiled-baron/content';
 import type { Appointment } from './appointments.ts';
 import type { Person } from './minds.ts';
 import { personOf } from './office.ts';
+import { strengthOf } from './progression.ts';
 import type { SimContent } from './sim-content.ts';
 import type { WorldState } from './world.ts';
 
@@ -33,6 +34,8 @@ export interface Expedition {
   phase: ExpeditionPhase;
   /** In this phase. */
   ticksRemaining: number;
+  /** Whether an omen struck the dungeon since they left. */
+  omen: boolean;
 }
 
 /** Permanent codes. Every expedition ends in exactly one. */
@@ -66,11 +69,19 @@ export type Report = (report: ExpeditionReport) => void;
 /** What anyone can do in a fight. Jobs add their `readiness`. */
 export const BASE_READINESS = 10;
 
-/** How well someone fights. An injury halves it. */
-export function readinessOf(world: WorldState, content: SimContent, person: Person): number {
+/** How well someone fights in a dungeon, or anywhere. An injury halves it. */
+export function readinessOf(
+  world: WorldState,
+  content: SimContent,
+  person: Person,
+  dungeonId?: DungeonId,
+): number {
   const jobId = world.appointments.find(({ personId }) => personId === person.id)?.jobId;
-  const readiness =
-    BASE_READINESS + (jobId === undefined ? 0 : (content.jobById.get(jobId)?.readiness ?? 0));
+  const fromJob = jobId === undefined ? 0 : (content.jobById.get(jobId)?.readiness ?? 0);
+  const readiness = strengthOf(content, person, BASE_READINESS + fromJob, {
+    tick: world.tick,
+    ...(dungeonId !== undefined && { dungeonId }),
+  });
   return person.injuredTicks > 0 ? Math.floor(readiness / 2) : readiness;
 }
 
@@ -177,6 +188,7 @@ export function volunteer(
     partyIds,
     phase: 'travel',
     ticksRemaining: dungeon.travelTicks,
+    omen: false,
   });
   for (const personId of partyIds) {
     const member = personOf(world, personId);

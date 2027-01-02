@@ -3,6 +3,7 @@ import {
   appointmentOf,
   type Command,
   CommandError,
+  type Milestone,
   type Simulation,
   type SkippedBackup,
   TICKS_PER_SECOND,
@@ -36,6 +37,8 @@ export class SimHost {
   #announcedReports = 0;
   #announcedEconomy = 0;
   #announcedDistrict = 0;
+  /** The newest one the page knows. Undefined before it got anything. */
+  #announcedMilestone: Milestone | null | undefined = undefined;
   #inspectedId: number | null = null;
 
   constructor({ now, send }: SimHostOptions) {
@@ -51,6 +54,7 @@ export class SimHost {
     this.#announcedReports = 0;
     this.#announcedEconomy = 0;
     this.#announcedDistrict = 0;
+    this.#announcedMilestone = undefined;
     this.#inspectedId = null;
     const { seed } = simulation.world;
     this.#sendEvent({ type: 'ready', seed, ticksPerSecond: TICKS_PER_SECOND, origin, skipped });
@@ -111,7 +115,7 @@ export class SimHost {
     const elapsedMs = nowMs - this.#lastMs;
     this.#lastMs = nowMs;
 
-    const before = simulation.world.people.map(({ activityId }) => activityId);
+    const before = new Map(simulation.world.people.map(({ id, activityId }) => [id, activityId]));
     if (simulation.advance(elapsedMs) === 0) {
       return;
     }
@@ -173,18 +177,33 @@ export class SimHost {
   }
 
   /** Compares before and after the wake-up, so two changes within one wake-up count as one. */
-  #announceActivities(simulation: Simulation, before: readonly (ActivityId | null)[]): void {
+  #announceActivities(simulation: Simulation, before: ReadonlyMap<number, ActivityId | null>): void {
     const { tick, people } = simulation.world;
-    people.forEach(({ id: personId, activityId: to }, index) => {
-      const from = before[index] ?? null;
+    for (const { id: personId, activityId: to } of people) {
+      const from = before.get(personId) ?? null;
       // A first activity is not a change.
       if (from !== null && to !== null && from !== to) {
         this.#sendEvent({ type: 'activityChanged', tick, personId, from, to });
       }
-    });
+    }
+  }
+
+  /** Nobody is archived without a milestone, so the newest one tells whether anything is new. */
+  #sendHistory({ world: { chronicle, archive } }: Simulation): void {
+    const newest = chronicle.at(-1) ?? null;
+    if (newest === this.#announcedMilestone) {
+      return;
+    }
+    this.#announcedMilestone = newest;
+    const history = structuredClone({ chronicle, archive });
+    for (const person of history.archive) {
+      Reflect.deleteProperty(person, 'giftId');
+    }
+    this.#send({ type: 'history', history });
   }
 
   #sendSnapshot(simulation: Simulation): void {
+    this.#sendHistory(simulation);
     const { world } = simulation;
     const { tick, workPriority, people, appointments, treasury, stock, dungeonPressure } = world;
     const snapshot: Snapshot = {
@@ -215,7 +234,7 @@ export class SimHost {
       inspected:
         this.#inspectedId === null
           ? null
-          : inspectPerson(world, this.#inspectedId, (id) => simulation.craftOptions(id)),
+          : inspectPerson(simulation, this.#inspectedId),
     };
     this.#send({ type: 'snapshot', snapshot });
   }

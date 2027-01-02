@@ -5,6 +5,7 @@ import { dungeons } from './dungeons.ts';
 import { eventIntervalTicks, events } from './events.ts';
 import { items } from './items.ts';
 import { jobs, needs, routines, ticksPerDay, traits } from './minds.ts';
+import { derivedStats, gifts, perks, progression, ranks, skills, stats } from './progression.ts';
 import { recipes } from './recipes.ts';
 import type { ContentPack } from './types.ts';
 import { buildings, newcomers, tiers, village, zones } from './village.ts';
@@ -21,11 +22,17 @@ export type {
   CastMember,
   CastRole,
   ContentPack,
+  DeedCount,
+  DeedId,
+  DerivedStatDef,
   DungeonDef,
   DungeonId,
+  EffectCondition,
   EventDef,
   EventEffect,
   EventId,
+  GiftDef,
+  GiftId,
   Heat,
   ItemDef,
   ItemId,
@@ -37,7 +44,13 @@ export type {
   NeedDef,
   NeedId,
   NewcomersDef,
+  PerkDef,
+  PerkId,
+  PersonEffect,
   PlotLink,
+  ProgressionDef,
+  RankDef,
+  RankId,
   RecipeDef,
   RecipeId,
   RecipeKind,
@@ -45,14 +58,20 @@ export type {
   RoutineBlock,
   RoutineDef,
   RoutineId,
+  SkillDef,
+  SkillId,
+  StatDef,
+  StatId,
   TierDef,
   TierId,
+  Training,
   TraitDef,
   TraitId,
   VillageDef,
   ZoneDef,
   ZoneId,
 } from './types.ts';
+export { DEED_IDS } from './types.ts';
 export { HEAT_MAX, validateContent } from './validate.ts';
 
 export const content: ContentPack = {
@@ -74,4 +93,11 @@ export const content: ContentPack = {
   eventIntervalTicks,
   cast,
   ticksPerDay,
+  stats,
+  derivedStats,
+  skills,
+  ranks,
+  gifts,
+  perks,
+  progression,
 };

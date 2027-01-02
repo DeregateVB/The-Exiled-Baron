@@ -3,11 +3,15 @@ import type {
   BuildingId,
   ContentPack,
   DungeonId,
+  GiftId,
   ItemId,
   JobId,
   NeedId,
+  PerkId,
   RecipeId,
   RoutineId,
+  SkillId,
+  StatId,
   TierId,
   TraitId,
   ZoneId,
@@ -87,6 +91,10 @@ export type SaveRepair =
   | { readonly type: 'recipeRemoved'; readonly personId: number; readonly recipeId: RecipeId }
   | { readonly type: 'needRemoved'; readonly personId: number; readonly needId: NeedId }
   | { readonly type: 'traitRemoved'; readonly personId: number; readonly traitId: TraitId }
+  | { readonly type: 'giftRemoved'; readonly personId: number; readonly giftId: GiftId }
+  | { readonly type: 'perkRemoved'; readonly personId: number; readonly perkId: PerkId }
+  /** Nobody has it any more. */
+  | { readonly type: 'skillRemoved'; readonly id: SkillId | StatId }
   | { readonly type: 'routineRemoved'; readonly personId: number; readonly routineId: RoutineId }
   | { readonly type: 'jobRemoved'; readonly personId: number; readonly jobId: JobId }
   /** Its bounties were refunded, and everyone who was there came home. */
@@ -113,6 +121,8 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
   const traitIds = idsOf(content.traits);
   const routineIds = idsOf(content.routines);
   const jobIds = idsOf(content.jobs);
+  const giftIds = idsOf(content.gifts);
+  const perkIds = idsOf(content.perks);
   const dungeonIds = idsOf(content.dungeons);
   const recipeIds = idsOf(content.recipes);
   const itemIds = idsOf(content.items);
@@ -150,6 +160,23 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
       }
       return known;
     });
+    if (person.giftId !== null && !giftIds.has(person.giftId)) {
+      repairs.push({ type: 'giftRemoved', personId, giftId: person.giftId });
+      person.giftId = null;
+      person.giftRevealed = false;
+    }
+    person.perkIds = person.perkIds.filter((perkId) => {
+      const known = perkIds.has(perkId);
+      if (!known) {
+        repairs.push({ type: 'perkRemoved', personId, perkId });
+      }
+      return known;
+    });
+    for (const deed of Object.keys(person.deeds)) {
+      if (deed.startsWith('dungeon.') && !dungeonIds.has(deed)) {
+        Reflect.deleteProperty(person.deeds, deed);
+      }
+    }
     if (routineId !== null && !routineIds.has(routineId)) {
       repairs.push({ type: 'routineRemoved', personId, routineId });
       person.routineId = null;
@@ -159,6 +186,7 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
       person.lastRefusal.reasons = person.lastRefusal.reasons.filter(isKnownReason);
     }
   }
+  dropRemovedSkills(world, content, repairs);
   const dungeons = new Set([
     ...Object.keys(world.dungeonPressure),
     ...world.bounties.map(({ dungeonId }) => dungeonId),
@@ -211,6 +239,25 @@ export function dropRemovedContent(world: WorldState, content: ContentPack): Sav
     }
   }
   return repairs;
+}
+
+/** The archive and the chronicle keep their IDs: they only say what once was. */
+function dropRemovedSkills({ people }: WorldState, content: ContentPack, repairs: SaveRepair[]): void {
+  const known = new Set<string>([...content.stats, ...content.skills].map(({ id }) => id));
+  const removed = new Set<SkillId | StatId>();
+  for (const { stats, skills } of people) {
+    for (const progress of [stats, skills]) {
+      for (const id of Object.keys(progress) as (SkillId | StatId)[]) {
+        if (!known.has(id)) {
+          removed.add(id);
+          Reflect.deleteProperty(progress, id);
+        }
+      }
+    }
+  }
+  for (const id of [...removed].sort()) {
+    repairs.push({ type: 'skillRemoved', id });
+  }
 }
 
 function dropRemovedDistricts(world: WorldState, content: ContentPack, repairs: SaveRepair[]): void {

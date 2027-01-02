@@ -7,8 +7,12 @@ export class Inspector {
   readonly #person = find('#inspector-person', HTMLElement);
   readonly #name = find('#inspector-name', HTMLElement);
   readonly #activity = find('#inspector-activity', HTMLElement);
+  readonly #rank = find('#inspector-rank', HTMLElement);
+  readonly #level = find('#inspector-level', HTMLElement);
+  readonly #experience = find('#inspector-experience', HTMLProgressElement);
+  readonly #stats = find('#inspector-stats', HTMLElement);
   readonly #lists = (
-    ['reasons', 'refusal', 'crafting', 'needs', 'character', 'office', 'relationships', 'memories'] as const
+    ['abilities', 'skills', 'gifts', 'reasons', 'refusal', 'crafting', 'needs', 'character', 'office', 'relationships', 'memories'] as const
   ).map((name) => ({ name, list: find(`#inspector-${name}`, HTMLElement) }));
 
   readonly #refusalTitle = find('#inspector-refusal-title', HTMLElement);
@@ -24,6 +28,10 @@ export class Inspector {
     }
     setText(this.#name, text.name);
     setText(this.#activity, text.activity);
+    setText(this.#rank, text.rank);
+    setText(this.#level, text.level);
+    this.#experience.value = text.experience;
+    setText(this.#stats, text.stats);
     this.#refusalTitle.hidden = text.refusal.length === 0;
     this.#craftingTitle.hidden = text.crafting.length === 0;
     for (const { name, list } of this.#lists) {

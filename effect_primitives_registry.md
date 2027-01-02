@@ -5,7 +5,6 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 ## Planned Core Primitives (Step 0+)
 | ID | Description | Parameters | Status |
 | :--- | :--- | :--- | :--- |
-| `modify_stat` | Flat or percentage modifier to a numeric stat | `statId`, `mode` (`flat`/`pct`), `value` | Planned |
 | `on_hit` | Trigger another effect on attack resolution | `chance`, `effectId` | Planned |
 | `consume_on_use` | Decrement integer stock/charge on activation | `amount` | Planned |
 | `cooldown` | Gate repeat activation by tick count | `ticks` | Planned |
@@ -33,6 +32,16 @@ Canonical, reusable effect primitives for content-as-data entries. New mechanics
 | `injured_score` | Points for or against an activity while someone is injured. The field `injuredScore` of activities | points | Active (Batch 7) |
 | `readiness` | Adds to the strength of whoever holds the job. A field of jobs | points | Active (Batch 7) |
 | `craft_tier` | How skilled the holder of a job is. Recipes ask for at least their `minTier`. The field `craftTier` of jobs | points from 0 to 999 | Active (Batch 8) |
+| `training` | Experience for finishing something. A field of activities, jobs, recipes, dungeons and the caravan | experience per `statId` or `skillId` | Active (Batch 10) |
+| `modify_stat` | Flat or percentage change to a stat, a skill or a derived stat. All flat changes count before all percentages. In `effects` of traits, gifts and perks | `statId`, `mode` (`flat`/`pct`), `value`, `when` (a condition or null) | Active (Batch 10) |
+| `skill_gain` | More or less experience, for values below a limit. In `effects` | `percent`, `belowValue` | Active (Batch 10) |
+| `modify_ceiling` | Raises or lowers how far someone can get. In `effects` | `points` | Active (Batch 10) |
+| `on_fatal` | Turns a death into the worst injury, and then not again for a while. In `effects` | `cooldownTicks` | Active (Batch 10) |
+| `peer_feeling` | Changes what others feel after every talk with this person. In `effects` | `points` | Active (Batch 10) |
+| `perk_unlock` | Gives a perk for good once someone has done something often enough. The field `unlock` of perks | `deed`, `count` | Active (Batch 10) |
+| `gift_reveal` | Brings a hidden gift to light. The field `reveal` of gifts; null if only the effect itself can show it | `deed`, `count` | Active (Batch 10) |
 | `loot_table` | Each member of a successful party draws one entry by weight, which goes to the village stock. A field of dungeons | `itemId`, `minQty`, `maxQty`, `weight` | Active (Batch 7) |
+
+Conditions for `when`: `in_dungeon` (`dungeonId`), `ally_harmed` (`ticks`: a friend or someone of their party was injured or died that recently) and `towards_stranger` (the other person is not a friend). New perks, gifts and traits need only an entry in content, as long as these effects and conditions are enough.
 
 Traits, jobs and mandates steer hiring and skimming through the points of `activity_scores`. `trait.greedy` is nothing but scores for `activity.skim` and `activity.muster`. The points for loyalty and risk tolerance are constants in `packages/sim/src/mind-system.ts`.

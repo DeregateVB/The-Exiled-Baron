@@ -16,6 +16,7 @@ export const fixtureContent = {
       needsCompany: true,
       allowsCompany: true,
       effect: null,
+      training: {},
     },
     {
       id: 'activity.rest',
@@ -29,6 +30,7 @@ export const fixtureContent = {
       needsCompany: false,
       allowsCompany: false,
       effect: null,
+      training: {},
     },
     {
       id: 'activity.toil',
@@ -42,6 +44,7 @@ export const fixtureContent = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'mint_coins', coins: 1 },
+      training: {},
     },
     {
       id: 'activity.wander',
@@ -55,6 +58,7 @@ export const fixtureContent = {
       needsCompany: false,
       allowsCompany: true,
       effect: null,
+      training: {},
     },
   ],
   items: [{ id: 'item.turnip', label: 'Turnip', basePrice: 4, tier: 1, targetStock: 5 }],
@@ -63,8 +67,8 @@ export const fixtureContent = {
     { id: 'need.talk', label: 'Talk', risePerTick: 150 },
   ],
   traits: [
-    { id: 'trait.busy', label: 'Busy', activityScores: { 'activity.toil': 90 }, warmth: 0 },
-    { id: 'trait.warm', label: 'Warm', activityScores: { 'activity.gossip': 60 }, warmth: 3 },
+    { id: 'trait.busy', label: 'Busy', activityScores: { 'activity.toil': 90 }, warmth: 0, effects: [] },
+    { id: 'trait.warm', label: 'Warm', activityScores: { 'activity.gossip': 60 }, warmth: 3, effects: [] },
   ],
   jobs: [
     {
@@ -75,6 +79,7 @@ export const fixtureContent = {
       craftTier: 300,
       dailyWage: 5,
       appoints: 'job.helper',
+      training: {},
     },
     {
       id: 'job.helper',
@@ -84,6 +89,7 @@ export const fixtureContent = {
       craftTier: 50,
       dailyWage: 3,
       appoints: 'job.helper',
+      training: {},
     },
   ],
   routines: [
@@ -109,6 +115,7 @@ export const fixtureContent = {
     maxQuantity: 3,
     reserve: 40,
     maxTreasuryPercent: 25,
+    training: {},
   },
   // One small plot of land, where nothing happens by itself.
   zones: [],
@@ -133,6 +140,7 @@ export const fixtureContent = {
       name: 'Ann',
       traits: ['trait.busy'],
       routineId: 'routine.plain',
+      skills: {},
       role: { jobId: 'job.chief', appointedBy: null, mandateScope: 'village', budgetCap: 9, riskTolerance: 1 },
     },
     {
@@ -140,6 +148,7 @@ export const fixtureContent = {
       name: 'Ben',
       traits: ['trait.warm'],
       routineId: 'routine.plain',
+      skills: {},
       role: { jobId: 'job.helper', appointedBy: 'cast.ann', mandateScope: 'crew', budgetCap: 7, riskTolerance: 2 },
     },
     {
@@ -147,6 +156,7 @@ export const fixtureContent = {
       name: 'Cat',
       traits: [],
       routineId: 'routine.plain',
+      skills: {},
       role: { jobId: 'job.helper', appointedBy: 'cast.ben', mandateScope: 'self', budgetCap: 0, riskTolerance: 0 },
     },
     {
@@ -154,10 +164,29 @@ export const fixtureContent = {
       name: 'Dan',
       traits: ['trait.busy', 'trait.warm'],
       routineId: 'routine.plain',
+      skills: {},
       role: null,
     },
   ],
   ticksPerDay: 100,
+  // Nothing to learn, so that everyone is worth exactly what their job brings.
+  stats: [],
+  derivedStats: [],
+  skills: [],
+  ranks: [{ id: 'rank.only', label: 'Only', minValue: 1, alwaysNews: false }],
+  gifts: [],
+  perks: [],
+  progression: {
+    powerSteps: [100, 200, 400, 800, 1600, 3200, 6400, 12_800, 25_600, 51_200, 102_400],
+    referencePower: 100,
+    xpCurve: { base: 10, perPoint: 0, squareDivisor: 1000 },
+    startStat: { min: 1, max: 1 },
+    startSkill: { min: 1, max: 1 },
+    talent: { min: 1, max: 1 },
+    ceilings: [{ weight: 1, min: 50, max: 50 }],
+    giftPercent: 0,
+    teacherTraining: {},
+  },
 } as const satisfies ContentPack;
 
 /** The same village, where people may also hire and skim. */
@@ -177,6 +206,7 @@ export const officeContent: ContentPack = {
       needsCompany: true,
       allowsCompany: false,
       effect: { id: 'appoint_helper' },
+      training: {},
     },
     {
       id: 'activity.pilfer',
@@ -190,11 +220,12 @@ export const officeContent: ContentPack = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'skim_coins', coins: 2 },
+      training: {},
     },
   ],
   traits: [
     ...fixtureContent.traits,
-    { id: 'trait.grabby', label: 'Grabby', activityScores: { 'activity.pilfer': 500 }, warmth: 0 },
+    { id: 'trait.grabby', label: 'Grabby', activityScores: { 'activity.pilfer': 500 }, warmth: 0, effects: [] },
   ],
 };
 
@@ -215,6 +246,7 @@ export const guildContent: ContentPack = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'join_party' },
+      training: {},
     },
     {
       id: 'activity.away',
@@ -228,12 +260,13 @@ export const guildContent: ContentPack = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'be_away' },
+      training: {},
     },
   ],
   items: [...fixtureContent.items, { id: 'item.bone', label: 'Bone', basePrice: 2, tier: 1, targetStock: 5 }],
   traits: [
     ...fixtureContent.traits,
-    { id: 'trait.bold', label: 'Bold', activityScores: { 'activity.wait': 5000 }, warmth: 0 },
+    { id: 'trait.bold', label: 'Bold', activityScores: { 'activity.wait': 5000 }, warmth: 0, effects: [] },
   ],
   dungeons: [
     {
@@ -250,6 +283,7 @@ export const guildContent: ContentPack = {
         { itemId: 'item.bone', minQty: 1, maxQty: 3, weight: 2 },
         { itemId: 'item.turnip', minQty: 2, maxQty: 2, weight: 1 },
       ],
+      training: {},
     },
   ],
 };
@@ -272,6 +306,7 @@ const recipeActivity = {
   relief: {},
   needsCompany: false,
   allowsCompany: false,
+  training: {},
 } as const;
 
 /** The same village, where helpers cook whenever they can, and a caravan comes by twice a day. */
@@ -284,6 +319,7 @@ export const marketContent: ContentPack = {
       id: 'activity.cook',
       label: 'Cook',
       effect: { id: 'run_recipe', kind: 'craft' },
+      training: {},
     },
     {
       ...recipeActivity,
@@ -291,6 +327,7 @@ export const marketContent: ContentPack = {
       label: 'Strain',
       baseScore: -500,
       effect: { id: 'run_recipe', kind: 'dismantle' },
+      training: {},
     },
   ],
   items: [
@@ -307,6 +344,8 @@ export const marketContent: ContentPack = {
       workTicks: 10,
       jobIds: ['job.helper'],
       minTier: 40,
+      skillId: null,
+      training: {},
     },
     {
       id: 'recipe.strain_soup',
@@ -317,6 +356,8 @@ export const marketContent: ContentPack = {
       workTicks: 5,
       jobIds: ['job.chief'],
       minTier: 200,
+      skillId: null,
+      training: {},
     },
   ],
   caravan: {
@@ -329,6 +370,7 @@ export const marketContent: ContentPack = {
     maxQuantity: 3,
     reserve: 40,
     maxTreasuryPercent: 25,
+    training: {},
   },
 };
 
@@ -354,6 +396,7 @@ export const districtContent: ContentPack = {
       needsCompany: false,
       allowsCompany: false,
       effect: { id: 'build_project' },
+      training: {},
     },
   ],
   zones: [
